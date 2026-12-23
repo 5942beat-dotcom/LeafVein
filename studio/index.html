@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; frame-src 'self' blob: about:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<title>LeafVein · 叶脉主题工坊</title>
+<style>/* STUDIO_CSS */</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M4 21C4 9 15 5 28 5h7v8C35 28 25 35 11 34l9-10h7l2-2h-7l7-9-12 10v-9l-2 2v9l-8 7C5 29 4 25 4 21Z"/></svg>LeafVein</div>
+  <span class="product">叶脉主题工坊</span>
+  <div class="tools">
+   <button id="open" data-icon="folder">打开工程</button>
+   <button id="save" data-icon="save">保存工程</button>
+   <button class="primary" id="export" data-icon="download">导出</button>
+  </div>
+</header>
+<div class="workspace">
+<section class="stage" aria-label="主题预览">
+  <nav>
+   <div class="tabs" id="views" aria-label="查看方式">
+    <button data-view="app" aria-pressed="true" data-icon="desktop">窗口</button>
+    <button data-view="portrait" data-icon="focus">特写</button>
+    <button data-view="paper" data-icon="image">壁纸</button>
+   </div>
+   <div class="tools"><button id="play" data-icon="play">重播启动</button><button id="fullscreen" aria-label="全屏预览" data-icon="expand" title="全屏预览"></button></div>
+  </nav>
+  <div class="stageArea" id="drop">
+    <div class="device" id="device">
+     <div class="projection" id="projection">
+       <div class="side">
+        <div class="windowDots"><i></i><i></i><i></i></div>
+        <strong>工作区</strong><div class="mockRow" data-icon="new">新聊天</div>
+        <p>项目</p>
+        <div class="mockList" data-icon="folder">叶脉实验室</div><div class="mockList" data-icon="folder">插画与配色</div>
+        <div class="mockList" data-icon="folder">观察日记</div>
+        <div class="mockBottom" data-icon="settings">设置</div>
+       </div>
+       <main data-ds-part="main" aria-hidden="true">
+        <div class="mockTitle"><span>新聊天</span><span>╌　□　×</span></div>
+        <div class="welcome"><span data-icon="spark"></span>我们要构建什么？</div>
+        <div class="composer">随心输入<div><b>＋</b> 添加内容 <span>↑</span></div></div>
+       </main>
+       <canvas id="sheet" width="3840" height="2160" aria-label="4K 主题画布"></canvas>
+     </div>
+    </div>
+    <div class="dropHint">松开鼠标，替换右侧立绘</div>
+  </div>
+  <footer><span><i class="dot"></i><b id="status">已就绪</b></span>
+   <span id="info">窗口示意 · 额度为示例</span><span class="mono" id="size">1920 × 1080</span>
+  </footer>
+</section>
+<aside>
+  <div class="panel">
+   <div class="sectHead"><h2>主题设置</h2><button id="reset" data-icon="restore">重置</button></div>
+   <fieldset><legend>外观</legend>
+    <div class="tabs tones"><button data-tone="light" data-icon="sun" aria-pressed="true">暖白</button><button data-tone="dark" data-icon="moon">深青</button></div>
+   </fieldset>
+   <hr>
+   <fieldset><legend>右侧图案</legend>
+    <div id="sources"></div>
+    <button id="pick" class="upload" data-icon="upload">导入自己的立绘</button>
+    <div class="small">支持 PNG、WebP、JPG，可直接拖入</div>
+   </fieldset>
+   <div id="properties">
+    <label class="titleField">档案名称<input id="label" maxlength="18" placeholder="输入名称" autocomplete="off"></label>
+    <div id="ranges"></div>
+    <div id="customSwitches">
+     <label class="toggle">衣摆渐隐成点阵<input id="dots" type="checkbox" checked></label>
+    </div>
+   </div>
+   <hr>
+   <label class="toggle">预览额度面板<input id="meter" type="checkbox" checked></label>
+   <p class="hint">预览使用示例数据。Windows 版从 Start.cmd 启动后可选读取本机额度。</p>
+   <button class="secondary" id="copy" data-icon="copy">复制 Codex 配色</button>
+  </div>
+  <button class="about" id="about"><span data-icon="info">使用说明与素材声明</span><span class="mono">0.1.0 β</span></button>
+</aside>
+</div>
+<input type="file" id="picture" hidden accept="image/png,image/jpeg,image/webp">
+<input type="file" id="project" hidden accept=".json,application/json">
+<dialog id="dialog">
+ <div class="sectHead"><h2 id="dialogTitle"></h2><button data-icon="x" aria-label="关闭" id="close"></button></div>
+ <div id="dialogBody"></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script>/* STUDIO_JS */</script>
+</body></html>

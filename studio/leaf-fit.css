@@ -1,0 +1,58 @@
+/* Left artwork x=320..704, right x=1536..1920 on the 1920-wide master.
+   Each strip fits beside the measured 736px column plus inner and outer clearances.
+   The main surface already owns its stacking context in the desktop shell. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(main[data-ds-part="main"]) {
+  background-color: #f8f7f3 !important;
+  background-image: radial-gradient(ellipse 47% 120% at 58% 50%, #fbfaf7 0%, rgba(251,250,247,.98) 44%, transparent 99%),
+                    radial-gradient(circle, rgba(100,94,79,.14) .6px, transparent 1px) !important;
+  background-position: center, 10px 10px !important;
+  background-size: 100% 100%, 22px 22px !important;
+  background-repeat: no-repeat, repeat !important;
+}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::after{
+  content:"";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  top: calc(50% + 23px);
+  transform: translateY(-50%);
+  width: clamp(0px, calc(50% - 402px), min(38vh,570px));
+  aspect-ratio: 384 / 864;
+  background-image: var(--dream-skin-art);
+  background-size: 500% auto;
+  background-repeat: no-repeat;
+  mask-image: linear-gradient(to bottom, transparent, black 4%, black 96%, transparent),
+              linear-gradient(to right, transparent, black 3%, black 95%, transparent);
+  mask-composite: intersect;
+}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before{
+  left: 15px;
+  background-position: 20.83333333% center;
+  mask-image: linear-gradient(to bottom, transparent, black 4%, black 51%, transparent 91%),
+              linear-gradient(to right, transparent, black 11%, black 77%, transparent);
+}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::after{
+  right: 15px;
+  background-position: 100% center;
+}
+/* In a compact conversation retain the seal and full silhouette, without a miniaturized legend. */
+@media (max-width: 1440px) {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before{
+    top: max(15%, 92px);
+    width: clamp(0px, calc(50% - 400px), 64px);
+    aspect-ratio: 100 / 86;
+    background-size: 1920% auto;
+    background-position: 19.643% 12.8%;
+    mask-image: radial-gradient(ellipse,black 52%,transparent 72%);
+  }
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::after{
+    right: 8px;
+    width: clamp(0px, calc(50% - 386px), 44vh);
+    aspect-ratio: 384 / 574;
+    background-position: 100% 51.78%;
+    mask-image: linear-gradient(to bottom, transparent, black 7%, black 92%, transparent),
+                linear-gradient(to right, transparent, black 3%, black 96%, transparent);
+  }
+}

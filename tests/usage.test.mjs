@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {usageSnapshot,makeUsageMonitor,readUsage} from '../engine/scripts/rl09-limits.mjs';
+
+const five={windowDurationMins:300,usedPercent:43,resetsAt:2000000000};
+const week={windowDurationMins:10080,usedPercent:82,resetsAt:2000010000};
+const now=1950000000000;
+test('choose the codex bucket by duration, not position',()=>{
+ const sample=usageSnapshot({rateLimitsByLimitId:{other:{primary:five},codex:{primary:week,secondary:five}},rateLimits:{primary:{...five,usedPercent:99}},accountId:'DO_NOT_SEND'},now);
+ assert.deepEqual(sample,{at:now,status:'ready',five:{remaining:57,reset:2000000000},week:{remaining:18,reset:2000010000}});
+});
+test('single week and missing windows stay separate from 0% and 100%',()=>{
+ const value=usageSnapshot({rateLimits:{primary:week,secondary:null}},now);
+ assert.equal(value.five,null);assert.equal(value.week.remaining,18);
+ for(const [used,expected] of [[0,100],[100,0],[105,0],[-1,100],[55.2,44.8],[null,undefined],['9',undefined],[NaN,undefined]]){
+   const data=usageSnapshot({rateLimits:{primary:{...five,usedPercent:used},secondary:{...week,windowDurationMins:1}}});
+   assert.equal(data.five?.remaining,expected);
+   assert.equal(data.week,null);
+ }
+ assert.equal(usageSnapshot({rateLimits:{limitId:'unrelated',primary:week}}).status,'unavailable');
+ assert.equal(usageSnapshot(null).status,'unavailable');
+});
+test('one read for all windows, cached while hidden, bounded visible updates and session loss',async()=>{
+ let time=now,calls=0,shown=true,reads=0;
+ const surface=()=>({at:0,async evaluate(code){
+   if(code.includes('stamp()'))return {shown,at:this.at};
+   assert(!code.includes('accountId'));assert(code.includes('"remaining":18'));
+   this.at=time;reads++;
+ }});
+ const first=surface(),second=surface();
+ const sessions=new Map([[1,first],[2,second]]);
+ const monitor=makeUsageMonitor('test',async()=>{calls++;return usageSnapshot({rateLimits:{primary:week}},time)});
+ await Promise.all([monitor(sessions,time),monitor(sessions,time)]);
+ assert.equal(calls,1);assert.equal(reads,2);
+ await monitor(sessions,time+=12010);assert.equal(calls,1);assert.equal(reads,2);
+ shown=false;await monitor(sessions,time+=195000);assert.equal(calls,1);
+ shown=true;await monitor(sessions,time+=12010);assert.equal(calls,2);assert.equal(reads,4);
+ await monitor(sessions,time+=180100);assert.equal(calls,3);
+ sessions.clear();await monitor(sessions,time+=250000);assert.equal(calls,3);
+});
+test('handle unreachable source and failed startup without passing errors to the page', async()=>{
+ await assert.rejects(readUsage('C:/nonexistent-rhine-test-location/codex.exe'));
+ let published=false;
+ const sessions=new Map([[1,{async evaluate(code){
+   if(code.includes('stamp()'))return {shown:true,at:0};
+   assert(!code.includes('SECRET'));assert(code.includes('"status":"unavailable"'));published=true;
+ }}]]);
+ await makeUsageMonitor('test',async()=>{throw new Error('SECRET')})(sessions,now);
+ assert(published)
+});
+test('reset triggers a read before three minutes elapse',async()=>{
+ let count=0,time=now;
+ const sessions=new Map([[1,{async evaluate(code){if(code.includes('stamp()'))return {shown:true,at:0}}}]]);
+ const tick=makeUsageMonitor('test',async()=>{count++;return usageSnapshot({rateLimits:{primary:{...five,resetsAt:now/1000+5}}},time)});
+ await tick(sessions,time);await tick(sessions,time+=12001);
+ assert.equal(count,2);
+});

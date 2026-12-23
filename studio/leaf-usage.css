@@ -1,0 +1,83 @@
+/* Move the printed logo and the live meter together. Leave the right plate
+   at its original height and keep short windows clear of the title bar. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
+  margin-top:clamp(-56px,60px - 12vh,0px);
+}
+/* Same left origin and scale as the 384-unit print. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
+  position:absolute;
+  z-index:0;
+  pointer-events:none;
+  user-select:none;
+  left:15px;
+  top:calc(50% + 23px);
+  transform:translateY(-50%);
+  width:clamp(0px,calc(50% - 402px),min(38vh,570px));
+  aspect-ratio:384/864;
+  container:rhine-meter / inline-size;
+  color:#46463f;
+  font:500 13px/1.35 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  text-align:left;
+  font-variant-numeric:tabular-nums;
+}
+.rl09-usage .rl09-stats {
+  position:absolute;
+  top:17.65%;
+  left:13.28125%;
+  width:clamp(min(74cqw,124px),41.5cqw,202px);
+  font-size:clamp(11.5px,2.55cqw,12px);
+}
+.rl09-usage .rl09-row+.rl09-row { margin-top:clamp(10px,3.4cqw,16px) }
+.rl09-usage .rl09-line {display:flex;align-items:baseline;justify-content:space-between;gap:4px;white-space:nowrap}
+.rl09-usage .rl09-caption {font-weight:500;letter-spacing:.04em}
+.rl09-usage .rl09-abbr {display:none;font:600 11px/1 Consolas,monospace}
+.rl09-usage .rl09-number {color:#302f2a;font:600 clamp(13px,3.4cqw,16px)/1.1 Consolas,monospace;letter-spacing:-.03em}
+.rl09-usage .rl09-track {
+  margin:5px 0 4px;
+  height:clamp(3px,.9cqw,4px);
+  background-color:#e4e4dc;
+  mask-image:repeating-linear-gradient(90deg,black 0,black calc(4% - 1.5px),transparent calc(4% - 1.5px),transparent 4%);
+}
+.rl09-usage .rl09-fill {height:100%;background:#82ab29}
+.rl09-usage [data-tone="low"] .rl09-fill {background:#e3732d}
+.rl09-usage [data-tone="low"] .rl09-number {color:#b35118}
+.rl09-usage [data-tone="none"] .rl09-track {background:#d6d6ce;height:2px;margin:6px 0 5px}
+.rl09-usage [data-tone="none"] .rl09-number {color:#76776f}
+.rl09-usage .rl09-reset,.rl09-usage .rl09-time {
+  font:400 10.5px/1.35 "Segoe UI","Microsoft YaHei UI",sans-serif;
+  color:#71736b;letter-spacing:.015em;white-space:nowrap;
+}
+.rl09-usage .rl09-time {margin-top:8px;font-size:10px;color:#72766e}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage {color:#d8e6dd}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage .rl09-number {color:#ecf5ee}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage [data-tone="none"] .rl09-number {color:#afc3b8}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage [data-tone="low"] .rl09-number {color:#ffac72}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage .rl09-track {background-color:#40524b}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage :is(.rl09-reset,.rl09-time){color:#a6bdb1}
+@media (max-width:1440px) {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before,
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
+    margin-top:clamp(-28px,60px - 12vh,0px);
+  }
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
+    top:max(15%,92px);transform:none;aspect-ratio:auto;
+    width:clamp(0px,calc(50% - 400px),180px);
+  }
+  .rl09-usage .rl09-stats {top:54px;width:min(calc(100% - 12px),84cqw);left:6px}
+}
+@container rhine-meter (width < 148px) {
+  .rl09-usage .rl09-caption,.rl09-usage .rl09-reset,.rl09-usage .rl09-time {display:none}
+  .rl09-usage .rl09-abbr {display:block}
+  .rl09-usage[data-demo] .rl09-time {display:block;font-size:10px}
+  .rl09-usage .rl09-number {font-size:12px}
+  .rl09-usage .rl09-track {height:3px;margin:5px 0;mask-image:none}
+}
+@container rhine-meter (width < 73px) {
+  .rl09-usage .rl09-stats {display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  main[data-rl09-entry="wait"] .rl09-usage {opacity:0}
+  main[data-rl09-entry="play"] .rl09-usage .rl09-stats {animation:rl09-appear calc(var(--rl09-length) * .32) ease-out calc(var(--rl09-length) * .68) backwards}
+  .rl09-usage .rl09-fill {transition:width 550ms cubic-bezier(.27,.1,.32,1)}
+}

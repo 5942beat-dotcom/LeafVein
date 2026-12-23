@@ -1,0 +1,83 @@
+#Requires -Version 7.2
+# Build the Windows ZIP and a standalone HTML file using pre-verified inputs.
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory)][string]$NodeExe,
+  [string]$Output=(Join-Path $PSScriptRoot '..\dist'),
+  [string]$Day,
+  [string]$Night
+)
+$ErrorActionPreference='Stop'
+$env:NODE_OPTIONS=''
+$root=Split-Path -Parent $PSScriptRoot
+$node=(Get-Item -LiteralPath $NodeExe).FullName
+$signature=Get-AuthenticodeSignature -LiteralPath $node
+if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e' -or
+   $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=OpenJS Foundation'){
+  throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
+}
+$buildName='LeafVein-0.1.0-beta.1-win-x64'
+$target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
+$dir=Join-Path $target $buildName
+$zip=$dir+'.zip'
+foreach($path in $dir,$zip,(Join-Path $target 'SHA256SUMS'),(Join-Path $target 'Studio.html')){
+  if(Test-Path -LiteralPath $path){throw "Build target already exists. Choose an empty output directory. $path"}
+}
+if([bool]$Day -ne [bool]$Night){throw 'Provide both day and night prints, or neither.'}
+$prints=@()
+if($Day){
+  $prints=@((Get-Item -LiteralPath $Day).FullName,(Get-Item -LiteralPath $Night).FullName)
+} else {
+  $Day=Join-Path $root 'themes/background.png'
+  $Night=Join-Path $root 'themes/dark/background.png'
+}
+. (Join-Path $root 'engine/Theme.ps1')
+if((Read-LeafImage $Day).Tone -ne 'light' -or (Read-LeafImage $Night).Tone -ne 'dark'){
+  throw 'Expected a light and a dark 3840 x 2160 PNG.'
+}
+# An explicit manifest avoids carrying logs, profiles, user artwork and other
+# working files from the development machine into the release.
+$manifest=@(
+  'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
+  'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd',
+  'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
+  'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
+  'engine/assets/dream-skin.css','engine/assets/renderer-inject.js',
+  'engine/assets/safe-css-policy.json','engine/assets/safe-css-validator.mjs',
+  'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',
+  'engine/scripts/image-metadata.mjs','engine/scripts/injector.mjs','engine/scripts/print.mjs','engine/scripts/rl09-limits.mjs',
+  'studio/leaf-fit.css','studio/leaf-entry.css','studio/leaf-usage.css','studio/leaf-intro.js','studio/leaf-usage.js',
+  'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
+  'themes/dark/theme.css','themes/dark/codex-theme.txt'
+)
+function Copy-LeafFile([string]$Source,[string]$Relative) {
+  $out=Join-Path $dir $Relative
+  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($out))
+  [IO.File]::Copy($Source,$out,$false)
+}
+foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
+Copy-LeafFile $node 'runtime/node.exe'
+Copy-LeafFile (Get-Item -LiteralPath $Day).FullName 'themes/background.png'
+Copy-LeafFile (Get-Item -LiteralPath $Night).FullName 'themes/dark/background.png'
+& $node (Join-Path $PSScriptRoot 'studio.mjs') $dir @prints
+if($LASTEXITCODE){throw 'Studio build failed.'}
+$index=Join-Path $target 'Studio.html'
+[IO.File]::Copy((Join-Path $dir 'Studio.html'),$index,$false)
+# Write one directory, forward-slash paths and a fixed timestamp on every host.
+$archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
+try {
+  foreach($entry in $manifest+@('runtime/node.exe','themes/background.png','themes/dark/background.png','Studio.html')){
+    $item=$archive.CreateEntry("$buildName/$entry",[IO.Compression.CompressionLevel]::Optimal)
+    $item.LastWriteTime=[DateTimeOffset]::new(2026,12,23,0,0,0,[TimeSpan]::Zero)
+    $sourceStream=[IO.File]::OpenRead((Join-Path $dir $entry))
+    try {
+      $entryStream=$item.Open()
+      try {$sourceStream.CopyTo($entryStream)} finally {$entryStream.Dispose()}
+    } finally {$sourceStream.Dispose()}
+  }
+} finally { $archive.Dispose() }
+$hashes=foreach($file in $zip,$index){
+  (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($file)
+}
+[IO.File]::WriteAllText((Join-Path $target 'SHA256SUMS'),($hashes -join [char]10)+[char]10)
+$hashes

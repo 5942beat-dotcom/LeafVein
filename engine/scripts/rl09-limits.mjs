@@ -1,0 +1,99 @@
+// The signed, bundled CLI exposes the same ChatGPT rate windows as the app.
+// Only anonymous measurements leave this module, never the source response.
+import {spawn} from "node:child_process";
+import {createInterface} from "node:readline";
+import path from "node:path";
+
+export function usageSnapshot(reply, at=Date.now()) {
+  const buckets=reply?.rateLimitsByLimitId;
+  const legacy=reply?.rateLimits;
+  const bucket=buckets?.codex ?? (!legacy?.limitId || legacy.limitId==="codex" ? legacy : null);
+  const windowFor=minutes=>{
+    const item=[bucket?.primary,bucket?.secondary].find(w=>w?.windowDurationMins===minutes);
+    if (!Number.isFinite(item?.usedPercent)) return null;
+    const remaining=Math.max(0,Math.min(100,Math.round((100-item.usedPercent)*10)/10));
+    const reset=Number.isSafeInteger(item.resetsAt) && item.resetsAt>0 && item.resetsAt<253402300800 ? item.resetsAt : null;
+    return {remaining,reset};
+  };
+  return {status:bucket?"ready":"unavailable",at,five:windowFor(300),week:windowFor(10080)};
+}
+
+export function readUsage(cli) {
+  // A fresh stdio connection on each refresh keeps no auxiliary service or auth cache.
+  return new Promise((resolve,reject)=>{
+    const child=spawn(cli,["app-server","--stdio"],{
+      cwd:path.dirname(cli),windowsHide:true,stdio:["pipe","pipe","ignore"],shell:false
+    });
+    let settled=false,initialized=false;
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
+    const timeout=setTimeout(()=>finish(null),18000);
+    let teardown;
+    function finish(value){
+      if(settled)return;
+      settled=true;
+      clearTimeout(timeout);
+      lines.close();
+      child.stdin.end();
+      if(child.exitCode===null)teardown=setTimeout(()=>{if(child.exitCode===null)child.kill()},2000);
+      if(value)resolve(value);else reject(new Error("Usage not available"));
+    }
+    child.once("error",()=>finish(null));
+    child.once("close",()=>{finish(null);clearTimeout(teardown)});
+    child.stdin.on("error",()=>finish(null));
+    child.stdout.on("error",()=>finish(null));
+    const send=request=>child.stdin.write(JSON.stringify(request)+"\n");
+    lines.on("line",line=>{
+      if(settled || line.length>1048576)return;
+      let message;
+      try{message=JSON.parse(line)}catch{return}
+      if(!message||typeof message!=="object")return;
+      if(message.id===1&&!initialized){
+        if(!message.result)return finish(null);
+        initialized=true;
+        send({method:"initialized",params:{}});
+        send({method:"account/rateLimits/read",id:2});
+      }else if(message.id===2&&initialized){
+        finish(message.result?usageSnapshot(message.result):null);
+      }
+    });
+    send({id:1,method:"initialize",params:{clientInfo:{name:"leafvein_meter",title:"Local usage display",version:"1.0.0"}}});
+  });
+}
+
+// Reuse the wallpaper watcher's lifecycle and its verified, connected app pages.
+// Never accept a command, executable or request parameter from a page.
+export function makeUsageMonitor(cli,read=readUsage) {
+  let snapshot=null,nextProbe=0,busy=false,previouslyVisible=false;
+  async function check(sessions,now){
+    const pages=await Promise.all([...sessions.values()].map(async session=>{
+      try{
+        const state=await session.evaluate('(()=>{const s=window.__CODEX_DREAM_SKIN_STATE__;if(location.protocol!=="app:"||s?.themeId!=="leafvein"||!s.rl09Usage)return null;return {shown:!document.hidden,at:s.rl09Usage.stamp()}})()');
+        if(state&&typeof state.shown==="boolean"&&Number.isFinite(state.at))return {session,...state};
+      }catch{ /* The app can dispose of the page during a refresh. */ }
+      return null;
+    }));
+    const live=pages.filter(Boolean);
+    if(!live.length)return;
+    const visible=live.some(p=>p.shown);
+    const age=now-(snapshot?.at||0);
+    const reset=[snapshot?.five,snapshot?.week].some(w=>w?.reset&&w.reset*1000>snapshot.at&&w.reset*1000<=now);
+    const due=age>=180000 || (age>=60000&&(!previouslyVisible||snapshot?.status!=="ready")) || reset;
+    previouslyVisible=visible;
+    if(!snapshot || (visible&&due)){
+      try{snapshot=cli?await read(cli):usageSnapshot(null)}
+      catch{snapshot=usageSnapshot(null)}
+    }
+    for(const {session,at} of live){
+      if(at===snapshot.at || ![...sessions.values()].includes(session))continue;
+      try{
+        await session.evaluate('(()=>{const s=window.__CODEX_DREAM_SKIN_STATE__;if(location.protocol==="app:"&&s?.themeId==="leafvein")s.rl09Usage?.paint('+JSON.stringify(snapshot)+')})()');
+      }catch{ /* The next check hydrates the replacement page. */ }
+    }
+  }
+  return async function tick(sessions,now=Date.now()){
+    if(busy||!sessions.size||now<nextProbe)return;
+    nextProbe=now+12000;
+    busy=true;
+    try{await check(sessions,now)}finally{busy=false}
+  };
+}

@@ -1,0 +1,12 @@
+/dist/
+/build/
+/runtime/
+/.cache/
+/node_modules/
+*.leafvein.json
+*.local.png
+*.user
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db

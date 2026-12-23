@@ -1,0 +1,54 @@
+﻿function Get-ProfileOwner {
+  $roots=@(Get-DreamSkinCodexProcesses -Codex $codex | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' })
+  $matched=@($roots | Where-Object {
+    (Test-DreamSkinCommandLineToken -CommandLine $_.CommandLine -Token "--user-data-dir=$managed") -and
+    (Test-DreamSkinCommandLineToken -CommandLine $_.CommandLine -Token "--remote-debugging-port=$port") -and
+    (Test-DreamSkinCommandLineToken -CommandLine $_.CommandLine -Token '--remote-debugging-address=127.0.0.1')
+  })
+  $listeners=@(Get-DreamSkinPortListeners -Port $port)
+  if ($matched.Count -gt 1 -or ($listeners.Count -and ($matched.Count -ne 1 -or
+      @($listeners | Where-Object {$_.LocalAddress -ne '127.0.0.1' -or $_.OwningProcess -ne $matched[0].ProcessId}).Count -gt 0))){
+    throw '端口或窗口归属不符，已停止。'
+  }
+  if($matched.Count -eq 1){return $matched[0]}
+}
+function Test-ManagedReady($target) {
+  if(!$target){return $false}
+  $now=Get-ProfileOwner
+  if(!$now -or $now.ProcessId -ne $target.ProcessId -or $now.CreationDate -ne $target.CreationDate){return $false}
+  return $null -ne (Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex)
+}
+function Show-LeafVeinTrialWindow($target) {
+  # Use only the verified trial PID. General package activation may select the daily window.
+  $handle=(Get-Process -Id $target.ProcessId -ErrorAction Stop).MainWindowHandle
+  if($handle -eq [IntPtr]::Zero){return}
+  if(!('LeafVein.TrialWindow' -as [type])){
+    Add-Type -Namespace LeafVein -Name TrialWindow -MemberDefinition @'
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint owner);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int command);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+'@
+  }
+  [uint32]$windowPid=0
+  if(![LeafVein.TrialWindow]::GetWindowThreadProcessId($handle,[ref]$windowPid) -or
+      $windowPid -ne $target.ProcessId){throw '试用窗口归属发生变化，已停止。'}
+  if([LeafVein.TrialWindow]::IsIconic($handle)){
+    [void][LeafVein.TrialWindow]::ShowWindowAsync($handle,9)
+  }
+  if([LeafVein.TrialWindow]::GetForegroundWindow() -ne $handle){
+    [void][LeafVein.TrialWindow]::SetForegroundWindow($handle)
+  }
+}
+function Get-LeafVeinUsageClient([object]$Codex) {
+  # Resolve only the signed CLI beside the verified desktop app. A missing
+  # component leaves the label unavailable, without blocking the wallpaper.
+  if($Codex.AppUserModelId -cne 'OpenAI.Codex_2p2nqsd0c76g0!App'){return}
+  $candidate=Join-Path ([IO.Path]::GetDirectoryName($Codex.Executable)) 'resources\codex.exe'
+  if(!(Test-Path -LiteralPath $candidate -PathType Leaf)){return}
+  $signature=Get-AuthenticodeSignature -LiteralPath $candidate
+  if($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'CN="?OpenAI( OpCo)?[,"]'){
+    return $candidate
+  }
+}

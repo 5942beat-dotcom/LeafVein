@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "leafvein",
+  "name": "LeafVein",
+  "brandSubtitle": "LeafVein",
+  "statusText": "ECOLOGY",
+  "tagline": "叶脉",
+  "image": "background.png",
+  "appearance": "none",
+  "ui": "wallpaper-only",
+  "art": {"focusX":0.89,"focusY":0.43,"safeArea":"left","taskMode":"ambient"}
+}
