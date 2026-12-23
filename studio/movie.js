@@ -10,7 +10,7 @@ function leafMovie(ui,{watch,finished}){
   const glint=el('div',screen,'wave-light');
   const loading=el('div',paper,'waiting');
   const wordmark=el('div',loading,'film-mark');
-  icon(wordmark,'leaf');
+  icon(wordmark,'rhine');
   const status=el('span',wordmark,'','正在准备《晨露》');
   status.setAttribute('role','status');
   const buffer=el('div',el('div',loading,'buffer'));

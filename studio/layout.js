@@ -227,6 +227,9 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     const lane=conversation(next);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
     const changed=next!==main||pane!==lane||watchedStats!==stats||!host.isConnected||!print.isConnected;
+    // A keyboard change can activate a cached page with no sidebar click.
+    // Replacing a scroll area or remounting the same page is not navigation.
+    const switched=main&&main!==next&&main.isConnected&&lane?.dataset.dsPart==='thread';
     if(!host.isConnected)document.body.append(host);
     if(changed){
       if(!print.isConnected&&!studio)document.body.append(print);
@@ -242,6 +245,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       if(last){
         geo=last;place(geo);present();
       }else update();
+      if(switched)settings?.switched();
     }else color();
     settings?.start();
   }

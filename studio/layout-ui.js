@@ -1,3 +1,12 @@
+// Centre-out paths from RhineLabUI assets/marks.js (MIT, see legal/rhinelab-ui.txt).
+// A shared outline keeps the small settings badge and the reveal in register.
+function rhineLoops(){
+  return [
+    'M158 77C127 48 103 15 70 15C37 15 15 39 15 70S38 128 70 128C103 128 127 96 176 52',
+    'M153 73C182 99 208 128 240 128C273 128 295 105 295 73S273 15 240 15C221 15 207 23 192 38'
+  ];
+}
+
 // Controls stay in a separate tree so host CSS, menu shortcuts and focus traps
 // never see a new app composer, menu or message.
 function leafLayoutUI(host,css){
@@ -9,7 +18,7 @@ function leafLayoutUI(host,css){
   }
   const icons={
     tune:'M3 6h7m4 0h7M3 12h2m4 0h12M3 18h12m4 0h2 M14 6a2 2 0 1 0-4 0 2 2 0 1 0 4 0M9 12a2 2 0 1 0-4 0 2 2 0 1 0 4 0M19 18a2 2 0 1 0-4 0 2 2 0 1 0 4 0',
-    leaf:'M3 14C3 7 9 4 20 4c0 11-3 16-10 16a7 7 0 0 1-4-1M3 21 15 9m-5 5V9m-2 7h6',
+    switch:'M3 6h10m-3-3 3 3-3 3M21 18H11m3-3-3 3 3 3M3 12h4m10 0h4',
     play:'M7 4.5v15l12-7.5z',
     next:'m9 5 7 7-7 7',
     shortcut:'M13 4h7v7m0-7L10 14m0-9H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
@@ -39,8 +48,26 @@ function leafLayoutUI(host,css){
   function icon(parent,k){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     const path=document.createElementNS(svg.namespaceURI,'path');
-    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-    path.setAttribute('d',icons[k]);svg.append(path);parent.append(svg);return path;
+    svg.setAttribute('aria-hidden','true');
+    if(k==='rhine'){
+      svg.setAttribute('viewBox','-2 -2 314 147');svg.setAttribute('class','rhine');
+      path.setAttribute('d',rhineLoops().join(' '));path.setAttribute('stroke-width','26');
+      const signs=document.createElementNS(svg.namespaceURI,'path');
+      signs.setAttribute('d','M45 71H95M70 46V96M216 71H265');
+      signs.setAttribute('stroke-width','16');
+      svg.append(path,signs);
+    }else{
+      svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',icons[k]);svg.append(path);
+    }
+    parent.append(svg);return path;
+  }
+  function heading(head,name,id){
+    const title=el('div',head,'title');
+    icon(el('span',title,'mark'),'rhine');
+    const copy=el('div',title,'name');
+    el('div',copy,'',name).id=id;
+    el('span',copy,'code','RHINE LAB  /  ECO').setAttribute('aria-hidden','true');
+    return title;
   }
   function button(parent,id,title,symbol='',show=false){
     const b=el('button',parent,symbol&&!show?'ico':'');b.id='lv-'+id;b.type='button';
@@ -49,7 +76,7 @@ function leafLayoutUI(host,css){
     if(!symbol||show)b.append(title);else b.title=title;
     return b;
   }
-  const trigger=button(root,'trigger','叶脉设置','leaf');trigger.className='trigger';
+  const trigger=button(root,'trigger','叶脉设置','rhine');trigger.className='trigger';
   trigger.setAttribute('aria-expanded','false');
   trigger.setAttribute('aria-haspopup','dialog');
   trigger.removeAttribute('title');el('span',trigger,'','叶脉设置');
@@ -66,8 +93,7 @@ function leafLayoutUI(host,css){
   }
   const panel=el('div',dialog,'panel');
   const header=el('header',panel);
-  const title=el('div',header,'title');title.id='title';title.title='拖动标题可移动面板';
-  icon(el('span',title,'mark'),'leaf');title.append('窗口布局');
+  heading(header,'窗口布局','title').title='拖动标题可移动面板';
   button(header,'undo','撤销 · Ctrl + Z','undo');
   button(header,'redo','重做 · Ctrl + Shift + Z','redo');
   el('span',header,'sep');
@@ -115,5 +141,5 @@ function leafLayoutUI(host,css){
     visible.setAttribute('aria-pressed',String(show));
     visible.title=show?'隐藏这一层':'显示这一层';
   }
-  return {root,get,trigger,panel,header,field,numbers,sliders,hint,help,frames,tabs,guide,dialog,eye,el,icon,button,icons};
+  return {root,get,trigger,panel,header,field,numbers,sliders,hint,help,frames,tabs,guide,dialog,eye,el,icon,button,icons,heading};
 }

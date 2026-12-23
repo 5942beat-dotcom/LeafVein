@@ -5,7 +5,7 @@
 LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。分发软件或其中实质部分时，请保留适用的版权声明和许可全文。引入的代码仍适用各自的原始许可。
 
 - [Codex Dynamic Skin v1.10.2](https://github.com/CCDawn/Codex-Dynamic-Skin/tree/v1.10.2) 的 Windows 启动辅助函数、页面适配、样式和主题校验逻辑用于 `engine/`。本项目对独立窗口识别、渲染、额度、运行和退出流程作了修改。Copyright © 2026 Codex Dream Skin Studio contributors。[MIT 全文](legal/engine.txt)。
-- [RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径用于双环绘制和 `studio/leaf-intro.js` 的遮罩。Copyright © 2026 LBEILC。[MIT 全文](legal/rhinelab-ui.txt)。路径实现的许可不授予图形所指的商标和游戏美术权利。
+- [RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径用于双环绘制、设置与离线工坊的标志以及开屏遮罩。路径见 `studio/layout-ui.js` 的 `rhineLoops`。Copyright © 2026 LBEILC。[MIT 全文](legal/rhinelab-ui.txt)。路径实现的许可不授予图形所指的商标和游戏美术权利。
 - Windows 包内含未经修改的 [Node.js v24.24.0 for Windows x64](https://nodejs.org/dist/v24.24.0/)。Node.js 及内含组件的版权和许可见 [随附全文](legal/node.txt)。独立 HTML 不含 Node.js。
 
 ## 窗口布局与开屏

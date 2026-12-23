@@ -17,6 +17,7 @@ const icons={
  box:'M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10'
 };
 const icon=name=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
+document.querySelector('.brand path').setAttribute('d',rhineLoops().join(' '));
 document.querySelectorAll('[data-icon]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.icon)));
 const defaultFor=source=>({source,tone:'light',opacity:source==='print'?100:source==='custom'?42:84,
   zoom:100,x:0,y:0,color:65,dots:true,meter:true,title:({print:'MUELSYSE',ginkgo:'GINKGO',custom:'ARCHIVE'})[source]});

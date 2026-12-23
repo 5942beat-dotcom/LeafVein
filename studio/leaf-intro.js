@@ -10,8 +10,7 @@ function rhineTrace(duration){
   const wipe=(x,y,w,h,b,d)=>'<rect x="'+x+'" y="'+y+'" width="0" height="'+h+'">'+show('width',0,w,b,d)+'</rect>';
   return '<svg xmlns="http://www.w3.org/2000/svg" width="384" height="864" viewBox="0 0 384 864" preserveAspectRatio="none" fill="white">'+
     '<g transform="translate(51 45) scale(.229032258)">'+
-    stroke('M158 77C127 48 103 15 70 15C37 15 15 39 15 70S38 128 70 128C103 128 127 96 176 52',.02)+
-    stroke('M153 73C182 99 208 128 240 128C273 128 295 105 295 73S273 15 240 15C221 15 207 23 192 38',.02)+
+    rhineLoops().map(d=>stroke(d,.02)).join('')+
     box(29,30,81,79,.238)+box(207,51,71,38,.289)+'</g>'+
     box(135,42,6,39,.35,.12)+wipe(149,40,135,25,.412,.28)+wipe(150,67,144,15,.47,.265)+
     box(47,99,15,15,.565)+wipe(63,98,99,19,.60,.20)+wipe(163,102,65,12,.69,.154)+

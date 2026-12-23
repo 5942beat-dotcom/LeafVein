@@ -21,14 +21,14 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 1. 下载 Windows x64 [音效版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip)或[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/LeafVein-0.3.0-beta.1-JP-win-x64.zip)，任选其一。核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
 2. 双击 `Start.cmd`。首次弹窗中，选 **是** 显示本机 Codex CLI 的剩余额度，选 **否** 只启用主题，选 **取消** 退出。独立窗口可能需要重新登录。
-3. 内置主题随客户端明暗切换。点窗口右下角的叶片，打开 **叶脉设置**。在窄窗口中，叶片会贴到右侧，为输入框留出空间。
+3. 内置主题随客户端明暗切换。点对话栏右下角的双环，打开 **叶脉设置**。已发布的 v0.3.0-beta.1 仍用叶片图标。在窄窗口中，按钮会贴到对话栏右侧，为输入框留出空间。
 4. 使用结束后，先保存工作，再双击 `Restore.cmd`。只点右上角的关闭按钮，应用可能留在后台。退出主题窗口会保留本机设置和登录状态。
 
 升级前，先从旧目录的 **启动快捷方式** 还原或移除叶脉管理的入口，再保存工作，用**旧目录**的 `Restore.cmd` 退出。将新包解压到单独的目录，按需重新选择入口。开屏偏好、布局和账号状态保存在本机，升级时继续沿用。
 
 ## 管理启动快捷方式
 
-默认保留现有入口。点右下角 **小叶子 → 启动快捷方式 → 管理**，或双击发行目录的 `Shortcut.cmd`。打开窗口只会检查可用入口。选好后，请核对位置和目标，再在 Windows 弹窗中确认。
+默认保留现有入口。点右下角 **叶脉设置 → 启动快捷方式 → 管理**，或双击发行目录的 `Shortcut.cmd`。打开窗口只会检查可用入口。选好后，请核对位置和目标，再在 Windows 弹窗中确认。
 
 | 你的情况 | 选择 |
 | --- | --- |
@@ -39,6 +39,12 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 只检查当前用户桌面和开始菜单 Programs 顶层的 `ChatGPT.lnk` 与 `Codex.lnk`。商店注册项、任务栏固定项、登录启动项、代理脚本、Skydive 及其他自定义入口都保持原样。Windows 的[应用标识](https://learn.microsoft.com/en-us/windows/configuration/store/find-aumid)和[快捷方式文件](https://learn.microsoft.com/en-us/windows/win32/shell/links)是两种不同的入口。
 
 移动或删除叶脉文件夹前，先还原入口。如果快捷方式已经被改动、移走，或备份不完整，管理窗口会停止写入。请保留旧目录及 `%LOCALAPPDATA%\LeafVein\shortcuts-v1`，核对原路径和文件。不要把备份上传到公开问题区。
+
+## 切换对话动效
+
+开发版默认开启。点 **叶脉设置 → 工作区 → 切换对话动效** 可单独关闭，偏好保存在本机。**试播** 只播放一次，不改变开关。若菜单挡住了对话栏上沿，试播会移到菜单标题下方。
+
+切换时，琥珀色细线沿对话栏上沿掠过约 0.56 秒。快速连点不会叠加，线条也不表示加载进度。开启 **专注模式** 或系统的 **减少动态效果** 后，这项动效和试播都会暂停。退出后沿用原来的选择。
 
 ## 选择开屏动效
 
@@ -81,7 +87,7 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 调过头时，用面板顶部的箭头撤销或重做，也可以按 <kbd>Ctrl</kbd> + <kbd>Z</kbd> 撤销，按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> 重做。
 
-**保护正文区域** 默认开启。打开右侧预览时，叶脉按对话栏的实际宽度排版。空间变窄，左侧会换成双环和简写额度，右下角的小叶子留在对话栏内。再窄时，装饰会暂时收起。拉宽对话栏就能恢复，不会改写保存的布局。关闭保护后，图案可能进入文字区域。
+**保护正文区域** 默认开启。打开右侧预览时，叶脉按对话栏的实际宽度排版。空间变窄，左侧会换成双环和简写额度，右下角的设置按钮留在对话栏内。再窄时，装饰会暂时收起。拉宽对话栏就能恢复，不会改写保存的布局。关闭保护后，图案可能进入文字区域。
 
 - **只想移回原处**　点 **位置归零**，保留大小和不透明度。想从头排一次，选 **恢复默认**，确认画面后再保存。
 - **保存或取消**　点 **保存布局** 或按 <kbd>Ctrl</kbd> + <kbd>Enter</kbd>。桌面窗口会在本机记住当前主题的布局。按 <kbd>Esc</kbd> 放弃本次调整。
