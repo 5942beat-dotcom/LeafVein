@@ -64,7 +64,7 @@
   background:var(--paper);color:var(--ink);font-size:13px;border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow)}
 .cinema{isolation:isolate;contain:strict;background:transparent}
 .cinema::backdrop,:host([data-dark]) .cinema::backdrop{background:transparent}
-.film-paper{position:absolute;inset:0;overflow:hidden;background-color:#f3f0ea;color:#343830;
+.film-paper{position:absolute;inset:0;overflow:hidden;background-color:#f3f0ea;color:#343830;opacity:0;
   mask-composite:exclude;mask-repeat:no-repeat}
 .film-paper[data-wing=x],.film-paper[data-wing=y]{
   background-image:radial-gradient(circle,#786a5714 .75px,transparent 1px),
@@ -75,12 +75,12 @@
 .wave-light{transform:scale(0);will-change:transform}
 .film-mist{inset:0;background:#fcf9f22e;opacity:0}
 :host([data-dark]) .film-mist{background:linear-gradient(130deg,#e3e8debf,#9eb9aeb3 55%,#668679b0)}
-.cinema video{position:absolute;object-fit:contain;opacity:0;pointer-events:none}
+.cinema video{position:absolute;object-fit:contain;pointer-events:none}
 .film-paper[data-wing=x] video{mask-image:linear-gradient(to right,transparent,#000 3%,#000 98.9%,transparent)}
 .film-paper[data-wing=y] video{mask-image:linear-gradient(to bottom,transparent,#000 5%,#000 94%,transparent)}
-.cinema[data-playing] video{opacity:1}
+.cinema[data-playing] .film-paper{opacity:1}
 .waiting{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  --dial:min(28vh,55vw,258px);--fade:360ms;gap:clamp(12px,3vh,28px);
+  --dial:min(28vh,55vw,258px);gap:clamp(12px,3vh,28px);
   pointer-events:none;overflow:hidden;color:#262923;background:
   radial-gradient(ellipse at 50% 47%,#fffefb 0%,#fcfbf7 33%,#faf9f4b0 73%,#efede5aa),
   radial-gradient(circle,#80765a38 .75px,transparent .9px) center/22px 22px,#f5f3ec}
@@ -108,8 +108,8 @@
   font-size:clamp(13px,1.45vh,17px);letter-spacing:.05em}
 .film-readout::before{content:"";width:6px;height:6px;background:#93aa42}
 .film-percent{width:4ch;text-align:right;font:600 1.08em/1 var(--mono);letter-spacing:0}
-.cinema[data-cut=short] .waiting{--fade:215ms}
-.cinema[data-playing] .waiting{opacity:0;visibility:hidden}
+.cinema[data-playing] .waiting{visibility:hidden}
+.film-crest{display:none}
 @media(max-height:365px){
   .waiting{flex-direction:row;--dial:min(44vh,34vw,150px);padding-bottom:32px}
 }
@@ -128,7 +128,6 @@
   .menu[open] .dock{animation:unfold .18s ease-out}
   @keyframes unfold{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   .cinema[open]{animation:lv-curtain-in .32s cubic-bezier(.22,.65,.35,1)}
-  .cinema[open] .waiting{transition:opacity var(--fade) ease-in-out,visibility 0s linear var(--fade)}
   .cinema[open] .film-dial::after{animation:lv-orbit 5.4s linear infinite}
   .cinema[open] .film-dial circle{transition:stroke-dashoffset 110ms linear}
   .cinema[open] .film-mark path:first-child{animation:lv-signature .64s cubic-bezier(.32,0,.21,1) backwards}
@@ -136,6 +135,40 @@
     animation:lv-curtain-in .32s .14s backwards}
   .cinema[open] .film-readout{animation:lv-curtain-in .26s .06s backwards}
   .cinema[data-playing] .film-dial::after{animation-play-state:paused}
+  /* The orange arc closes over the first decoded frame. Sweep its edge
+     outward on the same curve as the aperture, without retiming the sound. */
+  .cinema[data-playing]{
+    --gather:165ms;--spread:730ms;--wash:260ms;--sweep:cubic-bezier(.24,.38,.31,1);
+    --spring:var(--spring-x) var(--spring-y);--pass:calc(var(--gather) + var(--spread))}
+  .cinema[data-playing][data-cut=short]{--gather:95ms;--spread:510ms;--wash:180ms}
+  .cinema[data-playing] .waiting{transition:visibility 0s linear var(--pass)}
+  .cinema[data-playing] .film-mark,.cinema[data-playing] .film-readout{
+    animation:lv-settle var(--gather) ease-out forwards}
+  .cinema[data-playing] .film-dial{animation:lv-release var(--gather) ease-in forwards}
+  .cinema[data-playing] .film-paper{
+    animation:lv-curtain-in var(--wash) ease-in-out calc(var(--gather) / 2) backwards,
+      lv-unseal var(--spread) var(--sweep) var(--gather) backwards}
+  /* The reflection is painted once. At 90% of a 1024px tile the crest
+     falls exactly on the edge of the opening at any device scale. */
+  .cinema[data-playing] .film-crest{
+    position:absolute;display:block;pointer-events:none;opacity:0;
+    width:1024px;height:1024px;left:calc(var(--spring-x) - 512px);top:calc(var(--spring-y) - 512px);
+    background:radial-gradient(circle closest-side,
+      transparent 76%,#fff5dc22 81.5%,#fffdf6ad 82%,transparent 82.5%,
+      #f6e1b947 86%,#fff9dfb3 88.4%,#fffcf5 89.75%,#fffdf6 90.1%,
+      #bd823a96 90.43%,#f7bd554a 90.9%,transparent 92.6%,
+      #e7ad5526 95.6%,#fffcf6ba 96%,transparent 96.5%);
+    animation:lv-crest var(--spread) var(--sweep) var(--gather) backwards,
+      lv-glimmer var(--pass) linear}
+  @keyframes lv-settle{to{opacity:0;transform:scale(.92)}}
+  @keyframes lv-release{to{opacity:0}}
+  @keyframes lv-unseal{
+    from{clip-path:circle(calc(var(--well) * 1px) at var(--spring))}
+    to{clip-path:circle(calc(var(--shore) * 1px) at var(--spring))}}
+  @keyframes lv-crest{
+    from{transform:scale(calc(var(--well) / 460.8))}
+    to{transform:scale(calc(var(--shore) / 460.8))}}
+  @keyframes lv-glimmer{0%,100%{opacity:0}16%,65%{opacity:1}86%{opacity:.66}}
   @keyframes lv-curtain-in{from{opacity:0}to{opacity:1}}
   @keyframes lv-signature{from{stroke-dasharray:108 108;stroke-dashoffset:108}to{stroke-dasharray:108 108;stroke-dashoffset:0}}
   @keyframes lv-orbit{to{transform:rotate(1turn)}}

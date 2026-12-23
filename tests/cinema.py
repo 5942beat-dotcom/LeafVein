@@ -23,7 +23,31 @@ def feed(page, path):
     with path.open("rb") as f:
         while chunk := f.read(480 * 1024):
             assert page.evaluate("s=>input.appendMedia(s)", base64.b64encode(chunk).decode("ascii"))
-    assert page.evaluate("input.commitMedia()")
+    # Observe what actually gets painted, even if decoding finishes before
+    # the next round trip from the test runner.
+    assert page.evaluate("""() => {
+        const root=document.querySelector('section').shadowRoot;
+        const dialog=root.getElementById('lv-cinema');
+        const plate=dialog.querySelector('.film-paper');
+        const mark=dialog.querySelector('.film-dial circle');
+        const crest=dialog.querySelector('.film-crest');
+        window.wave=[];
+        const sample=()=>{
+            if(!dialog.open)return;
+            const circle=getComputedStyle(plate).clipPath;
+            if(circle.startsWith('circle(')&&Number(getComputedStyle(crest).opacity)>0){
+                const [radius,x,y]=circle.match(/[0-9.]+/g).map(Number);
+                const box=mark.getBoundingClientRect();
+                const rim=crest.getBoundingClientRect();
+                wave.push({radius,dx:x-box.x-box.width/2,dy:y-box.y-box.height/2,
+                    gap:Math.abs(radius-rim.width*.45),ready:dialog.querySelector('video').readyState});
+            }
+            if(getComputedStyle(dialog.querySelector('.waiting')).visibility!=='hidden')
+                requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+        return input.commitMedia();
+    }""")
 
 
 def verify_loader(page, movie):
@@ -47,7 +71,11 @@ def verify_handoff(movie, video):
     assert video.evaluate("el => el.readyState>=2 && el.videoWidth>0")
     expect(movie.locator(".film-percent")).to_have_text("100%")
     expect(movie.locator(".waiting")).to_be_hidden(timeout=1500)
-    expect(video).to_have_css("opacity", "1")
+    expect(movie.locator(".film-paper")).to_have_css("opacity", "1")
+    expect(movie.locator(".film-paper")).to_have_css("clip-path", "none")
+    expect(movie.locator(".film-crest")).to_have_css("opacity", "0")
+    assert movie.evaluate("""() => wave.length>=2 && wave.at(-1).radius>wave[0].radius
+        && wave.every(s=>s.ready>=2&&Math.abs(s.dx)<1.1&&Math.abs(s.dy)<1.1&&s.gap<2)""")
 
 
 def install(page, folder):

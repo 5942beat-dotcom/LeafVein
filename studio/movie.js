@@ -6,10 +6,8 @@ function leafMovie(ui,{watch,finished}){
   screen.id='lv-cinema';
   screen.setAttribute('aria-label','晨露 · 开屏动画');
   const mist=el('div',screen,'film-mist');
-  const paper=el('div',screen,'film-paper');
-  const glint=el('div',screen,'wave-light');
-  // Keep the loading plate above the first decoded frame until it is ready
-  // to paint. Its progress arc uses received bytes, independent of playback.
+  // The first decoded frame opens out of the dial. Keep the warm paper
+  // behind it until the wave has reached every corner.
   const loading=el('div',screen,'waiting');
   const seal=el('div',loading,'film-seal');
   const dial=el('div',seal,'film-dial');
@@ -34,6 +32,9 @@ function leafMovie(ui,{watch,finished}){
     arc.style.strokeDashoffset=String(100-value);
     percent.textContent=value+'%';
   }
+  const paper=el('div',screen,'film-paper');
+  const glint=el('div',screen,'wave-light');
+  el('div',screen,'film-crest').setAttribute('aria-hidden','true');
   const tools=el('div',screen,'projection-tools');
   const sound=button(tools,'toggle-sound','切换本次声音 · M','silent');
   const skip=button(tools,'skip','跳过');
@@ -121,6 +122,13 @@ function leafMovie(ui,{watch,finished}){
     if(!w||!h||current!==job||current.handedOff)return;
     if(w===current.w&&h===current.h)return;
     current.w=w;current.h=h;
+    // The readout sits beside the seal in shallow windows. Measure the
+    // actual ring, including its flex offset, once per new viewport size.
+    const x=seal.offsetLeft+seal.offsetWidth/2,y=seal.offsetTop+seal.offsetHeight/2;
+    screen.style.setProperty('--spring-x',x+'px');
+    screen.style.setProperty('--spring-y',y+'px');
+    screen.style.setProperty('--well',seal.offsetWidth*99/220);
+    screen.style.setProperty('--shore',Math.ceil(Math.hypot(Math.max(x,w-x),Math.max(y,h-y)))+2);
     const f=leafFrame(w,h,current.frame,current.mode,v.videoWidth,v.videoHeight);
     Object.assign(v.style,{width:f.width+'px',height:f.height+'px',left:f.left+'px',top:f.top+'px'});
     paper.dataset.wing=f.wing;
