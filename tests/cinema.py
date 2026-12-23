@@ -26,6 +26,30 @@ def feed(page, path):
     assert page.evaluate("input.commitMedia()")
 
 
+def verify_loader(page, movie):
+    loading = movie.locator(".waiting")
+    expect(loading).to_be_visible()
+    expect(movie.locator(".film-percent")).to_have_text("0%")
+    assert not movie.evaluate("node=>node.hasAttribute('data-playing')")
+    assert movie.evaluate("""node => {
+        const entry=node.getAnimations().find(a=>a.animationName==='lv-curtain-in');
+        if(!entry)return false;
+        entry.pause();
+        entry.currentTime=entry.effect.getTiming().duration/3;
+        const alpha=Number(getComputedStyle(node).opacity);
+        entry.play();
+        return 0<alpha&&alpha<1;
+    }""")
+
+
+def verify_handoff(movie, video):
+    expect(movie).to_have_attribute("data-playing", "")
+    assert video.evaluate("el => el.readyState>=2 && el.videoWidth>0")
+    expect(movie.locator(".film-percent")).to_have_text("100%")
+    expect(movie.locator(".waiting")).to_be_hidden(timeout=1500)
+    expect(video).to_have_css("opacity", "1")
+
+
 def install(page, folder):
     studio = folder / "studio"
     css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
@@ -51,8 +75,9 @@ def exercise(page, folder):
     movie = ui("cinema")
     video = movie.locator("video")
     expect(movie).to_be_visible()
+    verify_loader(page, movie)
     feed(page, folder / "cinema/short.mp4")
-    expect(movie).to_have_attribute("data-playing", "")
+    verify_handoff(movie, video)
     page.evaluate("settings.start()")
     assert page.evaluate("calls.length") == 1
     box = video.bounding_box()
@@ -78,7 +103,7 @@ def exercise(page, folder):
     ui("frame-contain").click()
     ui("preview").click()
     feed(page, folder / "cinema/full.mp4")
-    expect(movie).to_have_attribute("data-playing", "")
+    verify_handoff(movie, video)
     page.keyboard.press("m")
     assert video.evaluate("v=>!v.muted")
     expect(ui("settings")).to_be_visible(timeout=16000)
@@ -87,7 +112,27 @@ def exercise(page, folder):
     ui("live").click()
     ui("frame-cover").click()
     ui("preview").click()
+    assert page.evaluate("""() => {
+        window.previous=opening.receiver(opening.take().id)
+        return previous.beginMedia({mime:'video/mp4',size:1000}) &&
+            previous.appendMedia(btoa('a'.repeat(377))) && !previous.commitMedia()
+    }""")
+    expect(movie.locator(".film-percent")).to_have_text("37%")
+    expect(movie.locator(".film-dial circle")).to_have_css("stroke-dashoffset", "63px")
     page.keyboard.press("Escape")
+    expect(ui("settings")).to_be_visible()
+    expect(video).to_have_count(0)
+    page.emulate_media(reduced_motion="reduce")
+    ui("preview").click()
+    expect(movie.locator(".film-percent")).to_have_text("0%")
+    assert movie.evaluate("el=>el.getAnimations({subtree:true}).length===0")
+    assert page.evaluate("""() => {
+        const id=opening.take().id
+        const input=opening.receiver(id)
+        if(!input.beginMedia({mime:'video/mp4',size:1000}) || previous.appendMedia(btoa('b'.repeat(100))))return false
+        opening.fail(id)
+        return !opening.receiver(id)
+    }""")
     expect(ui("settings")).to_be_visible()
     expect(video).to_have_count(0)
     saved = page.evaluate("JSON.parse(localStorage.getItem('leafvein.startup.v1'))")

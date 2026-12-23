@@ -84,6 +84,8 @@ $edition = './edition'
 
 装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 离线验证两段开屏、窗口缩放、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
 
+加载页使用现有的莱茵生命双环矢量路径，按接收的字节数绘制进度。短版开场已有敬礼动作，所以它的淡出比完整版更短。测试还覆盖加载中跳过、旧传输迟到、重新播放、读取失败和系统减少动态效果。检查清晰度时，请按屏幕实际缩放比例分别查看加载标志和影片第一帧。
+
 ## 参考与许可
 
 画幅实现查阅了 [MDN 的 object-fit 说明](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/object-fit) 和 [Plyr 的样式](https://github.com/sampotts/plyr/blob/master/src/sass/plyr.scss)（[MIT](https://github.com/sampotts/plyr/blob/master/LICENSE.md)）。播放使用浏览器原生视频和动画接口，未引入 Plyr 代码或依赖。快捷方式管理采用 Windows [Shell Links](https://learn.microsoft.com/en-us/windows/win32/shell/links)。

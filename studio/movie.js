@@ -8,12 +8,32 @@ function leafMovie(ui,{watch,finished}){
   const mist=el('div',screen,'film-mist');
   const paper=el('div',screen,'film-paper');
   const glint=el('div',screen,'wave-light');
-  const loading=el('div',paper,'waiting');
-  const wordmark=el('div',loading,'film-mark');
-  icon(wordmark,'rhine');
-  const status=el('span',wordmark,'','正在准备《晨露》');
+  // Keep the loading plate above the first decoded frame until it is ready
+  // to paint. Its progress arc uses received bytes, independent of playback.
+  const loading=el('div',screen,'waiting');
+  const seal=el('div',loading,'film-seal');
+  const dial=el('div',seal,'film-dial');
+  dial.setAttribute('aria-hidden','true');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 220 220');
+  const arc=document.createElementNS(svg.namespaceURI,'circle');
+  for(const [k,v] of Object.entries({cx:110,cy:110,r:99,pathLength:100}))arc.setAttribute(k,v);
+  svg.append(arc);dial.append(svg);
+  const wordmark=el('div',seal,'film-mark');
+  icon(wordmark,'rhine').setAttribute('pathLength','200');
+  el('strong',wordmark,'','RHINE LAB');
+  el('span',wordmark,'','ECOLOGICAL SECTION');
+  const readout=el('div',loading,'film-readout');
+  const status=el('span',readout,'','正在准备《晨露》');
   status.setAttribute('role','status');
-  const buffer=el('div',el('div',loading,'buffer'));
+  const percent=el('span',readout,'film-percent');
+  percent.setAttribute('aria-hidden','true');
+  function progress(n){
+    const value=Math.floor(n*100);
+    if(percent.textContent===value+'%')return;
+    arc.style.strokeDashoffset=String(100-value);
+    percent.textContent=value+'%';
+  }
   const tools=el('div',screen,'projection-tools');
   const sound=button(tools,'toggle-sound','切换本次声音 · M','silent');
   const skip=button(tools,'skip','跳过');
@@ -39,14 +59,16 @@ function leafMovie(ui,{watch,finished}){
     if(!job)return;
     const prev=job;job=null;
     clearTimeout(prev.timer);
+    clearTimeout(prev.paintTimer);
     prev.observer?.disconnect();
     for(const effect of prev.effects||[])effect.cancel();
     const v=prev.video;
+    if(prev.callback!=null)v.cancelVideoFrameCallback(prev.callback);
     v.onended=v.onerror=v.onplaying=v.onwaiting=v.ontimeupdate=null;
     v.pause();v.removeAttribute('src');v.load();v.remove();
     if(prev.url)URL.revokeObjectURL(prev.url);
     prev.bytes=null;
-    screen.close();screen.removeAttribute('data-playing');delete paper.dataset.wing;
+    screen.close();screen.removeAttribute('data-playing');delete screen.dataset.cut;delete paper.dataset.wing;
     if(resume)finished(prev.preview,error);
   }
   function play(mode,prefs,preview){
@@ -56,7 +78,8 @@ function leafMovie(ui,{watch,finished}){
     video.disablePictureInPicture=true;video.playsInline=true;
     video.disableRemotePlayback=true;video.muted=!prefs.sound;video.volume=prefs.volume/100;
     video.setAttribute('aria-label',mode==='short'?'晨露 · 眨眼敬礼':'晨露 · 回眸与流形');
-    buffer.style.transform='scaleX(0)';
+    progress(0);
+    screen.dataset.cut=mode;
     paper.prepend(video);
     const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
     const current=job={id,mode,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
@@ -148,6 +171,12 @@ function leafMovie(ui,{watch,finished}){
   }
   async function run(current){
     const v=current.video;
+    const reveal=()=>{
+      if(current!==job||current.shown)return;
+      current.shown=true;
+      clearTimeout(current.paintTimer);
+      screen.setAttribute('data-playing','');
+    };
     // All animations use the same absolute clock, including delayed ones.
     const sync=()=>{
       if(current!==job||current.handedOff||!current.effects)return;
@@ -163,17 +192,25 @@ function leafMovie(ui,{watch,finished}){
       if(current!==job)return;
       if(current.playing){current.effects?.forEach(effect=>{if(effect.playState==='paused')effect.play()});sync();return}
       current.playing=true;
-      screen.setAttribute('data-playing','');
       clearTimeout(current.timer);
       current.timer=setTimeout(()=>{if(current===job)stop(problem)},current.mode==='full'?18500:10500);
       current.observer=new ResizeObserver(()=>compose(current));
       compose(current);
       current.observer.observe(screen);
+      // Some renderers throttle callbacks for a covered video. The playing
+      // event still guarantees current data, so never strand the loading UI.
+      if(current.decoded||!v.requestVideoFrameCallback)reveal();
+      else current.paintTimer=setTimeout(reveal,100);
     };
     try{
       current.url=URL.createObjectURL(new Blob([current.bytes],{type:'video/mp4'}));
       current.bytes=null;
       v.src=current.url;
+      if(v.requestVideoFrameCallback)current.callback=v.requestVideoFrameCallback(()=>{
+        current.callback=null;
+        current.decoded=true;
+        if(current.playing)reveal();
+      });
       try{await v.play()}catch(error){
         if(current!==job)return;
         if(v.muted||error.name!=='NotAllowedError')throw error;
@@ -190,19 +227,19 @@ function leafMovie(ui,{watch,finished}){
     if(!job||job.id!==id||!job.taken||job.url)return null;
     return {
       beginMedia({mime,size}){
-        if(mime!=='video/mp4'||!Number.isSafeInteger(size)||size<64||size>48*1024*1024||job.bytes)return false;
+        if(job?.id!==id||job.url||mime!=='video/mp4'||!Number.isSafeInteger(size)||size<64||size>48*1024*1024||job.bytes)return false;
         job.bytes=new Uint8Array(size);return true;
       },
       appendMedia(s){
-        if(!job.bytes||typeof s!=='string'||s.length>700000)return false;
+        if(job?.id!==id||!job.bytes||typeof s!=='string'||s.length>700000)return false;
         const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
         if(!bytes.length||job.offset+bytes.length>job.bytes.length)return false;
         job.bytes.set(bytes,job.offset);job.offset+=bytes.length;
-        buffer.style.transform='scaleX('+job.offset/job.bytes.length+')';
+        progress(job.offset/job.bytes.length);
         return true;
       },
       commitMedia(){
-        if(!job.bytes||job.bytes.length!==job.offset)return false;
+        if(job?.id!==id||!job.bytes||job.bytes.length!==job.offset)return false;
         void run(job);return true;
       }
     };
