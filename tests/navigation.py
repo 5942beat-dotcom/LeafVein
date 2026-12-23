@@ -2,6 +2,7 @@
 
 Run python tests/navigation.py [package-directory]. No desktop connection.
 """
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -120,6 +121,64 @@ def install(page, fixture, payload, mode="off"):
     page.evaluate("""() => window.__CODEX_DREAM_SKIN_STATE__.rl09Usage?.paint({
         status:'ready',at:Date.now(),week:{remaining:7}})""")
     page.wait_for_timeout(200)
+
+
+def verify_collapsed_sidebar(page, base, fixture, payload):
+    """Verify a restored read-only thread and a new chat without navigation."""
+    node = base / "runtime/node.exe"
+    scripts = subprocess.run(
+        [str(node) if node.exists() else "node", "--input-type=module", "-e", """
+        import {earlyPayloadFor,verifySession} from './engine/scripts/injector.mjs';
+        const client={
+          send:async()=>({windowId:1,bounds:{width:567,height:673,windowState:'normal'}}),
+          evaluate:async value=>value,
+        };
+        console.log(JSON.stringify([earlyPayloadFor("window.readyForTheme=true","test"),
+          await verifySession(client,'a'.repeat(32))]));
+        """], cwd=base, check=True, capture_output=True, encoding="utf8",
+        env={**os.environ, "NODE_OPTIONS": ""})
+    # Only the app URL is simulated. Chromium measures the actual fixture DOM.
+    early, verify = json.loads(scripts.stdout)
+    page.set_viewport_size({"width": 567, "height": 673})
+    page.goto(fixture.resolve().as_uri())
+    page.evaluate("""() => {
+        document.querySelector('aside').remove();
+        document.querySelectorAll('.composer-surface-chrome').forEach(e=>e.remove());
+        current().style.left='0';
+        localStorage.setItem('leafvein.startup.v1',JSON.stringify({mode:'off'}));
+    }""")
+
+    def check(script, route=""):
+        url = json.dumps("app://-/index.html" + route)
+        return page.evaluate(f"() => {{const location=new URL({url});return {script}}}")
+
+    check(early)
+    assert not page.evaluate("!!window.readyForTheme")
+    page.evaluate("current().querySelector('header').dataset.testid='app-shell-header-context-menu-surface'")
+    check(early, "?initialRoute=%2Favatar-overlay")
+    assert not page.evaluate("!!window.readyForTheme")
+    check(early)
+    assert page.evaluate("!!window.readyForTheme")
+    page.evaluate(payload)
+    page.wait_for_function("!!document.getElementById('leafvein-layout')")
+    assert check(verify)["pass"]
+    page.evaluate("current().querySelector('header').hidden=true")
+    assert not check(verify)["readiness"]["structurePass"]
+    page.evaluate("""() => {
+        current().querySelector('header').hidden=false;
+        current().querySelector('.thread-scroll-container').remove();
+    }""")
+    assert not check(verify)["readiness"]["structurePass"]
+
+    page.evaluate("""() => {
+        current().querySelector('.lane').innerHTML=
+          '<div style="position:absolute;inset:0" role="main"><i data-testid="home-icon"></i></div>' +
+          '<div class="composer-surface-chrome"></div>';
+    }""")
+    page.wait_for_function("window.__CODEX_DREAM_SKIN_STATE__.scope.baseState === 'home'")
+    assert check(verify)["pass"]
+    page.evaluate("current().querySelector('.composer-surface-chrome').style.bottom='-80px'")
+    assert not check(verify)["pass"]
 
 
 def verify_updates(page):
@@ -295,6 +354,7 @@ if __name__ == "__main__":
             install(page, fixture, load(base, Path(tmp), meter), "trace" if meter else "off")
             assert page.evaluate("document.documentElement.dataset.dreamShell") == scheme
             n += validate(page, meter)
+        verify_collapsed_sidebar(page, base, fixture, load(base, Path(tmp), False))
         assert not errors, errors
         browser.close()
         print(f"Cached and replaced conversations, {n} frames, split, settings and cleanup passed.")

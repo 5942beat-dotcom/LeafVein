@@ -228,11 +228,13 @@ function Get-DreamSkinCdpBrowserIdentity {
 }
 
 function Get-DreamSkinPortListeners {
-  param([int]$Port)
-  if (-not (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)) {
-    throw 'Get-NetTCPConnection is required to verify CDP listener ownership.'
+  param([ValidateRange(1,65535)][int]$Port)
+  # Read a fresh owner table on each side of the identity check. Starting
+  # the NetTCPIP CIM provider for every read can cost seconds on Windows.
+  if (!('LeafVein.Listener' -as [type])) {
+    Add-Type -Path (Join-Path $PSScriptRoot 'Listener.cs') -ErrorAction Stop
   }
-  return @(Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue)
+  return [LeafVein.Listener]::ForPort($Port)
 }
 
 function Test-DreamSkinPortAvailable {
@@ -241,11 +243,12 @@ function Test-DreamSkinPortAvailable {
 }
 
 function Test-DreamSkinCodexPortOwner {
-  param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex)
+  param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex, [int]$ExpectedPid)
   $listeners = Get-DreamSkinPortListeners -Port $Port
   if ($listeners.Count -eq 0) { return $false }
   foreach ($listener in $listeners) {
     if ($listener.LocalAddress -notin @('127.0.0.1', '::1')) { return $false }
+    if ($ExpectedPid -and ($listener.LocalAddress -ne '127.0.0.1' -or $listener.OwningProcess -ne $ExpectedPid)) { return $false }
     $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$listener.OwningProcess)" -ErrorAction SilentlyContinue
     $processPath = if ($process) { Get-DreamSkinProcessExecutablePath -ProcessInfo $process } else { $null }
     if (-not $processPath -or -not (Test-DreamSkinPathEqual -Left $processPath -Right $Codex.Executable)) {
@@ -256,13 +259,13 @@ function Test-DreamSkinCodexPortOwner {
 }
 
 function Get-DreamSkinVerifiedCdpIdentity {
-  param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex)
-  if (-not (Test-DreamSkinCodexPortOwner -Port $Port -Codex $Codex)) { return $null }
+  param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex, [int]$ExpectedPid)
+  if (-not (Test-DreamSkinCodexPortOwner -Port $Port -Codex $Codex -ExpectedPid $ExpectedPid)) { return $null }
   $browser = Get-DreamSkinCdpBrowserIdentity -Port $Port
   if ($null -eq $browser) { return $null }
-  $targets = Get-DreamSkinCdpTargets -Port $Port
+  $targets = @(Get-DreamSkinCdpTargets -Port $Port)
   if ($targets.Count -eq 0) { return $null }
-  if (-not (Test-DreamSkinCodexPortOwner -Port $Port -Codex $Codex)) { return $null }
+  if (-not (Test-DreamSkinCodexPortOwner -Port $Port -Codex $Codex -ExpectedPid $ExpectedPid)) { return $null }
   return [pscustomobject]@{
     BrowserId = $browser.BrowserId
     BrowserWebSocketDebuggerUrl = $browser.WebSocketDebuggerUrl

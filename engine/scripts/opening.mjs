@@ -33,7 +33,7 @@ export async function openingModes(root) {
 // Called only after the app surface and the owning browser have been verified.
 // The empty signal wakes the sender. Read an outstanding, one-use request
 // from the main document, never a filename supplied by the signal's caller.
-export async function attachOpening(session, root, transfer) {
+export async function attachOpening(session, root, transfer, cold = false) {
   let sending=false, queued=false;
   const send=async()=>{
     if (session.closed) return;
@@ -63,6 +63,6 @@ export async function attachOpening(session, root, transfer) {
   await session.send('Runtime.addBinding',{name:signalName});
   // A provisional renderer can be replaced before the verified session owns
   // the target. Only the surviving document should start a movie.
-  await session.evaluate(bridge+'?.ready()');
+  await session.evaluate(bridge+(cold===true?'?.ready(true)':'?.ready()'));
   void send();
 }

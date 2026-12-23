@@ -100,7 +100,7 @@ try {
     $choice=$entries[$picker.SelectedIndex]
     if($choice.Action -eq 'Blocked'){return}
     $lines=@($detail.Text,'',$choice.Path)
-    if($choice.Action -in 'Create','Replace'){$lines+=@('','将打开',$context.Launcher)}
+    if($choice.Action -in 'Create','Replace'){$lines+=@('','将打开',(Get-LeafLinkTarget $context).Entry)}
     if([Windows.Forms.MessageBox]::Show($form,($lines -join [Environment]::NewLine),
        "确认$($apply.Text)？",'YesNo','Question','Button2') -ne 'Yes'){return}
     try {

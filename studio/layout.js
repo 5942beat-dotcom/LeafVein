@@ -3,9 +3,11 @@
 function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,beforeOpen=()=>{},onSave=()=>{}}){
   const model=leafLayoutModel();
   const {clamp}=model,base=model.parse(seed)||model.defaults();
-  const host=document.createElement('div');
+  const arrival=desktop&&document[Symbol.for('leafvein.arrival.v1')];
+  const host=arrival?.host||document.createElement('div');
   host.id='leafvein-layout';
-  const ui=leafLayoutUI(host,css);
+  const ui=arrival?.ui||leafLayoutUI(host,css);
+  if(arrival)arrival.adopted=true;
   const {root,get,dialog,trigger,header,panel,field,frames,tabs,numbers,sliders}=ui;
   let saved=base,live,main,geo,fit,frame=0,selected='portrait',focusBefore=null,placing=null;
   let moving=null,editing=null,external=false,disposed=false;
@@ -431,6 +433,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     events.abort();sizeWatcher.disconnect();cancelAnimationFrame(frame);
     if(!studio)print.remove();
     else for(const k of model.layers)for(const v of ['x','y','s','a'])print.style.removeProperty('--lv-'+k+'-'+v);
+    if(arrival&&document[Symbol.for('leafvein.arrival.v1')]===arrival)arrival.release();
     host.remove();main=null;
   }
   return {

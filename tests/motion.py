@@ -91,7 +91,10 @@ def check(page, fixture, payload):
     expect(page.get_by_role("dialog", name="叶脉设置")).to_be_visible()
     expect(page.get_by_role("switch", name="切换对话动效")).to_be_checked()
     ui("switch-motion").click()
-    assert state() == {**orig, "frame": "auto", "live": True, "switchMotion": False}
+    assert state() == {**orig, "frame": "auto", "live": True, "switchMotion": False, "landing": "resume"}
+    assert ui("landing-resume").get_attribute("aria-pressed") == "true"
+    ui("landing-new").click()
+    assert state()["landing"] == "new"
     off = state()
     ui("switch-preview").click()
     assert plays() == ["pane"]*3 and state() == off
@@ -101,6 +104,7 @@ def check(page, fixture, payload):
     page.wait_for_function("!!document.getElementById('leafvein-layout') && sample().logo")
     observe()
     assert not ui("switch-motion").is_checked()
+    assert ui("landing-new").get_attribute("aria-pressed") == "true"
     page.locator("#other").click()
     page.evaluate("select(2)")
     settle()

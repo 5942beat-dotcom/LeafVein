@@ -75,12 +75,35 @@ function Show-LeafQuestion($text,$buttons){
 function Get-LeafIdentity($target){
   $now=Get-ProfileOwner
   if(!$target -or !$now -or $now.ProcessId -ne $target.ProcessId -or $now.CreationDate -ne $target.CreationDate){return}
-  return Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex
+  return Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex -ExpectedPid $target.ProcessId
 }
-function Test-LeafRender($identity){
+function Open-LeafWindow($target,$argsApp){
+  $client=Get-Process -Id $target.ProcessId
+  $inTray=$client.MainWindowHandle -eq [IntPtr]::Zero
+  $identity=Get-LeafIdentity $target
+  if(!$identity){throw '没有可验证的主题窗口。请运行 Restore.cmd 检查并关闭独立窗口。'}
+  if($inTray){
+    # A closed window can leave its owner in the tray. Wait only for the
+    # original process to present a window, not a fixed delay per click.
+    $null=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    do {
+      Start-Sleep -Milliseconds 80
+      $client.Refresh()
+    } while(!$client.HasExited -and $client.MainWindowHandle -eq [IntPtr]::Zero -and $timer.ElapsedMilliseconds -lt 6000)
+    $current=Get-LeafIdentity $target
+    if(!$current -or $identity.BrowserId -cne $current.BrowserId -or $client.HasExited -or
+       $client.MainWindowHandle -eq [IntPtr]::Zero){throw '未能唤回原来的叶脉窗口。'}
+    $identity=$current
+  }
+  Show-LeafVeinTrialWindow $target
+  return $identity
+}
+function Test-LeafRender($identity,[switch]$Starting){
   # A cold app can replace its initial surface while the theme attaches.
   # Verification returns as soon as the expected revision is ready.
-  $out=& $node $injector --verify --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms 12000
+  $timeout=if($Starting){42000}else{12000}
+  $out=& $node $injector --verify --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms $timeout
   if(!$out){return $false}
   $report=($out -join [Environment]::NewLine)|ConvertFrom-Json
   foreach($item in @($report.targets)){
@@ -106,10 +129,10 @@ function Stop-LeafWindow($target){
     $now=Get-ProfileOwner
     if(!$p.HasExited -and $now -and $now.ProcessId -eq $p.Id -and $now.CreationDate -eq $target.CreationDate){
       Stop-Process -InputObject $p -Force -ErrorAction Stop
-      [void]$p.WaitForExit(5000)
+      if(!$p.WaitForExit(11000)){throw '主题窗口仍在退出。请稍后再运行 Restore.cmd。'}
     }
   }
-  if((Get-ProfileOwner) -or !(Wait-DreamSkinPortAvailable -Port $port -TimeoutSeconds 6)){throw '尚未确认独立窗口和调试端口已关闭。'}
+  if(!(Wait-DreamSkinPortAvailable -Port $port -TimeoutSeconds 6) -or (Get-ProfileOwner)){throw '尚未确认独立窗口和调试端口已关闭。'}
 }
 function Select-LeafImage {
   Add-Type -AssemblyName System.Windows.Forms
@@ -151,8 +174,10 @@ try {
     Write-Host '独立主题窗口已关闭，9437 已释放。个人设置和本机登录状态已保留。'
     return
   }
-  $node=Get-LeafNode
-  $cli=Get-LeafVeinUsageClient $codex
+  if($Action -in 'Doctor','Check'){
+    $node=Get-LeafNode
+    $cli=Get-LeafVeinUsageClient $codex
+  }
   if($Action -eq 'Doctor'){
     [pscustomobject]@{App=$codex.Version;Node=(& $node --version);QuotaAvailable=[bool]$cli;
      Artwork=(Test-Path -LiteralPath (Join-Path $templates 'background.png'));OwnWindow=[bool]$target;Port=$port}
@@ -182,8 +207,6 @@ try {
     if($answer -eq 'Cancel'){return}
     $Meter=if($answer -eq 'Yes'){'On'}else{'Off'}
   }
-  if($Meter -eq 'On' -and $cli){$env:LEAFVEIN_USAGE_CLI=$cli}
-  if($Meter -eq 'On' -and !$cli){Write-Warning '未找到受信任的额度接口，继续使用壁纸。'}
   [void][IO.Directory]::CreateDirectory($cache)
   if($Action -eq 'Settings'){
     Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))
@@ -194,32 +217,53 @@ try {
   if($target -and $previous -and $previous.injectorPath -ine $injector){
     throw '另一份 LeafVein 正在运行，请先使用原目录的 Restore.cmd。'
   }
-  $tone=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
-  $meta=& $node $injector --check-payload --theme-dir $active
-  if($LASTEXITCODE -ne 0 -or !(($meta -join '')|ConvertFrom-Json).pass){throw '主题资源验证失败。'}
-  # An explicit, non-interactive test run never consents on behalf of the next user.
-  if(!$AcknowledgeLocalDebugging){Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))}
-  [void][IO.Directory]::CreateDirectory($managed)
   $argsApp=@('--remote-debugging-address=127.0.0.1',"--remote-debugging-port=$port","--user-data-dir=$managed")
+  $id=$null
+  $coldOpen=(!$target -and $Action -eq 'Open')
+  # Bringing an already verified window forward needs no assets or CLI.
+  # Keep the full validation below, including the final render check.
+  if($target -and $Action -eq 'Open'){$id=Open-LeafWindow $target $argsApp}
+  $worker=$null
+  $cli=$null
+  try {
+    if($Meter -eq 'On'){
+      # Verify the CLI and Node independently. Neither is run on this
+      # background thread. The script comes only from the packaged function.
+      $worker=[PowerShell]::Create()
+      [void]$worker.AddScript((Get-Command Get-LeafVeinUsageClient -CommandType Function).Definition).AddArgument($codex)
+      $signatureJob=$worker.BeginInvoke()
+    }
+    $node=Get-LeafNode
+    $tone=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
+    $meta=& $node $injector --check-payload --theme-dir $active
+    if($LASTEXITCODE -ne 0 -or !(($meta -join '')|ConvertFrom-Json).pass){throw '主题资源验证失败。'}
+    # An explicit, non-interactive test run never consents on behalf of the next user.
+    if(!$AcknowledgeLocalDebugging){Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))}
+    [void][IO.Directory]::CreateDirectory($managed)
+    # The verified client can start while the optional quota reader is
+    # checked. Only the watcher needs its path, and only after verification.
+    if(!$target){$launchId=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp}
+    if($worker){
+      try {$cli=$worker.EndInvoke($signatureJob) | Select-Object -First 1}
+      catch {$cli=$null}
+      if($cli){$env:LEAFVEIN_USAGE_CLI=$cli}
+      else {Write-Warning '未找到受信任的额度接口，继续使用壁纸。'}
+    }
+  } finally {if($worker){$worker.Dispose()}}
   if(!$target){
-    $launchId=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
     $deadline=(Get-Date).AddSeconds(42)
     do {
-      Start-Sleep -Milliseconds 650
+      Start-Sleep -Milliseconds 100
+      if(Test-DreamSkinPortAvailable $port){continue}
       $target=Get-ProfileOwner
       if($target -and $target.ProcessId -ne $launchId){throw '新窗口归属已发生变化，未连接。'}
-      $id=Get-LeafIdentity $target
+      if($target){$id=Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex -ExpectedPid $launchId}
     } while(!$id -and (Get-Date) -lt $deadline)
+  } elseif(!$id) {
+    $id=Open-LeafWindow $target $argsApp
   } else {
-    $id=Get-LeafIdentity $target
-    if($id){
-      Show-LeafVeinTrialWindow $target
-      if((Get-Process -Id $target.ProcessId).MainWindowHandle -eq [IntPtr]::Zero){
-        $null=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
-        Start-Sleep -Seconds 2
-        $id=Get-LeafIdentity $target
-      }
-    }
+    $fresh=Get-LeafIdentity $target
+    if(!$fresh -or $fresh.BrowserId -cne $id.BrowserId){throw '主题窗口已改变，请重试。'}
   }
   if(!$id){throw '没有可验证的主题窗口。请运行 Restore.cmd 检查并关闭独立窗口。'}
   if($previous -and $previous.browserId -ceq $id.BrowserId -and
@@ -228,6 +272,7 @@ try {
     throw '主题还未就绪。请用 Restore.cmd 退出主题窗口后重试。'
   }
   $launchArgs=@($injector,'--watch','--port',"$port",'--browser-id',$id.BrowserId,'--theme-dir',$active)
+  if($coldOpen){$launchArgs+='--cold-opening'}
   foreach($log in 'skin.log','error.log','skin.log.bootstrap-result.json'){
     Assert-DreamSkinNoReparseComponents (Join-Path $cache $log)
   }
@@ -236,7 +281,7 @@ try {
     injectorStartedAt=(Get-DreamSkinProcessStartedAt $job.Id);injectorPath=$injector;meter=[bool]$env:LEAFVEIN_USAGE_CLI}
   if(!$new.injectorStartedAt){throw '主题助手未启动，请运行 Restore.cmd。'}
   Write-LeafBytes $record ([Text.Encoding]::UTF8.GetBytes(($new|ConvertTo-Json -Compress)))
-  if(!(Test-LeafRender $id) -or $job.HasExited){throw '没有确认显示效果。请运行 Restore.cmd 关闭独立窗口，日常应用保持原样。'}
+  if(!(Test-LeafRender $id -Starting:$coldOpen) -or $job.HasExited){throw '没有确认显示效果。请运行 Restore.cmd 关闭独立窗口，日常应用保持原样。'}
   Write-Host '已启用 LeafVein。结束使用请运行 Restore.cmd。'
 } finally {
   if($held){$lock.ReleaseMutex()}

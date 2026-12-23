@@ -16,7 +16,7 @@ function Test-ManagedReady($target) {
   if(!$target){return $false}
   $now=Get-ProfileOwner
   if(!$now -or $now.ProcessId -ne $target.ProcessId -or $now.CreationDate -ne $target.CreationDate){return $false}
-  return $null -ne (Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex)
+  return $null -ne (Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex -ExpectedPid $target.ProcessId)
 }
 function Show-LeafVeinTrialWindow($target) {
   # Use only the verified trial PID. General package activation may select the daily window.
@@ -41,7 +41,9 @@ function Show-LeafVeinTrialWindow($target) {
     [void][LeafVein.TrialWindow]::SetForegroundWindow($handle)
   }
 }
-function Get-LeafVeinUsageClient([object]$Codex) {
+function Get-LeafVeinUsageClient {
+  param([object]$Codex)
+  $ErrorActionPreference='Stop'
   # Resolve only the signed CLI beside the verified desktop app. A missing
   # component leaves the label unavailable, without blocking the wallpaper.
   if($Codex.AppUserModelId -cne 'OpenAI.Codex_2p2nqsd0c76g0!App'){return}

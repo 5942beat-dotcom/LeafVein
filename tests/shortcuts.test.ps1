@@ -71,6 +71,28 @@ Assert-Result ((Get-LeafShortcut $ctx $create.Key).Action -eq 'Blocked') 'change
 [IO.File]::WriteAllBytes($remove.Path,$bytes)
 Invoke-LeafShortcut $ctx $remove
 Assert-Result (!(Test-Path -LiteralPath $remove.Path) -and !(Test-Path -LiteralPath $remove.Record)) 'dedicated entry and record removed together'
+$support=Join-Path (Split-Path -Parent $ctx.Launcher) 'engine'
+[void][IO.Directory]::CreateDirectory($support)
+$entry=Join-Path $support 'Desktop.ps1'
+[IO.File]::Copy((Join-Path $engine 'Desktop.ps1'),$entry)
+$fake='param([string]$Action)'+[Environment]::NewLine+'[IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "opened.ok"), $Action)'
+[IO.File]::WriteAllText((Join-Path $support 'LeafVein.ps1'),$fake)
+Invoke-LeafShortcut $ctx (Get-LeafShortcut $ctx 'Desktop-LeafVein')
+$quiet=Get-LeafShortcut $ctx 'Desktop-LeafVein'
+$quietLink=(New-Object -ComObject WScript.Shell).CreateShortcut($quiet.Path)
+Assert-Result ($quiet.Action -eq 'Remove' -and $quietLink.WindowStyle -eq 7 -and
+  $quietLink.TargetPath -ieq (Join-Path $PSHOME 'powershell.exe') -and
+  $quietLink.Arguments -ceq ('-NoLogo -NoProfile -STA -WindowStyle Hidden -File "'+$entry+'"')) 'fixed Windows PowerShell host and quoted launcher'
+$proc=Start-Process -FilePath $quiet.Path -WindowStyle Hidden -PassThru -Wait -ErrorAction Stop
+Assert-Result ($proc.ExitCode -eq 0 -and [IO.File]::ReadAllText($marker) -ceq 'Open') 'the desktop wrapper opens the same application in a Chinese path with spaces'
+$other=Join-Path $root 'foreign.lnk'
+$testLink=(New-Object -ComObject WScript.Shell).CreateShortcut($other)
+$testLink.TargetPath=$quietLink.TargetPath
+$testLink.Description=$quietLink.Description
+$testLink.Arguments=$quietLink.Arguments+' -Extra'
+$testLink.Save()
+Assert-Result (!(Get-LeafLinkType $ctx $other)) 'a similar PowerShell shortcut with extra arguments is foreign'
+Invoke-LeafShortcut $ctx $quiet
 New-TestLink $create.Path $explorer $app
 Assert-Rejected {Invoke-LeafShortcut $ctx $create} 'a foreign same-name file cannot be replaced'
 

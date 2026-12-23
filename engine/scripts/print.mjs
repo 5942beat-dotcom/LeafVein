@@ -4,6 +4,25 @@ import path from 'node:path';
 import pngLayout from '../../studio/layout-png.cjs';
 import { openingModes } from './opening.mjs';
 
+// This is only the waiting plate. The actual film, desktop bindings, layout
+// and usage data still wait for the main workspace probe.
+export async function loadArrival(root) {
+  const modes=await openingModes(root);
+  if(!modes.length)return null;
+  const [base,controls,ui,settings,movie]=await Promise.all(
+    ['layout.css','settings.css','layout-ui.js','settings.js','movie.js'].map(file=>
+      fs.readFile(path.join(root,'..','studio',file),'utf8')));
+  return `(() => {
+    if(location.protocol!=='app:'||location.host!=='-'||location.pathname!=='/index.html'||window.top!==window.self)return false;
+    const route=new URLSearchParams(location.search).get('initialRoute')||'';
+    if(route==='/avatar-overlay'||route.startsWith('/avatar-overlay/'))return false;
+    ${ui}
+    ${settings}
+    ${movie}
+    return leafArrival(${JSON.stringify(base+'\n'+controls)},${JSON.stringify(modes)});
+  })()`;
+}
+
 // When the active image is the bundled day print, follow the app's native
 // appearance without recoloring the portrait. A custom import stays fixed.
 export async function paperStyle(root, active) {

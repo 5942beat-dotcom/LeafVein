@@ -33,12 +33,31 @@ function Read-LeafLinkFile($Path,$Limit=1048576){
   return ,([IO.File]::ReadAllBytes($Path))
 }
 
+function Get-LeafLinkTarget($Context){
+  # Launcher remains the stable package identity for existing v1 backups.
+  $dir=[IO.Path]::GetDirectoryName($Context.Launcher)
+  $entry=Join-Path $dir 'engine\Desktop.ps1'
+  Assert-DreamSkinNoReparseComponents $entry
+  if([IO.File]::Exists($entry)){
+    $hostPath=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+    if(![IO.File]::Exists($hostPath)){throw '找不到 Windows PowerShell。'}
+    return [pscustomobject]@{
+      Target=$hostPath; Arguments='-NoLogo -NoProfile -STA -WindowStyle Hidden -File "'+$entry+'"'
+      Entry=$entry; WindowStyle=7
+    }
+  }
+  [pscustomobject]@{Target=$Context.Launcher;Arguments='';Entry=$Context.Launcher;WindowStyle=1}
+}
+
 function Get-LeafLinkType($Context,$Path){
   $link=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)
   $target=[string]$link.TargetPath
   $arg=[string]$link.Arguments
-  if($target -ieq $Context.Launcher -and !$arg -and $link.Description -ceq 'LeafVein · 叶脉独立主题窗口'){
-    return 'LeafVein'
+  if($link.Description -ceq 'LeafVein · 叶脉独立主题窗口'){
+    if($target -ieq $Context.Launcher -and !$arg){return 'LeafVein'}
+    $spec=Get-LeafLinkTarget $Context
+    if($target -ieq $spec.Target -and $arg -ceq $spec.Arguments){return 'LeafVein'}
+    return
   }
   $appId='OpenAI.Codex_2p2nqsd0c76g0!App'
   $shellTarget="shell:AppsFolder\$appId"
@@ -141,8 +160,11 @@ function Invoke-LeafShortcut($Context,$Selection){
   $staged=$committed=$ownRecord=$false
   try {
     if($install){
+      $spec=Get-LeafLinkTarget $Context
       $link=(New-Object -ComObject WScript.Shell).CreateShortcut($temp)
-      $link.TargetPath=$Context.Launcher
+      $link.TargetPath=$spec.Target
+      $link.Arguments=$spec.Arguments
+      $link.WindowStyle=$spec.WindowStyle
       $link.WorkingDirectory=[IO.Path]::GetDirectoryName($Context.Launcher)
       $link.IconLocation="$($Context.Executable),0"
       $link.Description='LeafVein · 叶脉独立主题窗口'

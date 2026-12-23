@@ -12,7 +12,7 @@ import {
   normalizeThemeText,
 } from "../assets/theme-package-validator.mjs";
 import { decodeAndValidateSafeCss } from "../assets/safe-css-validator.mjs";
-import { loadPrint, paperStyle } from "./print.mjs";
+import { loadArrival, loadPrint, paperStyle } from "./print.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
@@ -183,6 +183,7 @@ function parseArgs(argv) {
     if (arg === "--port") options.port = Number(argv[++i]);
     else if (arg === "--once") options.mode = "once";
     else if (arg === "--watch") options.mode = "watch";
+    else if (arg === "--cold-opening") options.coldOpening = true;
     else if (arg === "--verify") options.mode = "verify";
     else if (arg === "--remove") options.mode = "remove";
     else if (arg === "--begin-operation") options.mode = "begin-operation";
@@ -1027,8 +1028,15 @@ async function readThemeSourceStamp(loadedTheme) {
     (cssStat ? `${cssStat.size}:${cssStat.mtimeMs}` : "none");
 }
 
-async function probeSession(session) {
-  return session.evaluate(`(() => {
+// A restored, read-only thread can have neither a sidebar nor an editor.
+// Require both the native shell's thread container and the Codex header.
+const threadInShell = JSON.stringify(selectorFor("shell-main") + " " + selectorFor("thread-surface"));
+const headerSelector = stableTestidLiteral("app-shell-header-context-menu-surface");
+const mainApp = `location.protocol === 'app:' && location.host === '-' &&
+      location.pathname === '/index.html' && window.top === window.self`;
+
+function surfaceProbe() {
+  return `(() => {
     const initialRoute = new URLSearchParams(String(location.search || ''))
       .get('initialRoute') || '';
     const pathname = String(location.pathname || '');
@@ -1036,21 +1044,15 @@ async function probeSession(session) {
       pathname.endsWith('/avatar-overlay-composition-surface.html') ||
       initialRoute === '/avatar-overlay' || initialRoute.startsWith('/avatar-overlay/')
     );
-    const genericCodexSurface = () => {
-      if (location.protocol !== 'app:') return false;
-      const main = document.querySelector('main, [role="main"]');
-      const input = document.querySelector('textarea, [contenteditable="true"], [role="textbox"]');
-      const branded = Boolean(document.querySelector(
-        ${stableTestidLiteral("app-shell-header-context-menu-surface")},
-      ));
-      return Boolean(main && input && branded);
-    };
+    const branded = Boolean(document.querySelector(${headerSelector}));
     const markers = {
       shell: Boolean(document.querySelector(${selectorLiteral("shell-main")})),
       sidebar: Boolean(document.querySelector(${selectorLiteral("left-panel")})),
       composer: Boolean(document.querySelector(${selectorLiteral("composer-chrome")})),
       main: Boolean(document.querySelector(${selectorLiteral("home-route")})),
-      generic: genericCodexSurface(),
+      thread: Boolean(branded && ${mainApp} && document.querySelector(${threadInShell})),
+      generic: Boolean(branded && document.querySelector('main, [role="main"]') &&
+        document.querySelector('textarea, [contenteditable="true"], [role="textbox"]')),
     };
     const settings = Boolean(document.querySelector(${selectorLiteral("settings-panel")})) ||
       Boolean(document.querySelector(${selectorLiteral("appearance-radio")})) ||
@@ -1059,22 +1061,27 @@ async function probeSession(session) {
       markers,
       excludedPetSurface,
       codex: !excludedPetSurface && location.protocol === 'app:' &&
-        ((markers.shell && markers.sidebar) || settings || markers.main || markers.generic),
+        ((markers.shell && markers.sidebar) || settings || markers.main || markers.thread || markers.generic),
     };
-  })()`);
+  })()`;
+}
+
+async function probeSession(session) {
+  return session.evaluate(surfaceProbe());
 }
 
 async function waitForCodexProbe(session, timeoutMs = 1800) {
-  const deadline = Date.now() + timeoutMs;
+  const start = Date.now(), deadline = start + timeoutMs;
   let probe = null;
   while (Date.now() < deadline) {
     try {
       probe = await probeSession(session);
-      if (probe?.codex) return probe;
+      if (probe?.codex || probe?.excludedPetSurface || session.closed) return probe;
     } catch {
       // The renderer may be between documents while the early payload waits.
+      if (session.closed) break;
     }
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, Date.now()-start < 1800 ? 50 : 200));
   }
   return probe;
 }
@@ -1216,18 +1223,25 @@ export async function transferVideoToSession(session, loadedPayload, openingId =
   let offset = 0;
   let chunks = 0;
   try {
-    const buffer = Buffer.alloc(VIDEO_CHUNK_BYTES);
+    // Keep at most two opening chunks in flight. The receiver verifies the
+    // byte position of each one. Other video themes retain their old protocol.
+    const buffer = Buffer.alloc(VIDEO_CHUNK_BYTES * (openingId === null ? 1 : 2));
     while (offset < mediaSize) {
       const length = Math.min(buffer.length, mediaSize - offset);
       const { bytesRead } = await handle.read(buffer, 0, length, offset);
       if (bytesRead < 1) throw new Error("Theme video ended during transfer");
-      const encoded = buffer.subarray(0, bytesRead).toString("base64");
-      const accepted = await session.evaluate(
-        `${stateExpression}?.appendMedia(${JSON.stringify(encoded)}) === true`,
-      );
-      if (!accepted) throw new Error("Renderer rejected a video transfer chunk");
+      const pending = [];
+      for (let pos = 0; pos < bytesRead; pos += VIDEO_CHUNK_BYTES) {
+        const encoded = buffer.toString("base64", pos, Math.min(pos + VIDEO_CHUNK_BYTES, bytesRead));
+        const position = openingId === null ? "" : "," + (offset + pos);
+        pending.push(session.evaluate(
+          `${stateExpression}?.appendMedia(${JSON.stringify(encoded)}${position}) === true`,
+        ));
+      }
+      const accepted = await Promise.all(pending);
+      if (!accepted.every(Boolean)) throw new Error("Renderer rejected a video transfer chunk");
       offset += bytesRead;
-      chunks += 1;
+      chunks += pending.length;
     }
   } finally {
     await handle.close();
@@ -1351,22 +1365,7 @@ export function earlyPayloadFor(payload, revision) {
       if (timeout) clearTimeout(timeout);
       timeout = null;
     };
-    const hasCodexSurface = () => {
-      if (location.protocol !== "app:") return false;
-      const shell = document.querySelector(${selectorLiteral("shell-main")});
-      const sidebar = document.querySelector(${selectorLiteral("left-panel")});
-      const main = document.querySelector(${selectorLiteral("home-route")});
-      const settings = document.querySelector(${selectorLiteral("settings-panel")}) ||
-        document.querySelector(${selectorLiteral("appearance-radio")}) ||
-        document.querySelector(${stableTestidLiteral("theme-preview")});
-      const genericMain = document.querySelector('main, [role="main"]');
-      const genericInput = document.querySelector('textarea, [contenteditable="true"], [role="textbox"]');
-      const branded = Boolean(document.querySelector(
-        ${stableTestidLiteral("app-shell-header-context-menu-surface")},
-      ));
-      return Boolean((shell && sidebar) || settings || main ||
-        (genericMain && genericInput && branded));
-    };
+    const hasCodexSurface = () => ${surfaceProbe()}.codex;
     const install = () => {
       if (window[generationKey] !== generation) { stop(); return true; }
       const root = document.documentElement;
@@ -1762,6 +1761,8 @@ export async function verifySession(
       composer: box(firstVisible(${selectorLiteral("composer-chrome")})),
       shell: box(firstVisible(${selectorLiteral("shell-main")})),
       sidebar: box(firstVisible(${selectorLiteral("left-panel")})),
+      thread: box(firstVisible(${threadInShell})),
+      header: box(firstVisible(${headerSelector})),
       genericMain: box(firstVisible('[data-ds-part="main"], [data-ds-part="home"]')),
       genericInput: box(firstVisible('[data-ds-part="composer"]')),
       nativeWindow: ${JSON.stringify(nativeWindow)},
@@ -1784,13 +1785,19 @@ export async function verifySession(
     // omits the header tint marker, even though the shell, sidebar and the page
     // surface are plainly visible. Accept those L0 pages so a rendered
     // conversation is not reported as a structural failure that aborts the
-    // whole start. Missing shell or sidebar anchors still fail closed.
+    // whole start. A collapsed sidebar needs the page anchors below.
     const l0SurfacePass = result.scope?.level === 'L0' &&
       Boolean(result.shell?.visible && result.sidebar?.visible) &&
       (Boolean(result.settingsAnchor?.visible) ||
        Boolean(result.homeSurface?.visible) ||
        Boolean((result.composer ?? result.genericInput)?.visible));
-    const structurePass = l0SettingsPass || l0SurfacePass || (l1ScopePass &&
+    // When the app removes the sidebar entirely, only accept the main
+    // renderer with its own header and visible page. Home must still pass
+    // the full composer, viewport and suggestions checks below.
+    const compactPass = ${mainApp} && Boolean(result.shell?.visible && result.header?.visible) &&
+      ((result.scope?.baseState === 'thread' && Boolean(result.thread?.visible)) ||
+       (result.scope?.baseState === 'home' && Boolean(result.homeSurface?.visible)));
+    const structurePass = l0SettingsPass || l0SurfacePass || compactPass || (l1ScopePass &&
       (Boolean(result.shell?.visible && result.sidebar?.visible) || genericStructurePass));
     const documentPass = result.documentVisibility === 'visible' && !result.documentHidden;
     const viewportPass = result.viewport.width >= ${MIN_RENDERER_VIEWPORT_WIDTH} &&
@@ -2032,6 +2039,9 @@ async function runOneShot(options) {
 
 async function runWatch(options) {
   const identityAnchor = await connectBrowserIdentityAnchor(options.port, options.browserId);
+  // A slow first workspace can take longer than the ordinary surface probe.
+  // Keep that session alive, so the opening bridge cannot arrive a retry late.
+  let firstUntil = options.coldOpening && options.port === 9437 ? Date.now() + 10000 : 0;
   const sessions = new Map();
   const usage = options.port === 9437 && process.env.LEAFVEIN_USAGE_CLI
     ? makeUsageMonitor(process.env.LEAFVEIN_USAGE_CLI) : null;
@@ -2224,6 +2234,14 @@ async function runWatch(options) {
         try {
           session = await connectTarget(target, options.port);
           if (identityAnchor.closed) throw new CdpIdentityMismatchError("Original CDP browser identity closed");
+          const first = !paused && Date.now() < firstUntil && loadedPayload.theme.id === "leafvein" &&
+            /^app:\/\/-\/index\.html(?:[?#]|$)/.test(target.url) &&
+            !/^\/avatar-overlay(?:\/|$)/.test(new URL(target.url).searchParams.get("initialRoute") || "");
+          if (first) {
+            firstUntil = 0;
+            const plate = await loadArrival(root);
+            if (plate && !identityAnchor.closed) await session.evaluate(plate).catch(() => false);
+          }
           let earlyInjectionFallback = false;
           if (!paused) {
             try {
@@ -2241,7 +2259,9 @@ async function runWatch(options) {
               console.error(`[dream-skin] early injection unavailable for ${target.id}: ${error.message}`);
             }
           }
-          const probe = await waitForCodexProbe(session);
+          // The skippable plate can expire first. Still attach the theme to
+          // a late workspace without re-showing a dismissed introduction.
+          const probe = await waitForCodexProbe(session, first ? 35000 : 1800);
           if (!probe?.codex) {
             await removeEarlyPayload(session, earlyScriptId);
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
@@ -2281,7 +2301,7 @@ async function runWatch(options) {
             await applyToSession(session, loadedPayload);
           }
           if (!identityAnchor.closed && options.port === 9437 && loadedPayload?.theme?.id === "leafvein") {
-            await attachOpening(session, root, transferVideoToSession)
+            await attachOpening(session, root, transferVideoToSession, first)
               .catch(() => console.warn('[LeafVein] opening playback unavailable'));
           }
           sessions.set(target.id, session);

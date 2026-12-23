@@ -25,7 +25,7 @@ async function fixture(t){
   const signal=()=>session.emit('Runtime.bindingCalled',{name:'__leafVeinOpeningReady',payload:''});
   let request=null;
   const opening={
-    ready(){session.emit('ready')},
+    ready(cold=false){session.emit('ready',cold)},
     take(){const next=request;request=null;return next},
     fail(n){session.emit('fail',n)},
     receiver(n){return n===id?session.target:null}
@@ -42,16 +42,27 @@ test('only fixed, bounded MP4 choices are advertised',async t=>{
   await fs.truncate(f.short,48*1024*1024+1);
   assert.deepEqual(await openingModes(f.root),[]);
 });
+test('only an explicit cold launch allows the saved landing choice',async t=>{
+  for(const [option,expected] of [[undefined,false],['true',false],[true,true]]){
+    const {session,root}=await fixture(t);
+    const ready=once(session,'ready');
+    await attachOpening(session,root,async()=>assert.fail('unexpected film'),option);
+    assert.deepEqual(await ready,[expected]);
+  }
+});
 test('the verified session wakes the surviving page and sends just its chosen cut',async t=>{
   const f=await fixture(t),parts=[];
   f.session.target={
     beginMedia(meta){assert.equal(meta.mime,'video/mp4');assert.equal(meta.size,f.bytes.length);return true},
-    appendMedia(s){parts.push(Buffer.from(s,'base64'));return true},
+    appendMedia(s,position){
+      assert.equal(position,Buffer.concat(parts).length);
+      parts.push(Buffer.from(s,'base64'));return true
+    },
     commitMedia(){f.session.emit('complete');return true}
   };
   const ready=once(f.session,'ready');
   await attachOpening(f.session,f.root,transferVideoToSession);
-  await ready;
+  assert.deepEqual(await ready,[false]);
   assert.equal(parts.length,0);
   const complete=once(f.session,'complete');
   f.request('short');

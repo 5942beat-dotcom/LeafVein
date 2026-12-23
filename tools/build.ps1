@@ -60,7 +60,7 @@ $manifest=@(
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
-  'engine/Shortcuts.ps1','engine/ShortcutDialog.ps1',
+  'engine/Shortcuts.ps1','engine/ShortcutDialog.ps1','engine/Desktop.ps1','engine/Listener.cs',
   'engine/assets/dream-skin.css','engine/assets/renderer-inject.js',
   'engine/assets/safe-css-policy.json','engine/assets/safe-css-validator.mjs',
   'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',

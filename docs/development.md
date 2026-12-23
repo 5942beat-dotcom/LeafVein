@@ -30,6 +30,7 @@ node tools/studio.mjs dist
 ```powershell
 node --test tests/*.test.mjs
 node engine/scripts/injector.mjs --self-test --port 9437
+powershell.exe -NoProfile -NonInteractive -File tests/listeners.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/shortcuts.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -Inspect
 ```
@@ -82,7 +83,7 @@ $edition = './edition'
 
 画幅与水波的坐标在 [framing.js](../studio/framing.js) 里统一计算。预设按《晨露》两段母片标定，使用同一等比变换定位影片、流形中心和涟漪。若换用自己的片子，请同步校准起止时间、焦点和安全边界，或关闭 **水波展开当前工作区**。测试时覆盖窄分屏、16∶10、最大化窗口和超宽屏，播放中改变窗口大小，确认水波散开时输入区已可用。
 
-装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 离线验证两段开屏、窗口缩放、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
+装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
 
 加载页使用现有的莱茵生命双环矢量路径，按接收的字节数绘制进度。首帧准备好后，播放器以进度环的实际位置和半径为起点，将首帧和浅金反光沿同一条曲线展开。窗口尺寸改变时重新计算圆心和最远的角。转场与影片同时播放，6 秒版用 605 毫秒，14 秒版用 895 毫秒。短版的日配从第 0.32 秒开始，检查时应确认此时已经看清敬礼动作。系统开启减少动态效果时，手动预览会直接显示影片。
 

@@ -1,10 +1,8 @@
 // Desktop-only preferences belong to this app profile, independently of the
 // wallpaper. Focus mode is temporary and never changes CLI permission.
-function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
-  const {root,trigger,el,button,icon,get}=ui;
-  const key='leafvein.startup.v1',seen=Symbol.for('leafvein.intro.v1');
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const defaults={mode:'trace',sound:false,volume:45,frame:'auto',live:true,switchMotion:true};
+function leafStartupOptions(){
+  const key='leafvein.startup.v1';
+  const defaults={mode:'trace',sound:false,volume:45,frame:'auto',live:true,switchMotion:true,landing:'resume'};
   const frames={auto:'自适应',contain:'完整',cover:'铺满'};
   function read(){
     try{
@@ -14,10 +12,18 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
         return {mode:p.mode,sound:p.sound,volume:p.volume,
           frame:typeof p.frame==='string'&&Object.hasOwn(frames,p.frame)?p.frame:defaults.frame,
           live:typeof p.live==='boolean'?p.live:defaults.live,
-          switchMotion:typeof p.switchMotion==='boolean'?p.switchMotion:defaults.switchMotion};
+          switchMotion:typeof p.switchMotion==='boolean'?p.switchMotion:defaults.switchMotion,
+          landing:p.landing==='new'?'new':'resume'};
     }catch{}
     return {...defaults};
   }
+  return {key,frames,read};
+}
+function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
+  const {root,trigger,el,button,icon,get}=ui;
+  const seen=Symbol.for('leafvein.intro.v1');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const {key,frames,read}=leafStartupOptions();
   let prefs=read(),quiet=false,trace=null,toastTimer=0,stored=true,disposed=false;
   function makeTrack(parent){
     const line=el('div',parent,'thread-track');
@@ -57,6 +63,16 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   tryMotion.setAttribute('aria-label','试播切换对话动效');
   const motionHint=el('div',body,'note');
   motionHint.id='lv-motion-hint';motion.setAttribute('aria-describedby',motionHint.id);
+  const landing=el('div',body,'framing landing','启动后');
+  const destinations=el('div',landing,'tabs');
+  destinations.setAttribute('role','group');destinations.setAttribute('aria-label','启动后');
+  const landings={resume:'保留上次页面',new:'进入新聊天'};
+  for(const [id,label] of Object.entries(landings)){
+    const option=button(destinations,'landing-'+id,label);
+    option.onclick=()=>{prefs.landing=id;save()};
+  }
+  const landingNote=el('div',body,'frame-hint','完整退出后再启动时生效。');
+  landingNote.id='lv-landing-note';destinations.setAttribute('aria-describedby',landingNote.id);
   el('hr',body);
   const cap=el('div',body,'caption','开屏动效');
   const preview=button(cap,'preview','预览','play',true);
@@ -175,6 +191,7 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
     const film=['full','short'].includes(prefs.mode);
     const missing=film&&!modes.includes(prefs.mode);
     for(const k of Object.keys(choices))get('mode-'+k).setAttribute('aria-pressed',String(prefs.mode===k));
+    for(const k of Object.keys(landings))get('landing-'+k).setAttribute('aria-pressed',String(prefs.landing===k));
     focus.checked=quiet;
     note.hidden=!quiet;
     note.textContent=meter?'已隐藏档案、标志和额度，布局保留。':'已隐藏档案和标志，布局保留。';
@@ -239,6 +256,82 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
     document[seen]=true;
     if(!ui.dialog.open&&!menu.open&&!document.querySelector('dialog[open]'))show(false);
   }
+  // Only the first, verified main window of a newly launched process may
+  // change pages. The user can always take over while the shell is loading.
+  let cancelLanding=null,landingUsed=false;
+  function ready(cold=false){
+    start();
+    if(landingUsed||disposed)return;
+    landingUsed=true;
+    // A sound choice made on the modal plate is not workspace interaction.
+    const plateChoice=movie.active()&&ui.plate?.earlySound!==undefined;
+    if(cold!==true||prefs.landing!=='new'||(!plateChoice&&navigator.userActivation?.hasBeenActive))return;
+    const until=performance.now()+5000;
+    const pending=new AbortController();
+    let timer=0;
+    cancelLanding=()=>{
+      clearTimeout(timer);
+      pending.abort();
+      cancelLanding=null;
+    };
+    // A restored thread can temporarily mount an editor before the client
+    // resolves its ownership. Give it time to settle without inspecting text.
+    const hasDraft=shell=>{
+      if(shell.querySelector('[data-testid="composer-attachment"],[data-testid="attachment-thumbnail"],[data-testid="remove-attachment"],textarea'))return true;
+      for(const input of shell.querySelectorAll('[contenteditable=true]')){
+        if(!input.getClientRects().length||input.matches(':empty'))continue;
+        const p=input.firstElementChild;
+        if(input.childNodes.length!==1||p?.tagName!=='P'||p.childNodes.length!==p.children.length||
+           Array.from(p.children).some(n=>!n.matches('br,span.ProseMirror-widget[aria-hidden=true][contenteditable=false],img.ProseMirror-separator')))return true;
+      }
+      return false;
+    };
+    // While the modal plays, the app cannot focus the page it opens.
+    // Return the caret once, only on an empty new page with no other focus.
+    const focusNewChat=()=>{
+      const filmFocus=document.activeElement===root.host&&get('cinema').contains(root.activeElement);
+      if(disposed||document.hidden||!document.hasFocus()||(!filmFocus&&document.activeElement!==document.body)||
+         menu.open||ui.dialog.open||document.querySelector('dialog[open],[aria-modal=true]'))return;
+      const main=document.querySelector('main[data-ds-part="main"]');
+      if(!main||main.querySelector('[data-ds-part="thread"]')||hasDraft(main))return;
+      const editors=main.querySelectorAll('[data-ds-part="composer"] [contenteditable=true]');
+      const field=editors[0];
+      if(editors.length===1&&field.isContentEditable&&!field.closest('[inert],[aria-disabled=true]')&&
+         field.checkVisibility({visibilityProperty:true,opacityProperty:true}))field.focus({preventScroll:true});
+    };
+    const tryLanding=()=>{
+      if(disposed||document.hidden||menu.open||ui.dialog.open||prefs.landing!=='new'||
+         document.querySelector('dialog[open],[aria-modal=true]')||performance.now()>=until)return cancelLanding();
+      const shell=document.querySelector('main[data-ds-part="main"]');
+      // With the sidebar closed, Codex moves the action into the active
+      // page's own titlebar. Never search message content for a named button.
+      const sidebar=document.querySelector('aside[data-ds-part="sidebar"]');
+      const nav=sidebar?.getClientRects().length?sidebar:null;
+      const group=nav||shell?.closest('[data-app-shell-active-page=true] [data-app-shell-page-surface=true]');
+      const target=nav?'[data-sidebar-primary-navigation] [data-sidebar-nav-list] button':
+        'header[data-app-shell-titlebar=true][data-ds-part=header] [data-app-shell-header-slot=start] '+
+        '[data-app-shell-control-edge=left] button[aria-label]';
+      const actions=Array.from(group?.querySelectorAll(target)||[]).filter(b=>
+        b.type==='button'&&!b.matches(':disabled,[aria-disabled=true]')&&
+        !b.closest('[data-app-action-sidebar-thread-row],[inert],[aria-hidden=true],main,article,[data-message-author-role]')&&
+        b.checkVisibility({visibilityProperty:true,opacityProperty:true})&&
+        /^(新聊天|新对话|新建聊天|新建对话|New chat|New thread|New conversation)$/i.test(
+          (b.getAttribute('aria-label')||b.textContent).trim()));
+      if(!shell||!shell.querySelector('[data-ds-part="thread"]')||!actions.length||hasDraft(shell)){
+        timer=setTimeout(tryLanding,200);return;
+      }
+      cancelLanding();
+      if(actions.length!==1)return;
+      if(movie.active())get('cinema').addEventListener('close',focusNewChat,{once:true});
+      actions[0].click();
+    };
+    const options={capture:true,passive:true,signal:pending.signal};
+    for(const name of ['pointerdown','keydown','beforeinput','wheel'])window.addEventListener(name,e=>{
+      if(e.isTrusted&&!e.composedPath().includes(root))cancelLanding();
+    },options);
+    document.addEventListener('visibilitychange',cancelLanding,options);
+    tryLanding();
+  }
   function position({left,top,w,h,scale=1,paperTop}){
     const right=Math.max(0,innerWidth-left-w*scale),bottom=Math.max(0,innerHeight-top-h*scale);
     const small=w<865;
@@ -274,8 +367,8 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   function suspend(){close();stopSweep();stopTrace();movie.stop('',false)}
   sync();
   return {
-    position,start,switched,suspend,quiet:()=>quiet,opening:{...movie.bridge,ready:start,takeShortcut,shortcutDone},
+    position,start,switched,suspend,quiet:()=>quiet,opening:{...movie.bridge,ready,takeShortcut,shortcutDone},
     beforeLayout(){suspend();if(quiet)changeFocus(false)},
-    remove(){disposed=true;clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend()}
+    remove(){disposed=true;cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend()}
   };
 }

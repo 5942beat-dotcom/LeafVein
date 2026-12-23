@@ -4,6 +4,7 @@ Usage: python tests/cinema.py <extracted-package-folder>
 No connection to a desktop client, account, or shell is made.
 """
 import base64
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -54,6 +55,7 @@ def verify_loader(page, movie):
     loading = movie.locator(".waiting")
     expect(loading).to_be_visible()
     expect(movie.locator(".film-percent")).to_have_text("0%")
+    expect(movie.locator(".film-search")).to_have_css("animation-play-state", "running")
     assert not movie.evaluate("node=>node.hasAttribute('data-playing')")
     assert movie.evaluate("""node => {
         const entry=node.getAnimations().find(a=>a.animationName==='lv-curtain-in');
@@ -70,6 +72,7 @@ def verify_handoff(movie, video):
     expect(movie).to_have_attribute("data-playing", "")
     assert video.evaluate("el => el.readyState>=2 && el.videoWidth>0")
     expect(movie.locator(".film-percent")).to_have_text("100%")
+    expect(movie.locator(".film-search")).to_have_css("opacity", "0")
     expect(movie.locator(".waiting")).to_be_hidden(timeout=1500)
     expect(movie.locator(".film-paper")).to_have_css("opacity", "1")
     expect(movie.locator(".film-paper")).to_have_css("clip-path", "none")
@@ -94,6 +97,180 @@ def install(page, folder):
         settings.position({left:0,top:0,w:innerWidth,h:innerHeight})
         settings.start()
     }""", css)
+
+
+def cold_launch(page, site, folder):
+    """No real app, network, or user profile. Attach the workspace late."""
+    studio = folder / "studio"
+    css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
+    for action in ["skip", "timeout", "continue"]:
+        page.goto(site.as_uri() + "?" + action)
+        page.evaluate("document.querySelector('main').remove()")
+        for name in ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", "movie.js", "settings.js"]:
+            page.add_script_tag(path=studio / name)
+        page.evaluate("""style=>{
+          window.css=style;
+          window.arrive=()=>leafArrival(css,['short','full']);
+          window.mode=mode=>localStorage.setItem('leafvein.startup.v1',JSON.stringify({mode,sound:false,volume:50}));
+          mode('off');
+        }""", css)
+        assert not page.evaluate("arrive()")
+        page.emulate_media(reduced_motion="reduce")
+        assert not page.evaluate("mode('full');arrive()")
+        page.emulate_media(reduced_motion="no-preference")
+        assert page.evaluate("arrive()&&!arrive()")
+        screen = page.locator("#lv-cinema")
+        expect(screen).to_be_visible()
+        expect(screen.locator(".film-percent")).to_be_hidden()
+        expect(screen.locator(".film-search")).to_have_css("animation-play-state", "running")
+        assert page.evaluate("""()=>{
+          window.plate=document.getElementById('leafvein-arrival').shadowRoot.getElementById('lv-cinema');
+          return !plate.querySelector('video') && !window.__leafVeinOpeningReady;
+        }""")
+        if action == "skip":
+            page.keyboard.press("Escape")
+            expect(screen).to_have_count(0)
+        if action == "timeout":
+            # Keep real animation frames and the media clock in sync for the
+            # subsequent radius checks on this same page.
+            expect(screen).to_have_count(0, timeout=12500)
+        page.evaluate("""()=>{
+          const main=document.createElement('main');
+          main.dataset.dsPart='main';main.style.cssText='position:fixed;inset:0';
+          document.body.append(main);
+          window.view=leafWindowLayout({css,desktop:{modes:['short','full']}});
+          view.mount();
+          window.calls=0;
+          window.__leafVeinOpeningReady=()=>calls++;
+          view.opening.ready();
+        }""")
+        if action == "continue":
+            assert page.evaluate("""()=>plate===document.getElementById('leafvein-layout').shadowRoot.getElementById('lv-cinema')
+                && plate.open && !plate.hasAttribute('data-arriving') && calls===1 && view.opening.take().mode==='full'""")
+            expect(screen.locator(".film-percent")).to_have_text("0%")
+            expect(screen.locator(".film-search")).to_have_css("animation-play-state", "running")
+            page.keyboard.press("Escape")
+        else:
+            assert page.evaluate("calls===0")
+        assert page.evaluate("view.opening.ready(); !view.opening.take()")
+        expect(screen).to_be_hidden()
+        page.evaluate("view.remove()")
+        expect(screen).to_have_count(0)
+
+
+def landing(page, site, folder):
+    """Run the new-page choice before any simulated user gesture."""
+    studio = folder / "studio"
+    target = site.with_name("landing.html")
+    scripts = ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", "movie.js", "settings.js"]
+    css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
+    target.write_text("""<!doctype html><meta charset="utf-8">
+        <aside data-ds-part="sidebar"><div data-sidebar-primary-navigation>
+        <div data-sidebar-nav-list><button type="button">新聊天</button></div></div></aside>
+        <main data-ds-part="main" style="position:fixed;inset:32px 0 0"><div data-ds-part="thread"></div></main>
+        """ + "".join(f'<script src="{(studio / name).as_uri()}"></script>' for name in scripts)
+        + "<script>const css=" + json.dumps(css) + """;</script>
+        <script>
+        const which=location.search.slice(1);
+        const action=document.querySelector('aside button'), thread=document.querySelector('main div');
+        const early=which.startsWith('audio-');
+        const prefs={mode:which==='film'||early?'short':'off',sound:early,volume:45};
+        if(which!=='legacy')prefs.landing=which==='unknown'?'other':'new';
+        localStorage.setItem('leafvein.startup.v1', JSON.stringify(prefs));
+        window.lands=0;
+        document.querySelector('aside').onclick=()=>{
+            lands++;
+            if(which==='film'||early){
+                thread.dataset.dsPart='composer';
+                thread.innerHTML='<div id="editor" contenteditable="true"><p><br></p></div>';
+            }
+        };
+        if(which==='ambiguous')action.after(action.cloneNode(true));
+        if(which==='draft'||which==='restoring')thread.innerHTML='<div contenteditable="true"><p>Test</p></div>';
+        if(which==='file')thread.innerHTML='<div data-testid="remove-attachment"></div>';
+        if(which==='dialog')thread.innerHTML='<dialog open></dialog>';
+        if(which==='listed')action.parentNode.setAttribute('data-app-action-sidebar-thread-row','');
+        if(which==='other')action.textContent='新项目';
+        if(which==='late'||which==='manual'||which==='removed')action.hidden=true;
+        if(which==='late')action.textContent='New chat';
+        const shell=document.querySelector('main');
+        if(which.startsWith('compact')){
+            const page=document.createElement('section');
+            page.dataset.appShellActivePage=String(which!=='compact-hidden');
+            page.innerHTML='<div data-app-shell-page-surface="true"><header data-app-shell-titlebar="true" data-ds-part="header">' +
+                '<div data-app-shell-header-slot="start"><div data-app-shell-control-edge="left"></div></div></header></div>';
+            action.setAttribute('aria-label','新聊天');
+            action.textContent='';
+            action.onclick=document.querySelector('aside').onclick;
+            page.querySelector('[data-app-shell-control-edge]').append(action);
+            document.querySelector('aside').remove();
+            document.body.append(page);
+            page.firstChild.append(shell);
+            if(which==='compact-content')thread.append(page.querySelector('header'));
+            if(which==='compact-disabled')action.disabled=true;
+            if(which==='compact-draft')thread.innerHTML='<div contenteditable="true"><p>Test</p></div>';
+        }
+        window.attach=()=>{
+            if(early)document.body.append(shell);
+            window.__leafVeinOpeningReady=()=>{};
+            window.view=leafWindowLayout({css,desktop:{modes:['short','full']}});
+            view.mount();
+            view.opening.ready(which!=='warm');
+            view.opening.ready(true);
+            if(which==='removed')view.remove();
+        };
+        if(early){
+            shell.remove();
+            leafArrival(css,['short','full']);
+            // Querying the plate through the browser harness can itself grant
+            // activation. Keep this path in the untouched document.
+            if(which==='audio-auto')attach();
+        }else attach();
+        </script>""", "utf8")
+    for case in ["legacy", "unknown", "warm", "draft", "file", "dialog", "ambiguous", "listed",
+                 "other", "manual", "removed", "new", "late", "restoring", "film",
+                 "audio-key", "audio-mouse", "audio-mute", "audio-auto",
+                 "compact", "compact-hidden", "compact-content", "compact-disabled", "compact-draft"]:
+        page.goto(target.as_uri() + "?" + case)
+        audio = case.startswith("audio-")
+        if audio:
+            sound = page.locator("#lv-toggle-sound")
+            if case != "audio-auto":
+                expect(sound.locator("span.invite")).to_be_visible()
+                expect(page.locator("video")).to_have_count(0)
+            if case == "audio-mouse":
+                sound.click()
+            elif case != "audio-auto":
+                page.keyboard.press("m")
+                if case == "audio-mute":
+                    page.keyboard.press("m")
+            if case != "audio-auto":
+                page.evaluate("attach()")
+            else:
+                expect(page.locator("video")).to_have_count(1)
+                expect(sound.locator("span.invite")).to_be_visible()
+            assert page.locator("video").evaluate("v => v.muted") == (case == "audio-mute")
+            assert page.evaluate("JSON.parse(localStorage.getItem('leafvein.startup.v1')).sound")
+            if case != "audio-auto":
+                expect(sound.locator("span.invite")).to_be_hidden()
+                expect(sound).to_have_attribute("aria-pressed", "false" if case == "audio-mute" else "true")
+        if case in ("manual", "removed", "late"):
+            if case == "manual":
+                page.keyboard.press("Tab")
+            page.evaluate("action.hidden=false")
+            page.wait_for_timeout(320)
+        if case in ("draft", "restoring"):
+            assert page.evaluate("lands") == 0
+            if case == "restoring":
+                page.evaluate("thread.replaceChildren()")
+            page.wait_for_timeout(320)
+        assert page.evaluate("lands") == int(audio or case in ("new", "film", "late", "restoring", "compact")), case
+        if case == "film" or audio:
+            expect(page.locator("#lv-cinema")).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(page.locator("#editor")).to_be_focused()
+        if case != "removed":
+            page.evaluate("view.remove()")
 
 
 def exercise(page, folder):
@@ -129,24 +306,40 @@ def exercise(page, folder):
     expect(ui("settings").locator(".shortcut-info")).to_contain_text("Shortcut.cmd")
     ui("mode-full").click()
     ui("frame-contain").click()
+    ui("sound").check()
+    # Emulate an app refusing audible autoplay, then allow a real M gesture.
+    page.evaluate("""()=>{
+        const original=HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play=function(){
+            if(!this.muted){
+                HTMLMediaElement.prototype.play=original;
+                return Promise.reject(new DOMException('Gesture required','NotAllowedError'));
+            }
+            return original.call(this);
+        }
+    }""")
     ui("preview").click()
     feed(page, folder / "cinema/full.mp4")
     verify_handoff(movie, video)
+    expect(ui("toggle-sound").locator(".invite").first).to_be_visible()
+    assert video.evaluate("v=>v.muted")
     page.keyboard.press("m")
     assert video.evaluate("v=>!v.muted")
+    expect(ui("toggle-sound").locator(".invite").first).to_be_hidden()
     expect(ui("settings")).to_be_visible(timeout=16000)
     expect(video).to_have_count(0)
-    assert not ui("sound").is_checked()
+    assert ui("sound").is_checked()
     ui("live").click()
     ui("frame-cover").click()
     ui("preview").click()
     assert page.evaluate("""() => {
         window.previous=opening.receiver(opening.take().id)
         return previous.beginMedia({mime:'video/mp4',size:1000}) &&
-            previous.appendMedia(btoa('a'.repeat(377))) && !previous.commitMedia()
+            !previous.appendMedia(btoa('X'),377) && previous.appendMedia(btoa('a'.repeat(377)),0) &&
+            !previous.appendMedia(btoa('X'),0) && !previous.commitMedia()
     }""")
     expect(movie.locator(".film-percent")).to_have_text("37%")
-    expect(movie.locator(".film-dial circle")).to_have_css("stroke-dashoffset", "63px")
+    expect(movie.locator(".film-dial circle").first).to_have_css("stroke-dashoffset", "63px")
     page.keyboard.press("Escape")
     expect(ui("settings")).to_be_visible()
     expect(video).to_have_count(0)
@@ -178,9 +371,11 @@ if __name__ == "__main__":
         page.context.set_offline(True)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
+        cold_launch(page, site, root)
+        landing(page, site, root)
         page.goto(site.as_uri())
         install(page, root)
         exercise(page, root)
         assert not errors, errors
         browser.close()
-        print("PASS opening, resize, handoff, preferences, trusted dialog request and cleanup")
+        print("PASS opening, landing, resize, audio fallback, handoff, preferences, trusted dialog request and cleanup")

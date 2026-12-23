@@ -1,7 +1,7 @@
-// A short-lived local movie. The browser gets bytes only for the requested
-// cut. Skipping it invalidates pending chunks and immediately frees the player.
-function leafMovie(ui,{watch,finished}){
-  const {el,button,icon,icons,root}=ui;
+// Build a single plate for app startup, byte transfer and the decoded frame.
+// There is no video or command bridge while the client is still loading.
+function leafFilmPlate(ui){
+  const {el,button,icon,root}=ui;
   const screen=el('dialog',root,'cinema');
   screen.id='lv-cinema';
   screen.setAttribute('aria-label','晨露 · 开屏动画');
@@ -16,7 +16,9 @@ function leafMovie(ui,{watch,finished}){
   svg.setAttribute('viewBox','0 0 220 220');
   const arc=document.createElementNS(svg.namespaceURI,'circle');
   for(const [k,v] of Object.entries({cx:110,cy:110,r:99,pathLength:100}))arc.setAttribute(k,v);
-  svg.append(arc);dial.append(svg);
+  const search=arc.cloneNode(false);
+  search.classList.add('film-search');
+  svg.append(arc,search);dial.append(svg);
   const wordmark=el('div',seal,'film-mark');
   icon(wordmark,'rhine').setAttribute('pathLength','200');
   el('strong',wordmark,'','RHINE LAB');
@@ -29,31 +31,114 @@ function leafMovie(ui,{watch,finished}){
   function progress(n){
     const value=Math.floor(n*100);
     if(percent.textContent===value+'%')return;
+    screen.toggleAttribute('data-seeking',value===0);
     arc.style.strokeDashoffset=String(100-value);
     percent.textContent=value+'%';
   }
+  progress(0);
   const paper=el('div',screen,'film-paper');
   const glint=el('div',screen,'wave-light');
   el('div',screen,'film-crest').setAttribute('aria-hidden','true');
   const tools=el('div',screen,'projection-tools');
   const sound=button(tools,'toggle-sound','切换本次声音 · M','silent');
+  const invitation=el('span',sound,'invite','开启声音');
+  el('kbd',sound,'invite','M');
+  function paintSound(enabled,offer=''){
+    invitation.textContent=offer||'开启声音';
+    sound.toggleAttribute('data-invite',!!offer);
+    sound.querySelector('path').setAttribute('d',ui.icons[enabled?'speaker':'silent']);
+    sound.title=(offer||((enabled?'关闭':'打开')+'本次声音'))+' · M';
+    sound.setAttribute('aria-label',sound.title);
+    sound.setAttribute('aria-pressed',String(enabled));
+  }
   const skip=button(tools,'skip','跳过');
   el('kbd',skip,'','Esc');
   const track=el('div',screen,'movie-track');
   const fill=el('div',track);
+  return {screen,seal,progress,status,tools,sound,paintSound,skip,track,fill,paper,glint,mist};
+}
+
+// Called once for a freshly launched, verified local browser's main document.
+// The visual can be dismissed even if the app never produces a workspace.
+function leafArrival(css,modes){
+  const slot=Symbol.for('leafvein.arrival.v1'),seen=Symbol.for('leafvein.intro.v1');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  if(document[seen]||document[slot]||reduce.matches||!document.documentElement||
+      document.querySelector('dialog[open],[aria-modal=true],main'))return false;
+  const prefs=leafStartupOptions().read();
+  if(!modes.includes(prefs.mode))return false;
+  const host=document.createElement('div');
+  host.id='leafvein-arrival';
+  const ui=leafLayoutUI(host,css);
+  ui.trigger.hidden=true;
+  const plate=ui.plate=leafFilmPlate(ui);
+  const {screen,status,skip,sound}=plate;
+  const controller=new AbortController(),options={signal:controller.signal};
+  const pending=document[slot]={host,ui,adopted:false,release};
+  const timer=setTimeout(dismiss,10000);
+  // An explicit choice on the waiting plate belongs to this playback only.
+  // No media is played to obtain activation, and no preference is changed.
+  function chooseSound(e){
+    if(!e.isTrusted)return;
+    plate.earlySound=!plate.earlySound;
+    plate.paintSound(plate.earlySound);
+  }
+  function release(){
+    clearTimeout(timer);controller.abort();
+    if(document[slot]===pending)delete document[slot];
+    screen.removeAttribute('data-arriving');
+    sound.hidden=false;
+    status.textContent='正在准备《晨露》';
+  }
+  function dismiss(){
+    release();
+    document[seen]=true;
+    screen.close();
+    if(!pending.adopted)host.remove();
+  }
+  try{
+    status.textContent='正在打开工作区';
+    screen.setAttribute('data-arriving','');
+    sound.hidden=!prefs.sound||!prefs.volume||navigator.userActivation?.hasBeenActive===true;
+    if(!sound.hidden){
+      plate.paintSound(false,'有声播放');
+      sound.addEventListener('click',chooseSound,options);
+      window.addEventListener('keydown',e=>{
+        if(e.code!=='KeyM'||e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return;
+        e.preventDefault();e.stopImmediatePropagation();
+        if(!e.repeat)chooseSound(e);
+      },{...options,capture:true});
+    }
+    (document.body||document.documentElement).append(host);
+    skip.addEventListener('click',dismiss,options);
+    screen.addEventListener('cancel',dismiss,options);
+    window.addEventListener('pagehide',dismiss,options);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)dismiss()},options);
+    reduce.addEventListener('change',dismiss,options);
+    screen.showModal();
+    skip.focus({preventScroll:true});
+    return true;
+  }catch{
+    release();host.remove();return false;
+  }
+}
+
+// A short-lived local movie. The browser gets bytes only for the requested
+// cut. Skipping it invalidates pending chunks and immediately frees the player.
+function leafMovie(ui,{watch,finished}){
+  const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=ui.plate||leafFilmPlate(ui);
+  const motion=matchMedia('(prefers-reduced-motion: no-preference)');
   const problem='这次未能播放《晨露》。请检查 cinema 文件夹，或改用双环。';
   let job=null;
   const updateSound=()=>{
     const v=job?.video;
     if(!v)return;
-    sound.querySelector('path').setAttribute('d',icons[v.muted?'silent':'speaker']);
-    sound.title=(v.muted?'打开':'关闭')+'本次声音 · M';
-    sound.setAttribute('aria-label',sound.title);
-    sound.setAttribute('aria-pressed',String(!v.muted));
+    paintSound(!v.muted&&!job.needsGesture,job.needsGesture?(v.muted?'开启声音':'有声播放'):'');
   };
   function toggle(){
     if(!job)return;
-    job.video.muted=!job.video.muted;
+    job.video.muted=job.needsGesture?false:!job.video.muted;
+    job.needsGesture=false;
     updateSound();
   }
   function stop(error='',resume=true){
@@ -61,6 +146,9 @@ function leafMovie(ui,{watch,finished}){
     const prev=job;job=null;
     clearTimeout(prev.timer);
     clearTimeout(prev.paintTimer);
+    cancelAnimationFrame(prev.waterFrame);
+    screen.removeAttribute('data-unsealing');
+    screen.style.removeProperty('--unseal');
     prev.observer?.disconnect();
     for(const effect of prev.effects||[])effect.cancel();
     const v=prev.video;
@@ -74,29 +162,36 @@ function leafMovie(ui,{watch,finished}){
   }
   function play(mode,prefs,preview){
     if(job?.handedOff)stop('',false);
-    if(job||screen.open)return;
+    const arrival=document[Symbol.for('leafvein.arrival.v1')];
+    const continuing=arrival?.ui===ui&&screen.open;
+    if(continuing)arrival.release();
+    if(job||(screen.open&&!continuing))return;
     const video=document.createElement('video');
     video.disablePictureInPicture=true;video.playsInline=true;
-    video.disableRemotePlayback=true;video.muted=!prefs.sound;video.volume=prefs.volume/100;
+    const selected=continuing?ui.plate.earlySound:undefined;
+    video.disableRemotePlayback=true;video.muted=!(selected??prefs.sound);video.volume=prefs.volume/100;
     video.setAttribute('aria-label',mode==='short'?'晨露 · 眨眼敬礼':'晨露 · 回眸与流形');
     progress(0);
     screen.dataset.cut=mode;
     paper.prepend(video);
     const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
     const current=job={id,mode,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
+    current.needsGesture=!preview&&!video.muted&&video.volume>0&&selected===undefined&&
+      navigator.userActivation?.hasBeenActive===false;
     updateSound();
-    screen.showModal();skip.focus({preventScroll:true});
+    if(!continuing)screen.showModal();
+    skip.focus({preventScroll:true});
     current.timer=setTimeout(()=>{if(current===job)stop(problem)},8000);
     try{window.__leafVeinOpeningReady?.('')}catch{stop(problem)}
   }
-  // A soft expanding hole reveals the real surface under the film. Set
-  // up the layers on first paint, before the first visible ripple.
+  // A soft expanding hole reveals the real surface under the film.
   function aperture(frame,effects){
     const ring='linear-gradient(black,black),radial-gradient(circle closest-side,black '+frame.core*100+'%,transparent 100%)';
     const diameters=[.1,frame.diameter];
     const timing={
       delay:frame.start*1000,duration:(frame.end-frame.start)*1000,
-      easing:'cubic-bezier(.333333,0,.666667,1)',fill:'both'
+      // Keep the 4K movie unmasked until the handoff actually begins.
+      easing:'cubic-bezier(.333333,0,.666667,1)',fill:'forwards'
     };
     const wave=paper.animate(diameters.map(d=>({maskImage:ring,maskSize:'100% 100%,'+d+'px '+d+'px',
       maskPosition:'0 0,'+(frame.x-d/2)+'px '+(frame.y-d/2)+'px'})),timing);
@@ -177,12 +272,37 @@ function leafMovie(ui,{watch,finished}){
       effect.currentTime=time;
     }
   }
+  function unseal(current){
+    if(!motion.matches)return;
+    // Chromium can advance a composited reflection while the video clip is
+    // still waiting for its next paint. Commit both from one sampled radius.
+    const short=current.mode==='short';
+    const gather=short?95:165, spread=short?510:730;
+    screen.style.setProperty('--gather',gather+'ms');
+    screen.style.setProperty('--spread',spread+'ms');
+    screen.style.setProperty('--unseal','0');
+    screen.setAttribute('data-unsealing','');
+    const start=document.timeline.currentTime??performance.now();
+    const step=now=>{
+      if(current!==job)return;
+      const t=(now-start-gather)/spread;
+      if(t>=1||!motion.matches){
+        screen.removeAttribute('data-unsealing');
+        screen.style.removeProperty('--unseal');
+        return;
+      }
+      if(t>0)screen.style.setProperty('--unseal',t*(1.5-.5*t*t));
+      current.waterFrame=requestAnimationFrame(step);
+    };
+    current.waterFrame=requestAnimationFrame(step);
+  }
   async function run(current){
     const v=current.video;
     const reveal=()=>{
       if(current!==job||current.shown)return;
       current.shown=true;
       clearTimeout(current.paintTimer);
+      unseal(current);
       screen.setAttribute('data-playing','');
     };
     // All animations use the same absolute clock, including delayed ones.
@@ -198,6 +318,7 @@ function leafMovie(ui,{watch,finished}){
     v.onerror=()=>{if(current===job)stop(problem)};
     v.onplaying=()=>{
       if(current!==job)return;
+      if(!v.muted&&current.needsGesture){current.needsGesture=false;updateSound()}
       if(current.playing){current.effects?.forEach(effect=>{if(effect.playState==='paused')effect.play()});sync();return}
       current.playing=true;
       clearTimeout(current.timer);
@@ -223,6 +344,7 @@ function leafMovie(ui,{watch,finished}){
         if(current!==job)return;
         if(v.muted||error.name!=='NotAllowedError')throw error;
         // Respect the app's autoplay policy. A user gesture can restore audio.
+        current.needsGesture=true;
         v.muted=true;updateSound();await v.play();
       }
     }catch{if(current===job)stop(problem)}
@@ -238,8 +360,8 @@ function leafMovie(ui,{watch,finished}){
         if(job?.id!==id||job.url||mime!=='video/mp4'||!Number.isSafeInteger(size)||size<64||size>48*1024*1024||job.bytes)return false;
         job.bytes=new Uint8Array(size);return true;
       },
-      appendMedia(s){
-        if(job?.id!==id||!job.bytes||typeof s!=='string'||s.length>700000)return false;
+      appendMedia(s,position=job?.offset){
+        if(job?.id!==id||!job.bytes||position!==job.offset||typeof s!=='string'||s.length>700000)return false;
         const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
         if(!bytes.length||job.offset+bytes.length>job.bytes.length)return false;
         job.bytes.set(bytes,job.offset);job.offset+=bytes.length;

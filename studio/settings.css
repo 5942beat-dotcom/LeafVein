@@ -49,6 +49,9 @@
 .menu .summary{margin:8px 1px 0}
 .menu .framing{display:flex;gap:15px;align-items:center;font-size:13px;margin:12px 0 0}
 .menu .framing .tabs button{min-height:26px}
+.menu .landing{margin-top:9px;gap:12px}
+.menu .landing .tabs button{font-size:12px}
+@media(max-width:320px){.menu .landing{display:block}.menu .landing .tabs{margin-top:4px}}
 .menu .frame-hint{font-size:12px;color:var(--muted);margin:6px 0 5px;line-height:1.5}
 .menu .shortcut-info{font-size:12px;line-height:1.5;color:var(--muted);margin:0 0 0 27px}
 .menu .shortcut-info[data-problem]{color:var(--outline)}
@@ -108,8 +111,10 @@
   font-size:clamp(13px,1.45vh,17px);letter-spacing:.05em}
 .film-readout::before{content:"";width:6px;height:6px;background:#93aa42}
 .film-percent{width:4ch;text-align:right;font:600 1.08em/1 var(--mono);letter-spacing:0}
+.film-search{opacity:0;stroke-dasharray:19 81}
+.cinema[data-arriving] .film-percent{display:none}
 .cinema[data-playing] .waiting{visibility:hidden}
-.film-crest{display:none}
+.film-crest{display:none;opacity:0}
 @media(max-height:365px){
   .waiting{flex-direction:row;--dial:min(44vh,34vw,150px);padding-bottom:32px}
 }
@@ -121,6 +126,10 @@
   background:rgba(255,255,255,.82);box-shadow:0 2px 5px #273e3014;font-size:13px}
 .projection-tools button:hover{background:#fff}
 .projection-tools .ico{width:35px}
+.projection-tools .invite{display:none}
+.projection-tools .ico[data-invite]{width:auto;padding:0 12px;white-space:nowrap}
+.projection-tools [data-invite] .invite{display:inline}
+@media(max-width:285px){.projection-tools [data-invite] span.invite{display:none}}
 .projection-tools kbd{font:12px "Segoe UI",sans-serif;opacity:.75}
 .movie-track{position:absolute;left:0;bottom:0;right:0;height:2px}
 .movie-track div{height:100%;transform:scaleX(0);transform-origin:left;background:#e9762ac9}
@@ -130,27 +139,32 @@
   .cinema[open]{animation:lv-curtain-in .32s cubic-bezier(.22,.65,.35,1)}
   .cinema[open] .film-dial::after{animation:lv-orbit 5.4s linear infinite}
   .cinema[open] .film-dial circle{transition:stroke-dashoffset 110ms linear}
+  /* Keep the scanning arc moving until the first bytes actually arrive. */
+  .cinema[open] .film-dial .film-search{
+    transition:opacity .18s ease-out;animation:lv-search 2.8s linear infinite paused}
+  .cinema[open][data-seeking] .film-dial .film-search{opacity:1;animation-play-state:running}
+  @keyframes lv-search{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}
   .cinema[open] .film-mark path:first-child{animation:lv-signature .64s cubic-bezier(.32,0,.21,1) backwards}
   .cinema[open] .film-mark path+path,.cinema[open] .film-mark strong,.cinema[open] .film-mark span{
     animation:lv-curtain-in .32s .14s backwards}
   .cinema[open] .film-readout{animation:lv-curtain-in .26s .06s backwards}
   .cinema[data-playing] .film-dial::after{animation-play-state:paused}
-  /* The orange arc closes over the first decoded frame. Sweep its edge
-     outward on the same curve as the aperture, without retiming the sound. */
+  /* One radius drives both the edge of the movie and its reflection. */
   .cinema[data-playing]{
-    --gather:165ms;--spread:730ms;--wash:260ms;--sweep:cubic-bezier(.24,.38,.31,1);
-    --spring:var(--spring-x) var(--spring-y);--pass:calc(var(--gather) + var(--spread))}
-  .cinema[data-playing][data-cut=short]{--gather:95ms;--spread:510ms;--wash:180ms}
+    --wash:260ms;--pass:calc(var(--gather) + var(--spread))}
+  .cinema[data-playing][data-cut=short]{--wash:180ms}
   .cinema[data-playing] .waiting{transition:visibility 0s linear var(--pass)}
   .cinema[data-playing] .film-mark,.cinema[data-playing] .film-readout{
     animation:lv-settle var(--gather) ease-out forwards}
   .cinema[data-playing] .film-dial{animation:lv-release var(--gather) ease-in forwards}
-  .cinema[data-playing] .film-paper{
-    animation:lv-curtain-in var(--wash) ease-in-out calc(var(--gather) / 2) backwards,
-      lv-unseal var(--spread) var(--sweep) var(--gather) backwards}
+  .cinema[data-unsealing]{
+    --radius:calc(var(--well) + (var(--shore) - var(--well)) * var(--unseal))}
+  .cinema[data-unsealing] .film-paper{
+    clip-path:circle(calc(var(--radius) * 1px) at var(--spring-x) var(--spring-y));
+    animation:lv-curtain-in var(--wash) ease-in-out calc(var(--gather) / 2) backwards}
   /* The reflection is painted once. At 90% of a 1024px tile the crest
      falls exactly on the edge of the opening at any device scale. */
-  .cinema[data-playing] .film-crest{
+  .cinema[data-unsealing] .film-crest{
     position:absolute;display:block;pointer-events:none;opacity:0;
     width:1024px;height:1024px;left:calc(var(--spring-x) - 512px);top:calc(var(--spring-y) - 512px);
     background:radial-gradient(circle closest-side,
@@ -158,16 +172,10 @@
       #f6e1b947 86%,#fff9dfb3 88.4%,#fffcf5 89.75%,#fffdf6 90.1%,
       #bd823a96 90.43%,#f7bd554a 90.9%,transparent 92.6%,
       #e7ad5526 95.6%,#fffcf6ba 96%,transparent 96.5%);
-    animation:lv-crest var(--spread) var(--sweep) var(--gather) backwards,
-      lv-glimmer var(--pass) linear}
+    transform:scale(calc(var(--radius) / 460.8));
+    animation:lv-glimmer var(--pass) linear}
   @keyframes lv-settle{to{opacity:0;transform:scale(.92)}}
   @keyframes lv-release{to{opacity:0}}
-  @keyframes lv-unseal{
-    from{clip-path:circle(calc(var(--well) * 1px) at var(--spring))}
-    to{clip-path:circle(calc(var(--shore) * 1px) at var(--spring))}}
-  @keyframes lv-crest{
-    from{transform:scale(calc(var(--well) / 460.8))}
-    to{transform:scale(calc(var(--shore) / 460.8))}}
   @keyframes lv-glimmer{0%,100%{opacity:0}16%,65%{opacity:1}86%{opacity:.66}}
   @keyframes lv-curtain-in{from{opacity:0}to{opacity:1}}
   @keyframes lv-signature{from{stroke-dasharray:108 108;stroke-dashoffset:108}to{stroke-dasharray:108 108;stroke-dashoffset:0}}
