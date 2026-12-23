@@ -149,6 +149,51 @@ def check(page, fixture, payload):
     assert page.evaluate("renderErrors") == []
 
 
+def check_shared(page, fixture, payload):
+    """Local threads may keep one main and swap just their active inner lane."""
+    install(page, fixture, payload)
+    page.evaluate("""()=>{
+        const wrapper=pages[0], lane=current().querySelector('.lane'), next=lane.cloneNode(true);
+        wrapper.dataset.appShellSharedLocalFrame='true';
+        lane.dataset.appShellActivePage='true';
+        next.dataset.appShellActivePage='false';
+        lane.after(next);wrapper.removeAttribute('data-app-shell-active-page');
+        window.jump=()=>{
+            for(const el of [lane,next])
+                el.dataset.appShellActivePage=el.dataset.appShellActivePage==='true'?'false':'true';
+        };
+        window.printAtStart=carrier();
+    }""")
+    page.wait_for_function("document.querySelector('.lane[data-app-shell-active-page=true] [data-ds-part=thread]')")
+    page.evaluate("""()=>{
+        const animate=Element.prototype.animate;
+        window.sweeps=[];
+        Element.prototype.animate=function(...args){
+            const a=animate.apply(this,args);
+            if(this.classList.contains('thread-ray'))sweeps.push(a);
+            return a;
+        };
+    }""")
+    for i, gesture in enumerate(("keyboard", "mouse", "keyboard"), 1):
+        if gesture == "mouse":
+            page.locator("#other").click()
+        else:
+            page.keyboard.press("Control+Tab")
+        page.evaluate("jump()")
+        page.wait_for_function("n=>sweeps.length===n", arg=i)
+        assert page.evaluate("carrier()===printAtStart && !carrier().hasAttribute('data-rl09-entry')")
+        page.evaluate("sweeps.at(-1).finish()")
+        page.evaluate("""async()=>{
+            const el=document.querySelector('.lane[data-app-shell-active-page=true] .thread-scroll-container');
+            el.replaceWith(el.cloneNode(true));
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+        }""")
+        assert page.evaluate("sweeps.length") == i
+    page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
+    assert not page.evaluate("renderErrors")
+
+
 if __name__ == "__main__":
     base = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
@@ -160,7 +205,10 @@ if __name__ == "__main__":
         page.context.set_offline(True)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)[:180]))
-        check(page, fixture, load(base, Path(tmp)))
+        payload = load(base, Path(tmp))
+        check(page, fixture, payload)
+        page.set_viewport_size({"width": 1920, "height": 1040})
+        check_shared(page, fixture, payload)
         assert not errors, errors
         browser.close()
         print("PASS conversation feedback, keyboard, split, preference, preview, focus, reduced motion and cleanup")

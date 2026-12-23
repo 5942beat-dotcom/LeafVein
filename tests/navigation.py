@@ -346,6 +346,24 @@ def validate(page, meter=True):
     assert not tiny["logo"] and not tiny["portrait"], tiny
     assert not tiny["meter"] or tiny["meter"][2] == 0, tiny
     assert tiny["trigger"][1] <= tiny["lane"][1], tiny
+    # Multi-line messages can grow without resizing the conversation itself.
+    # Keep the tab clear of the input, then return to its usual position.
+    assert page.evaluate("""async()=>{
+        const editor=current().querySelector('.composer-surface-chrome');
+        const tab=document.querySelector('#leafvein-layout').shadowRoot.querySelector('#lv-trigger');
+        const rect=()=>tab.getBoundingClientRect(), before=rect().top;
+        editor.style.height='272px';
+        await tick();await tick();
+        const clear=rect().bottom<=editor.getBoundingClientRect().top-4 && rect().width>=23;
+        editor.style.removeProperty('height');
+        await tick();await tick();
+        return clear && rect().top===before;
+    }""")
+    # There is room for a few pixels at this width, but not a readable mark.
+    partial = page.evaluate("""async()=>{
+        current().style.setProperty('--preview','1045px');await tick();return await tick();
+    }""")
+    assert partial["lane"][2] == 830 and not partial["portrait"] and not partial["logo"], partial
     page.evaluate("current().style.removeProperty('--preview')")
     page.wait_for_timeout(180)
     assert page.evaluate("sample()") == first
@@ -367,7 +385,7 @@ def validate(page, meter=True):
     assert page.evaluate("tick()")["paper"] is None
     verify_paint(page, meter)
     verify_shared_frame(page, meter)
-    assert page.evaluate("renderErrors") == []
+    assert page.evaluate("renderErrors") == [], page.evaluate("renderErrors")
     page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
     assert page.evaluate("""() => getComputedStyle(
         current().parentElement.querySelector('[data-app-shell-surface-backing]'),

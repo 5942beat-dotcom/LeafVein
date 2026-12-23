@@ -208,10 +208,12 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
       prefs.switchMotion?'光带沿对话栏上沿掠过。':'已关闭，试播不会更改设置。';
     if(motion.disabled||!prefs.switchMotion)stopSweep();
     summary.textContent=missing?'找不到选中的影片。请检查 cinema 文件夹。':
-      reduced.matches&&prefs.mode!=='off'?'系统已减少动态效果，本次不自动播放。':
+      reduced.matches&&film?'系统已减少动态效果。可手动预览影片，水波转场已暂停。':
+      reduced.matches&&prefs.mode==='trace'?'系统已减少动态效果，双环描线已暂停。':
       quiet&&prefs.mode==='trace'?'退出专注模式后可预览双环。':descriptions[prefs.mode];
     preview.disabled=missing||prefs.mode==='off'||(!film&&(reduced.matches||quiet));
-    audio.hidden=!film;sound.checked=prefs.sound;live.checked=prefs.live;
+    audio.hidden=!film;sound.checked=prefs.sound;
+    live.disabled=reduced.matches;live.checked=prefs.live&&!live.disabled;
     for(const k of Object.keys(frames))get('frame-'+k).setAttribute('aria-pressed',String(prefs.frame===k));
     if(film)updateFrameHint();
     slider.value=prefs.volume;slider.style.setProperty('--pct',prefs.volume+'%');
@@ -312,7 +314,10 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
       // page's own titlebar. Never search message content for a named button.
       const sidebar=document.querySelector('aside[data-ds-part="sidebar"]');
       const nav=sidebar?.getClientRects().length?sidebar:null;
-      const group=nav||shell?.closest('[data-app-shell-active-page=true] [data-app-shell-page-surface=true]');
+      // In a shared local frame only the active inner lane carries "true".
+      // The header is its sibling. Never consider a cached, inactive frame.
+      const group=nav||shell?.closest(
+        ':is([data-app-shell-active-page=true],[data-app-shell-shared-local-frame=true]) [data-app-shell-page-surface=true]');
       const target=nav?'[data-sidebar-primary-navigation] [data-sidebar-nav-list] button':
         'header[data-app-shell-titlebar=true][data-ds-part=header] [data-app-shell-header-slot=start] '+
         '[data-app-shell-control-edge=left] button[aria-label]';
@@ -322,7 +327,8 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
         b.checkVisibility({visibilityProperty:true,opacityProperty:true})&&
         /^(新聊天|新对话|新建聊天|新建对话|New chat|New thread|New conversation)$/i.test(
           (b.getAttribute('aria-label')||b.textContent).trim()));
-      if(!shell||!shell.querySelector('[data-ds-part="thread"]')||!actions.length||hasDraft(shell)){
+      const thread=shell?.querySelector('[data-ds-part="thread"]');
+      if(!thread||thread.closest('[data-app-shell-active-page=false]')||!actions.length||hasDraft(shell)){
         timer=setTimeout(tryLanding,200);return;
       }
       cancelLanding();
@@ -337,7 +343,7 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
     document.addEventListener('visibilitychange',cancelLanding,options);
     tryLanding();
   }
-  function position({left,top,w,h,scale=1,paperTop}){
+  function position({left,top,w,h,scale=1,paperTop},editor){
     const right=Math.max(0,innerWidth-left-w*scale),bottom=Math.max(0,innerHeight-top-h*scale);
     const small=w<865;
     // These values come from the existing pane measurement. No DOM reads
@@ -346,7 +352,13 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
     track.style.width=Math.max(0,Math.floor(left+w*scale)-Math.ceil(left))+'px';
     track.style.top=Math.round(top+Math.max(0,(paperTop??0)*scale-3))+'px';
     trigger.toggleAttribute('data-small',small);
-    const x=right+(small?0:18),y=bottom+(small?Math.min(166,Math.round(h*.34)):17);
+    const x=right+(small?0:18);
+    let y=bottom+(small?Math.min(166,Math.round(h*.34)):17);
+    if(small&&editor?.width&&editor.right>innerWidth-right-27){
+      // Leave six pixels above the input and keep the 23 x 37 tab below the toolbar.
+      const limit=innerHeight-top-(paperTop??0)*scale-39;
+      y=Math.max(y,Math.min(limit,innerHeight-editor.top+6));
+    }
     trigger.style.right=x+'px';trigger.style.bottom=y+'px';
     menu.style.setProperty('--dock-right',Math.max(10,Math.min(right+18,innerWidth-368))+'px');
     menu.style.setProperty('--dock-bottom',Math.max(10,Math.min(bottom+59,innerHeight-498))+'px');

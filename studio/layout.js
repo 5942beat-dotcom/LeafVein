@@ -208,35 +208,52 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   function present(){
     color();
     trigger.hidden=studio||!geo.w||!geo.h||dialog.open;
-    settings?.position(geo);
+    positionControls();
     if(geo.w&&geo.h)paint();
+  }
+  function positionControls(){
+    settings?.position(geo,geo.w<800?watchedEditor?.getBoundingClientRect():null);
   }
   function queue(){
     if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;update()});
   }
   // ResizeObserver already runs before paint. Deferring this by a frame leaves
   // the old decorations on top of the text while dragging the splitter.
-  const sizeWatcher=new ResizeObserver(studio?queue:update);
-  let watchedStats=null,pane=null;
+  const sizeWatcher=new ResizeObserver(studio?queue:entries=>{
+    // Typing can grow the composer without resizing its pane. Only its tab
+    // can move in that case, and only if the side gutter is too narrow.
+    if(entries.length===1&&entries[0].target===watchedEditor){
+      if(geo?.w<800&&main?.isConnected)positionControls();
+    }else update();
+  });
+  let watchedStats=null,pane=null,threadPage=null,watchedEditor=null;
   function mount(){
     if(disposed||!document.body)return;
     const next=document.querySelector('main[data-ds-part="main"]');
     if(!next){
-      sizeWatcher.disconnect();main=pane=watchedStats=null;
+      sizeWatcher.disconnect();main=pane=watchedStats=threadPage=watchedEditor=null;
       if(!studio)print.remove();
       trigger.hidden=true;settings?.suspend();return;
     }
     const lane=conversation(next);
+    const editor=studio?null:next.querySelector('[data-ds-part="composer"]');
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
-    const changed=next!==main||pane!==lane||watchedStats!==stats||!host.isConnected||!print.isConnected;
-    // A keyboard change can activate a cached page with no sidebar click.
-    // Replacing a scroll area or remounting the same page is not navigation.
-    const switched=main&&main!==next&&main.isConnected&&lane?.dataset.dsPart==='thread';
+    const changed=next!==main||pane!==lane||watchedStats!==stats||editor!==watchedEditor||
+      !host.isConnected||!print.isConnected;
     if(!host.isConnected)document.body.append(host);
     if(changed){
+      // Cached local threads can share the same main. Their page wrapper
+      // survives scroll-area replacement and changes on actual navigation.
+      const thread=lane?.dataset.dsPart==='thread';
+      const page=thread?lane.closest('[data-app-shell-active-page]'):null;
+      const switched=thread&&main?.isConnected&&(main!==next||
+        (threadPage?.isConnected&&page&&page!==threadPage));
+      threadPage=page;
       if(!print.isConnected&&!studio)document.body.append(print);
-      main=next;pane=lane;watchedStats=stats;sizeWatcher.disconnect();sizeWatcher.observe(main);
+      main=next;pane=lane;watchedStats=stats;watchedEditor=editor;
+      sizeWatcher.disconnect();sizeWatcher.observe(main);
       if(pane&&pane!==main)sizeWatcher.observe(pane);
+      if(editor&&editor!==pane)sizeWatcher.observe(editor,{box:'border-box'});
       // Changing pane width resizes the meter itself. Its live data updates
       // request a refresh directly, so it need not feed back into this observer.
       if(studio&&stats)sizeWatcher.observe(stats);

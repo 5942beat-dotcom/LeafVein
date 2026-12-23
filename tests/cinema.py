@@ -235,6 +235,14 @@ def landing(page, site, folder):
             document.querySelector('aside').remove();
             document.body.append(page);
             page.firstChild.append(shell);
+            if(which.startsWith('compact-shared')){
+                page.dataset.appShellSharedLocalFrame='true';
+                page.removeAttribute('data-app-shell-active-page');
+                thread.dataset.appShellActivePage='true';
+                if(which==='compact-shared-cached')page.dataset.appShellActivePage='false';
+                if(which==='compact-shared-inactive')thread.dataset.appShellActivePage='false';
+                if(which==='compact-shared-draft')thread.innerHTML='<div contenteditable="true"><p>Draft</p></div>';
+            }
             if(which==='compact-content')thread.append(page.querySelector('header'));
             if(which==='compact-disabled')action.disabled=true;
             if(which==='compact-draft')thread.innerHTML='<div contenteditable="true"><p>Test</p></div>';
@@ -259,7 +267,8 @@ def landing(page, site, folder):
     for case in ["legacy", "unknown", "warm", "draft", "file", "dialog", "ambiguous", "listed",
                  "other", "manual", "removed", "new", "late", "restoring", "film",
                  "audio-key", "audio-mouse", "audio-mute", "audio-auto",
-                 "compact", "compact-hidden", "compact-content", "compact-disabled", "compact-draft"]:
+                 "compact", "compact-hidden", "compact-content", "compact-disabled", "compact-draft",
+                 "compact-shared", "compact-shared-cached", "compact-shared-inactive", "compact-shared-draft"]:
         page.goto(target.as_uri() + "?" + case)
         audio = case.startswith("audio-")
         if audio:
@@ -293,7 +302,7 @@ def landing(page, site, folder):
             if case == "restoring":
                 page.evaluate("thread.replaceChildren()")
             page.wait_for_timeout(320)
-        assert page.evaluate("lands") == int(audio or case in ("new", "film", "late", "restoring", "compact")), case
+        assert page.evaluate("lands") == int(audio or case in ("new", "film", "late", "restoring", "compact", "compact-shared")), case
         if case == "film" or audio:
             expect(page.locator("#lv-cinema")).to_be_visible()
             page.keyboard.press("Escape")
@@ -406,6 +415,21 @@ def exercise(page, folder):
     saved = page.evaluate("JSON.parse(localStorage.getItem('leafvein.startup.v1'))")
     assert saved["frame"] == "cover" and not saved["live"]
     assert page.evaluate("entries") == []
+    # Reduced motion permits an explicit preview, but not extra moving masks.
+    page.emulate_media(reduced_motion="no-preference")
+    ui("live").check()
+    page.emulate_media(reduced_motion="reduce")
+    expect(ui("live")).to_be_disabled()
+    for cut in ("short", "full"):
+        ui("mode-" + cut).click()
+        ui("preview").click()
+        feed(page, folder / ("cinema/" + cut + ".mp4"))
+        expect(movie).to_have_attribute("data-playing", "")
+        assert movie.evaluate("el=>el.getAnimations({subtree:true}).length===0")
+        page.keyboard.press("Escape")
+        expect(ui("settings")).to_be_visible()
+    page.emulate_media(reduced_motion="no-preference")
+    expect(ui("live")).to_be_checked()
     page.evaluate("settings.remove()")
 
 

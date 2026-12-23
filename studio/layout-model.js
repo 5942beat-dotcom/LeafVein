@@ -43,7 +43,10 @@ function leafLayoutModel(){
     }
     const xRange=bounds(l,r,cx,horizontal),yRange=bounds(t,b,cy,vertical);
     const x=clamp(raw.x,...xRange),y=clamp(raw.y,...yRange);
-    const missing=width<10||height<10||h<90||(protect&&limit<40);
+    // Once the gutter can no longer carry a recognizable silhouette or
+    // seal, collapse the layer without changing the saved size.
+    const minWidth=screen.compact&&key==='portrait'?64:screen.compact&&key==='logo'?28:10;
+    const missing=width<minWidth||height<10||h<90||(protect&&limit<40);
     return {key,x,y,size,cap,xRange,yRange,opacity:raw.opacity,show:raw.show,missing,
       limited:!missing&&(x!==raw.x||y!==raw.y||size!==raw.size),
       left:cx+x-hw,top:cy+y-hh,width:2*hw,height:2*hh};

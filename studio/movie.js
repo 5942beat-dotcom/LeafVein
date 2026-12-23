@@ -237,7 +237,9 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     const time=v.currentTime*1000;
     const duration=v.duration*1000;
     for(const effect of current.effects||[])effect.cancel();
-    if(!Number.isFinite(duration)||!duration||!screen.animate)return;
+    // A deliberate preview may still play the film with reduced motion.
+    // Keep its framing and skip the extra full-screen effects in that case.
+    if(!motion.matches||!Number.isFinite(duration)||!duration||!screen.animate)return;
     const live=current.live&&CSS.supports('mask-composite','exclude')&&v.duration>=f.end;
     const effects=current.effects=[
       fill.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration,fill:'both'})
