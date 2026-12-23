@@ -14,7 +14,12 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   const watch=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:events.signal});
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const px=n=>n+'px';
-  const put=(node,k,val)=>{if(node.style.getPropertyValue(k)!==val)node.style.setProperty(k,val)};
+  // These variables inherit through the entire conversation. Leave the CSS
+  // fallback in effect when the layout is at its default.
+  const put=(node,k,val,fallback)=>{
+    if(val===fallback)val='';
+    if(node.style.getPropertyValue(k)!==val)node.style.setProperty(k,val);
+  };
   const bounds=(node,left,top)=>{
     node.style.left=px(Math.round(left));node.style.top=px(Math.round(top));
   };
@@ -34,6 +39,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   function conversation(root){
     if(studio)return root;
     const surfaces=root.querySelectorAll('[data-ds-part="thread"],[data-ds-part="home"]');
+    if(surfaces.length===1)return surfaces[0];
     for(const node of surfaces){
       if(node.clientWidth&&node.clientHeight)return node;
     }
@@ -60,8 +66,8 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     const w=Math.max(0,width-start-end),left=origin+start*scale;
     const compact=!studio&&(w<=1120||matchMedia('(max-width:1440px)').matches);
     if(!studio){
-      put(main,'--lv-pane-left',px(start));put(main,'--lv-pane-right',px(end));
-      put(main,'--lv-pane-half',start||end?px(w/2):'50%');
+      put(main,'--lv-pane-left',px(start),'0px');put(main,'--lv-pane-right',px(end),'0px');
+      put(main,'--lv-pane-half',start||end?px(w/2):'');
       main.toggleAttribute('data-lv-compact',compact);
       if(pane?.dataset.dsPart==='thread'){
         reading=true;
@@ -186,8 +192,8 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     fit=model.solve(live,geo);
     for(const k of model.layers){
       const v=fit[k],p='--lv-'+k+'-';
-      put(main,p+'x',px(v.x));put(main,p+'y',px(v.y));put(main,p+'s',String(v.size/100));
-      put(main,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0');
+      put(main,p+'x',px(v.x),'0px');put(main,p+'y',px(v.y),'0px');put(main,p+'s',String(v.size/100),'1');
+      put(main,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0','1');
     }
     if(dialog.open)renderTools();
   }

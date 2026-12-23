@@ -926,7 +926,13 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
     loadPrint(root,Boolean(process.env.LEAFVEIN_USAGE_CLI),loadedTheme.imageBytes),
     paperStyle(root,loadedTheme),
   ]);
-  const combinedCss = paper ? `${css}\n${paper}\n` : css;
+  // The wallpaper never enters full UI mode. Exclude its inactive selectors
+  // before the renderer builds :has() markers or Chromium indexes the rules.
+  // Apply the block delimiters to the bundled stylesheet only.
+  const baseCss = loadedTheme.theme.id === "leafvein" && loadedTheme.theme.ui === "wallpaper-only"
+    ? css.replace(/\/\* @full-ui \*\/[\s\S]*?\/\* @end-full-ui \*\//g, "")
+    : css;
+  const combinedCss = paper ? `${baseCss}\n${paper}\n` : baseCss;
   // Static image themes ship their wallpaper as the CSS art layer. Scene
   // stream themes must NOT: the staged poster can be a placeholder (it has
   // shipped as the bundled reference portrait), and painting it on the body

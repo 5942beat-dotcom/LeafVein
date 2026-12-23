@@ -1,6 +1,7 @@
 /* Canonical cross-platform skin. Run tools/sync-runtime-assets.mjs after editing. */
 @layer dreamskin-accessibility, dreamskin-community;
 
+/* @full-ui */
 :root[data-dream-skin="active"][data-dream-ui="full"] {
   color-scheme: dark !important;
   --ds-bg: #111318;
@@ -230,6 +231,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] aside.app-shell-left-panel 
 }
 
 html[data-dream-skin="active"][data-dream-ui="full"] aside.app-shell-left-panel nav { background: transparent !important; }
+/* @end-full-ui */
 
 /* 26.930 adds native paint behind both skin scrims. Clear these structural
    surfaces so the wallpaper remains visible without weakening text contrast. */
@@ -238,6 +240,7 @@ html[data-dream-skin="active"] aside.app-shell-left-panel .sidebar-navigation {
   background: transparent !important;
 }
 
+/* @full-ui */
 html[data-dream-skin="active"][data-dream-ui="full"] aside.app-shell-left-panel button,
 html[data-dream-skin="active"][data-dream-ui="full"] aside.app-shell-left-panel a {
   color: var(--ds-text) !important;
@@ -494,6 +497,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] main:is(.main-surface, [dat
   position: relative;
   z-index: 1;
 }
+/* @end-full-ui */
 
 /* Surface transparency is the wallpaper-only contract: the official
    foreground stays untouched, so only the background paint is cleared. */
@@ -511,6 +515,7 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background: transparent !important;
 }
 
+/* @full-ui */
 html[data-dream-skin="active"][data-dream-ui="full"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]):not(:has([role="main"])) [role="main"] {
   color: var(--ds-text) !important;
   text-shadow:
@@ -521,6 +526,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] main:is(.main-surface, [dat
 html[data-dream-skin="active"][data-dream-ui="full"][data-dream-shell="light"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]):not(:has([role="main"])) [role="main"] {
   text-shadow: none;
 }
+/* @end-full-ui */
 
 /* Newer Codex builds paint the list/detail panes (pull requests, the chat
    review/terminal/browser/files side panel) with token surfaces instead of
@@ -533,6 +539,7 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background: transparent !important;
 }
 
+/* @full-ui */
 html[data-dream-skin="active"][data-dream-ui="full"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"])
   div[class~="bg-token-main-surface-primary"][class~="border-l"] {
   background: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, .62)) !important;
@@ -1359,6 +1366,7 @@ html[data-dream-skin="active"][data-dream-ui="full"]:is([data-dream-task-mode="a
     inset 0 0 0 1px var(--ds-immersive-line) !important;
   backdrop-filter: none !important;
 }
+/* @end-full-ui */
 
 /* Pull Requests and similar utility routes wrap their content in a native
    full-size opaque surface. Only clear full-window wrappers, not cards. */
@@ -1403,6 +1411,7 @@ html[data-dream-skin="active"] [data-app-shell-focus-area] [data-sticky]:not(:ha
   backdrop-filter: none !important;
 }
 
+/* @full-ui */
 html[data-dream-skin="active"][data-dream-ui="full"][data-dream-art-wide="true"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"])
   .app-shell-main-content-frame {
   border-top: 0 !important;
@@ -1521,6 +1530,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] [data-local-conversation-fi
   html[data-dream-skin="active"][data-dream-ui="full"] [role="main"]:has([data-testid="home-icon"]) [data-feature="game-source"]::after { margin-top: 9px; font-size: 11px; }
   html[data-dream-skin="active"][data-dream-ui="full"] [role="main"]:has([data-testid="home-icon"]) .group\/home-suggestions button { min-height: 112px !important; font-size: 12px !important; }
 }
+/* @end-full-ui */
 
 /* Built-in local atmosphere. One gradient layer is rasterized once and moved
    with a slow compositor transform; no canvas, video, filters, network assets,
@@ -1877,6 +1887,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surfa
   background-color: transparent !important;
 }
 
+/* @full-ui */
 
 /* Codex 26.930 footer paint layers. Keep the native footer/composer geometry
    and hit targets; clear only the aria-hidden, pointer-inert decorations. */
@@ -2136,6 +2147,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] [role="dialog"] [data-testi
 html[data-dream-skin="active"][data-dream-ui="full"] [role="dialog"]:has([data-testid="image-preview-dismiss-area"] table) [data-testid="image-preview-dismiss-area"] [class~="bg-inherit"] {
   background: transparent !important;
 }
+/* @end-full-ui */
 
 /* Conversation-card surface tokens stay clear under the shell main: the card
    material now lives on the leaf cards themselves (composer body, user
@@ -2178,6 +2190,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="app-shel
   background-color: rgb(from var(--color-surface, #ffffff) r g b / var(--ds-card-alpha)) !important;
 }
 
+/* @full-ui */
 /* Full mode keeps a real material for the same dock pane: one themed panel
    layer at the uploaded alpha, the same chain the composer and dialogs
    resolve their fill with. Interactive controls and overlay containers keep
@@ -2185,6 +2198,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="app-shel
 html[data-dream-skin="active"][data-dream-ui="full"] [class*="app-shell-panel-background"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(button):not(a):not(input):not(textarea):not(select) {
   background-color: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, 1)) !important;
 }
+/* @end-full-ui */
 
 /* Codex 26.1215 adds capsule controls to the titlebar end cluster
    (data-app-shell-titlebar="true" [data-control-group] — measured live on
@@ -2200,10 +2214,12 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [data-app-shell-t
   background-image: none !important;
   background-color: rgb(from var(--color-surface, #ffffff) r g b / var(--ds-card-alpha)) !important;
 }
+/* @full-ui */
 html[data-dream-skin="active"][data-dream-ui="full"] [data-app-shell-titlebar="true"] [data-control-group]::before {
   background-image: none !important;
   background-color: rgb(var(--ds-panel-rgb) / var(--ds-upload-panel-alpha, 1)) !important;
 }
+/* @end-full-ui */
 
 /* Conversation cards normally read as cards because their surface token paints
    a tint. With that paint cleared they fall back to a 0.5px ring, which is
@@ -2283,6 +2299,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #root main {
   background-color: transparent !important;
 }
 
+/* @full-ui */
 /* Windows 26.930 application-menu chrome already overlays the painted main.
    The macOS titlebar extension instead paints at y=0, doubling the Windows
    menu scrim and ending mid-header. Keep only the existing native surfaces.
@@ -2353,3 +2370,4 @@ html[data-dream-skin="active"][data-dream-ui="full"][data-codex-os="win32"][data
     backdrop-filter: blur(16px) saturate(108%) !important;
   }
 }
+/* @end-full-ui */

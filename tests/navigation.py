@@ -117,7 +117,64 @@ def install(page, fixture, payload, mode="off"):
     page.wait_for_timeout(200)
 
 
+def verify_updates(page):
+    # The native top fade is transparent only while it contains no elements.
+    # It must follow the DOM immediately without tagging every message ancestor.
+    fade = page.evaluate("""() => {
+        const el=document.createElement('div');
+        el.setAttribute('data-app-shell-main-content-top-fade','');
+        el.style.backgroundColor='rgb(1, 2, 3)';
+        current().append(el);
+        const color=()=>getComputedStyle(el).backgroundColor;
+        const before=color();
+        el.append(document.createElement('span'));
+        const during=color();
+        el.replaceChildren();
+        const after=color();
+        el.remove();
+        return [before,during,after];
+    }""")
+    assert fade == ["rgba(0, 0, 0, 0)", "rgb(1, 2, 3)", "rgba(0, 0, 0, 0)"], fade
+    page.evaluate("""() => {
+        const span=document.createElement('span');
+        span.textContent='Ready';
+        current().querySelector('article').append(span);
+    }""")
+    page.wait_for_timeout(220)
+    passes = page.evaluate("""async () => {
+        const metrics=window.__CODEX_DREAM_SKIN_STATE__.metrics;
+        const start=metrics.partPasses;
+        const text=current().querySelector('article span');
+        for(let i=0;i<8;i++){
+            text.textContent='Streaming '+i;
+            await new Promise(r=>setTimeout(r,16));
+        }
+        await new Promise(r=>setTimeout(r,180));
+        return metrics.partPasses-start;
+    }""")
+    assert passes == 0, passes
+    # A real replacement, including a composer hosted outside main, is still
+    # recognized. Ignore the identical controls on the cached background pages.
+    page.evaluate("""() => {
+        const editor=current().querySelector('.composer-surface-chrome');
+        editor.remove();
+        const next=document.createElement('div');
+        next.className=editor.className;
+        next.innerHTML='<div class="_footer_sample"></div>';
+        current().parentElement.append(next);
+    }""")
+    page.wait_for_function("""() =>
+        document.querySelector('[data-app-shell-active-page=true] > [data-ds-part=composer] > [data-ds-part=composer-toolbar]') &&
+        !document.querySelector('[data-app-shell-active-page=false] [data-ds-part=composer]')""")
+    page.evaluate("""() => current().querySelector('.lane').append(
+        current().parentElement.querySelector(':scope > .composer-surface-chrome'))""")
+    page.wait_for_function("""() =>
+        current().querySelector('.lane > [data-ds-part=composer] > [data-ds-part=composer-toolbar]')""")
+    assert page.locator('[data-app-shell-active-page=false] [data-ds-part=message]').count() == 0
+
+
 def validate(page, meter=True):
+    verify_updates(page)
     first = page.evaluate("sample()")
     assert first["logo"] and first["width"] > 400 and not first["entry"], first
     assert first["paper"] and first["paper"] != "rgba(0, 0, 0, 0)", first

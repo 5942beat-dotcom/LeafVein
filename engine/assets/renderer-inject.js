@@ -88,7 +88,10 @@
   // Cache structural :has() predicates as element markers. Chromium otherwise
   // re-evaluates these stylesheet conditions during every native hover update.
   const CSS_PREDICATES = [{"selector":":has([role=\"main\"])","attribute":"data-dream-has-0","branches":[{"selector":"[role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-0]), :is(* [role=\"main\"]):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"]))","attribute":"data-dream-has-1","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-1]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"])):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"])","attribute":"data-dream-has-2","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-2]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]):not(*))"},{"selector":":has([data-testid=\"home-icon\"])","attribute":"data-dream-has-3","branches":[{"selector":"[data-testid=\"home-icon\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-3]), :is(* [data-testid=\"home-icon\"]):not(*))"},{"selector":":has(> .home-banners)","attribute":"data-dream-has-4","branches":[{"selector":".home-banners","relation":"child"}],"replacement":":is(:where([data-dream-has-4]), :is(* > .home-banners):not(*))"},{"selector":":has([data-ds-part=\"main\"])","attribute":"data-dream-has-5","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-5]), :is(* [data-ds-part=\"main\"]):not(*))"},{"selector":":has([data-ds-part=\"main\"], [data-ds-part=\"home\"])","attribute":"data-dream-has-6","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"},{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-6]), :is(* [data-ds-part=\"main\"], * [data-ds-part=\"home\"]):not(*))"},{"selector":":has(:is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"]))","attribute":"data-dream-has-7","branches":[{"selector":":is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-7]), :is(* :is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])):not(*))"},{"selector":":has(input[type=\"text\"])","attribute":"data-dream-has-8","branches":[{"selector":"input[type=\"text\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-8]), :is(* input[type=\"text\"]):not(*))"},{"selector":":has(> input[type=\"text\"])","attribute":"data-dream-has-9","branches":[{"selector":"input[type=\"text\"]","relation":"child"}],"replacement":":is(:where([data-dream-has-9]), :is(* > input[type=\"text\"]):not(*))"},{"selector":":has([data-codex-composer-root])","attribute":"data-dream-has-10","branches":[{"selector":"[data-codex-composer-root]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-10]), :is(* [data-codex-composer-root]):not(*))"},{"selector":":has(*)","attribute":"data-dream-has-11","branches":[{"selector":"*","relation":"descendant"}],"replacement":":is(:where([data-dream-has-11]), :is(* *):not(*))"},{"selector":":has(> .horizontal-scroll-fade-mask .group\\/project-selector)","attribute":"data-dream-has-12","branches":[{"selector":".horizontal-scroll-fade-mask .group\\/project-selector","relation":"child"}],"replacement":":is(:where([data-dream-has-12]), :is(* > .horizontal-scroll-fade-mask .group\\/project-selector):not(*))"},{"selector":":has([data-ds-part=\"home\"])","attribute":"data-dream-has-13","branches":[{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-13]), :is(* [data-ds-part=\"home\"]):not(*))"},{"selector":":has(#codex-dream-skin-media)","attribute":"data-dream-has-14","branches":[{"selector":"#codex-dream-skin-media","relation":"descendant"}],"replacement":":is(:where([data-dream-has-14]), :is(* #codex-dream-skin-media):not(*))"},{"selector":":has(> [data-mention-list-scroll-area])","attribute":"data-dream-has-15","branches":[{"selector":"[data-mention-list-scroll-area]","relation":"child"}],"replacement":":is(:where([data-dream-has-15]), :is(* > [data-mention-list-scroll-area]):not(*))"},{"selector":":has(~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-16","branches":[{"selector":"[role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table","relation":"sibling"}],"replacement":":is(:where([data-dream-has-16]), :is(* ~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has([data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-17","branches":[{"selector":"[data-testid=\"image-preview-dismiss-area\"] table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-17]), :is(* [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has(table)","attribute":"data-dream-has-18","branches":[{"selector":"table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-18]), :is(* table):not(*))"}]
-    .filter((item) => cssText.includes(item.selector));
+    // Only a top-fade element uses :has(*) in the wallpaper. Let Chromium
+    // check that element directly. Expanding '*' here walks every ancestor
+    // of every node, including conversations retained in the background.
+    .filter((item) => !(rl09Entry && item.selector === ":has(*)") && cssText.includes(item.selector));
   for (const { selector, replacement } of CSS_PREDICATES) {
     cssText = cssText.replaceAll(selector, replacement);
   }
@@ -1472,10 +1475,10 @@
 
   // Codex 26.930 retains previous routes in the DOM. Their anchors must not
   // select the active scope or receive public theme-part markers.
-  const queryAll = (selector) => {
+  const queryAll = (selector, root = document) => {
     if (!selector) return [];
     try {
-      return [...document.querySelectorAll(selector)]
+      return [...root.querySelectorAll(selector)]
         .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
     } catch { return []; }
   };
@@ -1484,27 +1487,25 @@
 
   const partNodes = new Set();
   const composerBorderRestores = new Map();
-  const selectorNodes = (key) => queryAll(selectorByKey.get(key)?.selector);
-  const genericNodes = (selector) => queryAll(selector)
+  const selectorNodes = (key, root) => queryAll(selectorByKey.get(key)?.selector, root);
+  const genericNodes = (selector, root) => queryAll(selector, root)
     .filter((node) => node && typeof node.setAttribute === "function");
-  const genericInputNodes = () => genericNodes(
-    'textarea, [contenteditable="true"], [role="textbox"]',
+  const genericInputNodes = (root) => genericNodes(
+    'textarea, [contenteditable="true"], [role="textbox"]', root,
   ).filter((node) => !node.closest?.('[role="dialog"], [aria-modal="true"]'));
-  const resolvedMainNode = () => {
-    const exact = selectorNodes("shell-main")[0];
-    if (exact) return exact;
+  const resolvedMainNodes = () => {
+    const exact = selectorNodes("shell-main");
+    if (exact.length) return exact;
     for (const input of genericInputNodes()) {
       const main = input.closest?.('main, [role="main"]');
-      if (main && typeof main.setAttribute === "function") return main;
+      if (main && typeof main.setAttribute === "function") return [main];
     }
     return genericNodes('main, [role="main"]')
-      .find((node) => !node.closest?.('[role="dialog"], [aria-modal="true"]')) ?? null;
+      .filter((node) => !node.closest?.('[role="dialog"], [aria-modal="true"]')).slice(0, 1);
   };
-  const fallbackMainNodes = () => selectorNodes("shell-main").length
-    ? [] : [resolvedMainNode()].filter(Boolean);
-  const fallbackSidebarNodes = () => {
-    if (selectorNodes("left-panel").length) return [];
-    const main = resolvedMainNode();
+  const resolvedSidebarNodes = (main) => {
+    const exact = selectorNodes("left-panel");
+    if (exact.length) return exact;
     const mainParent = main?.parentElement;
     if (!main || !mainParent) return [];
     const candidate = genericNodes('aside, nav[aria-label]')
@@ -1515,34 +1516,40 @@
         || node.parentElement === mainParent.parentElement);
     return candidate ? [candidate] : [];
   };
-  const fallbackComposerNodes = () => selectorNodes("composer-chrome").length
-    ? [] : (() => {
-      const main = resolvedMainNode();
-      for (const input of genericInputNodes()) {
-        if (main && !main.contains?.(input)) continue;
-        const layoutRoot = input.closest?.('[class*="ComposerLayoutRoot"]');
-        if (layoutRoot && (!main || main.contains?.(layoutRoot))) return [layoutRoot];
-        const semanticOwner = input.closest?.(
-          '.composer-surface-chrome, [data-composer-surface-variant][data-composer-radius-variant], ' +
-          '[class*="ComposerLayoutRoot"]',
-        );
-        if (semanticOwner && (!main || main.contains?.(semanticOwner))) return [semanticOwner];
-        const ownerSelector =
-          '[data-testid*="composer" i], [data-testid*="prompt" i], ' +
-          '[class*="composer" i], [class*="prompt" i]';
-        const nearest = input.closest?.(ownerSelector);
-        if (!nearest || (main && !main.contains?.(nearest))) continue;
-        let owner = nearest;
-        for (let parent = nearest.parentElement; parent && parent !== main;
-          parent = parent.parentElement) {
-          if (parent.matches?.(ownerSelector)) owner = parent;
-        }
-        return [owner];
+  // A retained page can be much larger than the active page. Search the
+  // active surface first, allowing a composer mounted outside it as well.
+  const onPage = (key, root) => {
+    const local = selectorNodes(key, root);
+    return local.length || root === document ? local : selectorNodes(key);
+  };
+  const resolvedComposerNodes = (main, root) => {
+    const exact = onPage("composer-chrome", root);
+    if (exact.length) return exact;
+    for (const input of genericInputNodes(main || document)) {
+      const layoutRoot = input.closest?.('[class*="ComposerLayoutRoot"]');
+      if (layoutRoot && (!main || main.contains?.(layoutRoot))) return [layoutRoot];
+      const semanticOwner = input.closest?.(
+        '.composer-surface-chrome, [data-composer-surface-variant][data-composer-radius-variant], ' +
+        '[class*="ComposerLayoutRoot"]',
+      );
+      if (semanticOwner && (!main || main.contains?.(semanticOwner))) return [semanticOwner];
+      const ownerSelector =
+        '[data-testid*="composer" i], [data-testid*="prompt" i], ' +
+        '[class*="composer" i], [class*="prompt" i]';
+      const nearest = input.closest?.(ownerSelector);
+      if (!nearest || (main && !main.contains?.(nearest))) continue;
+      let owner = nearest;
+      for (let parent = nearest.parentElement; parent && parent !== main;
+        parent = parent.parentElement) {
+        if (parent.matches?.(ownerSelector)) owner = parent;
       }
-      return [];
-    })();
-  const fallbackComposerToolbarNodes = (composerNodes) => {
-    if (selectorNodes("composer-toolbar").length || !composerNodes.length) return [];
+      return [owner];
+    }
+    return [];
+  };
+  const resolvedToolbarNodes = (composerNodes, root) => {
+    const exact = onPage("composer-toolbar", root);
+    if (exact.length || !composerNodes.length) return exact;
     return genericNodes(
       '[data-composer-footer-responsive], [class*="_ComposerLayoutFooter_"], [class*="_footer_"]',
     ).filter((node) => composerNodes.some((composer) =>
@@ -1584,7 +1591,7 @@
       composerBorderRestores.set(node, saved);
     }
   };
-  const resolvedMessageNodes = () => selectorNodes("message").map((node) => {
+  const resolvedMessageNodes = (root) => selectorNodes("message", root).map((node) => {
     if (!node?.hasAttribute?.("data-local-conversation-user-anchor")) return node;
     // Current Codex user anchors span the conversation column. Prefer the
     // adaptive native bubble, while retaining the older anchor as a fallback.
@@ -1593,11 +1600,11 @@
     ) ?? node;
   });
   const pageParts = new Set(["home", "main", "thread"]);
-  const collectPage = (desired) => {
+  const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
     addPart(desired, "home", selectorNodes("home-route"));
-    addPart(desired, "main", [...selectorNodes("shell-main"), ...fallbackMainNodes()]);
+    addPart(desired, "main", mains);
     addPart(desired, "thread", selectorNodes("thread-surface"));
   };
   const applyParts = (desired, subset) => {
@@ -1619,17 +1626,17 @@
   const refreshParts = () => {
     metrics.partPasses += 1;
     const desired = new Map();
+    const mains = resolvedMainNodes();
+    const root = rl09Entry && mains.length === 1 ? mains[0] : document;
     addPart(desired, "root", [document.documentElement]);
-    addPart(desired, "sidebar", [...selectorNodes("left-panel"), ...fallbackSidebarNodes()]);
+    addPart(desired, "sidebar", resolvedSidebarNodes(mains[0]));
     addPart(desired, "header", selectorNodes("header-tint"));
-    collectPage(desired);
+    collectPage(desired, mains);
     addPart(desired, "project-list", selectorNodes("project-selector"));
-    addPart(desired, "message", resolvedMessageNodes());
-    const composerNodes = [...selectorNodes("composer-chrome"), ...fallbackComposerNodes()];
+    addPart(desired, "message", resolvedMessageNodes(root));
+    const composerNodes = resolvedComposerNodes(mains[0], root);
     addPart(desired, "composer", composerNodes);
-    addPart(desired, "composer-toolbar", [
-      ...selectorNodes("composer-toolbar"), ...fallbackComposerToolbarNodes(composerNodes),
-    ]);
+    addPart(desired, "composer-toolbar", resolvedToolbarNodes(composerNodes, root));
     addPart(desired, "dialog", selectorNodes("overlay-dialog"));
     const homeHero = selectorNodes("game-source")[0] ??
       selectorNodes("home-icon")[0]?.parentElement;
@@ -1895,9 +1902,16 @@
       }
       return false;
     };
+    const hasElement = (nodes) => {
+      for (const node of nodes) if (node.nodeType === 1) return true;
+      return false;
+    };
     partObserver = new MutationObserver((records) => {
       const changed = records.some((record) => {
-        if (record.type !== "attributes") return true;
+        // Text streamed into a message or an existing meter cell never
+        // changes the structural selectors. Keep the element insertion path.
+        if (record.type !== "attributes") return !leafLayout ||
+          hasElement(record.addedNodes) || hasElement(record.removedNodes);
         const current = record.target.getAttribute(record.attributeName);
         if (record.oldValue === current) return false;
         if (record.attributeName !== "class") return true;
