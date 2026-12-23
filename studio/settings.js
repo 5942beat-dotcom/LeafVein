@@ -19,7 +19,7 @@ function leafStartupOptions(){
   }
   return {key,frames,read};
 }
-function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
+function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
   const {root,trigger,el,button,icon,get}=ui;
   const seen=Symbol.for('leafvein.intro.v1');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -79,7 +79,7 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   const modesRow=el('div',body,'tabs');
   modesRow.setAttribute('role','group');modesRow.setAttribute('aria-label','开屏动效');
   const choices={off:'关闭',trace:'双环',short:'6 秒',full:'14 秒'};
-  const descriptions={off:'下次打开时直接进入工作区。',trace:'双环描出，档案渐显 · 约 2.8 秒',
+  const descriptions={off:'下次打开时直接进入工作区。',trace:'档案渐显后，双环描出 · 约 2.8 秒',
     short:'晨露 · 眨眼敬礼，回到工作区时描出双环。',full:'晨露 · 流形带出工作区，左上角双环随之描出。'};
   for(const [id,name] of Object.entries(choices)){
     const choice=button(modesRow,'mode-'+id,name);
@@ -140,15 +140,17 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   const saved=el('span',foot,'saved');saved.setAttribute('role','status');
   button(foot,'done','完成');
   const toast=el('div',root,'toast');toast.setAttribute('role','status');toast.hidden=true;
-  const movie=leafMovie(ui,{watch,prepareMark(){
-    if(disposed||quiet||reduced.matches||!artUrl)return;
-    trace=rhineEntry(artUrl,true);
+  const hooks={watch,prepareMark(){
+    if(disposed||quiet||reduced.matches||!artUrl){arrival?.reveal();return}
+    trace=rhineEntry(artUrl,true,arrival?.reveal);
     trace?.hold();
     return trace;
   },finished:(preview,error)=>{
     if(preview&&!disposed&&!document.hidden){open();get('preview').focus({preventScroll:true})}
     if(error)message(error);
-  }});
+  }};
+  const movie=arrival?.movie||leafMovie(ui,hooks);
+  let adopting=!!arrival?.movie;
   // One narrow compositor animation, never a transition on a conversation.
   // A trusted row click can start it before the client restores the pane.
   function stopSweep(){
@@ -251,13 +253,19 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
     if(prefs.mode==='off'||(reduced.matches&&!preview))return;
     stopSweep();stopTrace();
     if(prefs.mode==='trace'){
-      if(!quiet){trace=rhineEntry(artUrl,true);trace?.start()}
+      if(!quiet){trace=rhineEntry(artUrl,true,arrival?.reveal);trace?.start()}
     }else if(modes.includes(prefs.mode)){
       movie.play(prefs.mode,prefs,preview);
     }else message('未找到《晨露》影片。可在右下角切换开屏动效。');
   }
   function start(){
-    if(disposed||document[seen]||document.hidden||!trigger.isConnected||trigger.hidden)return;
+    if(disposed||document.hidden||!trigger.isConnected||trigger.hidden)return;
+    if(adopting){
+      adopting=false;
+      movie.adopt(hooks);
+      return;
+    }
+    if(document[seen])return;
     if(modes.includes(prefs.mode)&&typeof window.__leafVeinOpeningReady!=='function')return;
     // A new conversation and a watcher re-attachment are not new startups.
     document[seen]=true;
@@ -271,7 +279,7 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
     if(landingUsed||disposed)return;
     landingUsed=true;
     // A sound choice made on the modal plate is not workspace interaction.
-    const plateChoice=movie.active()&&ui.plate?.earlySound!==undefined;
+    const plateChoice=movie.active()&&movie.choseSound();
     if(cold!==true||prefs.landing!=='new'||(!plateChoice&&navigator.userActivation?.hasBeenActive))return;
     const until=performance.now()+5000;
     const pending=new AbortController();
@@ -381,7 +389,10 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   watch(window,'resize',()=>{if(menu.open&&!audio.hidden)updateFrameHint()});
   watch(document,'visibilitychange',()=>{if(document.hidden)stopSweep();else start()});
   watch(reduced,'change',()=>{if(reduced.matches){stopTrace();movie.stop()}sync()});
-  function suspend(){close();stopSweep();stopTrace();movie.stop('',false)}
+  function suspend(){
+    close();stopSweep();stopTrace();
+    if(disposed||!adopting)movie.stop('',false);
+  }
   sync();
   return {
     position,start,switched,suspend,quiet:()=>quiet,opening:{...movie.bridge,ready,takeShortcut,shortcutDone},

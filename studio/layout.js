@@ -28,7 +28,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     node.style.left=px(Math.round(left));node.style.top=px(Math.round(top));
   };
   const setPressed=(node,on)=>node.setAttribute('aria-pressed',String(on));
-  const settings=desktop?leafSettings(ui,desktop,{watch,enable,queue}):null;
+  const settings=desktop?leafSettings(ui,desktop,{watch,enable,queue,arrival}):null;
   function readSaved(){
     try{return model.parse(localStorage.getItem(storageKey))||base}catch{return base}
   }
@@ -207,9 +207,11 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   }
   function present(){
     color();
+    const wasHidden=trigger.hidden;
     trigger.hidden=studio||!geo.w||!geo.h||dialog.open;
     positionControls();
     if(geo.w&&geo.h)paint();
+    if(wasHidden&&!trigger.hidden)settings?.start();
   }
   function positionControls(){
     settings?.position(geo,geo.w<800?watchedEditor?.getBoundingClientRect():null);
@@ -450,7 +452,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     events.abort();sizeWatcher.disconnect();cancelAnimationFrame(frame);
     if(!studio)print.remove();
     else for(const k of model.layers)for(const v of ['x','y','s','a'])print.style.removeProperty('--lv-'+k+'-'+v);
-    if(arrival&&document[Symbol.for('leafvein.arrival.v1')]===arrival)arrival.release();
+    arrival?.release();
     host.remove();main=null;
   }
   return {

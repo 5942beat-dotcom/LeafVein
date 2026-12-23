@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readImageMetadata } from "./image-metadata.mjs";
 import { makeUsageMonitor } from "./rl09-limits.mjs";
-import { attachOpening } from "./opening.mjs";
+import { attachOpening, openingBridge, sendOpening } from "./opening.mjs";
 import {
   normalizeThemeColor,
   normalizeThemeText,
@@ -1194,7 +1194,7 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
   throw new Error(`No verified Codex renderer on 127.0.0.1:${port}: ${lastError?.message ?? "timed out"}`);
 }
 
-export async function transferVideoToSession(session, loadedPayload, openingId = null) {
+export async function transferVideoToSession(session, loadedPayload, openingId = null, early = false) {
   if (!loadedPayload?.mediaPath ||
       (loadedPayload.mediaType && loadedPayload.mediaType !== "video")) {
     throw new Error("Video transfer requires a loaded video theme");
@@ -1213,7 +1213,7 @@ export async function transferVideoToSession(session, loadedPayload, openingId =
   let stateExpression = "window.__CODEX_DREAM_SKIN_STATE__";
   if (openingId !== null) {
     if (typeof openingId !== 'string' || !/^[a-f0-9]{24}$/.test(openingId)) throw new Error('Invalid opening id');
-    stateExpression += '?.opening?.receiver("'+openingId+'")';
+    stateExpression = openingBridge(early)+'?.receiver("'+openingId+'")';
   }
   const began = await session.evaluate(
     `${stateExpression}?.beginMedia(${JSON.stringify({ mime: mediaMime, size: mediaSize })}) === true`,
@@ -2239,8 +2239,12 @@ async function runWatch(options) {
             !/^\/avatar-overlay(?:\/|$)/.test(new URL(target.url).searchParams.get("initialRoute") || "");
           if (first) {
             firstUntil = 0;
-            const plate = await loadArrival(root);
-            if (plate && !identityAnchor.closed) await session.evaluate(plate).catch(() => false);
+            const plate = await loadArrival(root).catch(() => null);
+            if (plate && !identityAnchor.closed && await session.evaluate(plate).catch(() => false)) {
+              // Do not wait for the film to reach the renderer before probing
+              // the workspace. Only the verified surface gets native bindings.
+              void sendOpening(session, root, transferVideoToSession, true);
+            }
           }
           let earlyInjectionFallback = false;
           if (!paused) {

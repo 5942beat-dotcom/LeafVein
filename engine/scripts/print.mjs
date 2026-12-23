@@ -4,13 +4,12 @@ import path from 'node:path';
 import pngLayout from '../../studio/layout-png.cjs';
 import { openingModes } from './opening.mjs';
 
-// This is only the waiting plate. The actual film, desktop bindings, layout
-// and usage data still wait for the main workspace probe.
+// A cold document can show the seal or receive its one selected film while
+// the workspace boots. No desktop bindings, layout or usage data run here.
 export async function loadArrival(root) {
   const modes=await openingModes(root);
-  if(!modes.length)return null;
-  const [base,controls,ui,settings,movie]=await Promise.all(
-    ['layout.css','settings.css','layout-ui.js','settings.js','movie.js'].map(file=>
+  const [base,controls,ui,settings,framing,movie]=await Promise.all(
+    ['layout.css','settings.css','layout-ui.js','settings.js','framing.js','movie.js'].map(file=>
       fs.readFile(path.join(root,'..','studio',file),'utf8')));
   return `(() => {
     if(location.protocol!=='app:'||location.host!=='-'||location.pathname!=='/index.html'||window.top!==window.self)return false;
@@ -18,6 +17,7 @@ export async function loadArrival(root) {
     if(route==='/avatar-overlay'||route.startsWith('/avatar-overlay/'))return false;
     ${ui}
     ${settings}
+    ${framing}
     ${movie}
     return leafArrival(${JSON.stringify(base+'\n'+controls)},${JSON.stringify(modes)});
   })()`;

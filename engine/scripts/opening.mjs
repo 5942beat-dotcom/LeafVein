@@ -6,6 +6,7 @@ import {shortcutRequest} from './shortcuts.mjs';
 
 const signalName='__leafVeinOpeningReady';
 const bridge='window.__CODEX_DREAM_SKIN_STATE__?.opening';
+const arrival='document[Symbol.for("leafvein.arrival.v1")]?.movie?.bridge';
 const kinds=['short','full'];
 
 async function movie(root, mode) {
@@ -30,6 +31,26 @@ export async function openingModes(root) {
   return kinds.filter((mode,i)=>files[i]);
 }
 
+// The initial document gets only a single fixed cut. Its receiver moves
+// with the same player into the workspace, even half way through a chunk.
+export function openingBridge(early=false) {
+  return early?'('+arrival+' ?? '+bridge+')':bridge;
+}
+
+export async function sendOpening(session,root,transfer,early=false) {
+  let id;
+  try {
+    const job=await session.evaluate((early?arrival:bridge)+'?.take()');
+    if (!job || !kinds.includes(job.mode) || typeof job.id!=='string' || !/^[a-f0-9]{24}$/.test(job.id)) return;
+    id=job.id;
+    const clip=await movie(root,job.mode);
+    if (!clip || session.closed) throw Error('Missing opening');
+    await transfer(session,clip,id,early);
+  } catch {
+    if (id && !session.closed) await session.evaluate(openingBridge(early)+'?.fail("'+id+'")').catch(()=>{});
+  }
+}
+
 // Called only after the app surface and the owning browser have been verified.
 // The empty signal wakes the sender. Read an outstanding, one-use request
 // from the main document, never a filename supplied by the signal's caller.
@@ -39,16 +60,8 @@ export async function attachOpening(session, root, transfer, cold = false) {
     if (session.closed) return;
     if (sending) {queued=true;return;}
     sending=true;
-    let id;
     try {
-      const job=await session.evaluate(bridge+'?.take()');
-      if (!job || !kinds.includes(job.mode) || typeof job.id!=='string' || !/^[a-f0-9]{24}$/.test(job.id)) return;
-      id=job.id;
-      const clip=await movie(root,job.mode);
-      if (!clip) throw Error('Missing opening');
-      await transfer(session,clip,id);
-    } catch {
-      if (id && !session.closed) await session.evaluate(bridge+'?.fail("'+id+'")').catch(()=>{});
+      await sendOpening(session,root,transfer);
     } finally {
       sending=false;
       if (queued&&!session.closed) {queued=false;void send();}
@@ -61,8 +74,8 @@ export async function attachOpening(session, root, transfer, cold = false) {
     if (event.payload==='shortcuts') void chooseShortcut();
   });
   await session.send('Runtime.addBinding',{name:signalName});
-  // A provisional renderer can be replaced before the verified session owns
-  // the target. Only the surviving document should start a movie.
+  // The early player has already claimed its one-use request. A replaced
+  // document or an already-mounted workspace can still use the normal path.
   await session.evaluate(bridge+(cold===true?'?.ready(true)':'?.ready()'));
   void send();
 }

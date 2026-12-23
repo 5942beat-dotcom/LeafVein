@@ -1,5 +1,5 @@
 // Build a single plate for app startup, byte transfer and the decoded frame.
-// There is no video or command bridge while the client is still loading.
+// The cold player and manual previews share the same dialog and media clock.
 function leafFilmPlate(ui){
   const {el,button,icon,root}=ui;
   const screen=el('dialog',root,'cinema');
@@ -58,75 +58,84 @@ function leafFilmPlate(ui){
   return {screen,seal,progress,status,tools,sound,paintSound,skip,track,fill,paper,glint,mist};
 }
 
-// Called once for a freshly launched, verified local browser's main document.
-// The visual can be dismissed even if the app never produces a workspace.
+// This layer is behind the film and outside its modal. On a slow boot the
+// aperture can open onto moving paper instead of a blank or inactive editor.
+// On a fast boot it is retired behind the film, before the wave reaches it.
 function leafArrival(css,modes){
   const slot=Symbol.for('leafvein.arrival.v1'),seen=Symbol.for('leafvein.intro.v1');
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  if(document[seen]||document[slot]||reduce.matches||!document.documentElement||
+  if(document[seen]||document[slot]||reduce.matches||document.hidden||!document.documentElement||
       document.querySelector('dialog[open],[aria-modal=true],main'))return false;
-  const prefs=leafStartupOptions().read();
-  if(!modes.includes(prefs.mode))return false;
+  const prefs=leafStartupOptions().read(),film=modes.includes(prefs.mode);
+  if(!film&&prefs.mode!=='trace')return false;
   const host=document.createElement('div');
   host.id='leafvein-arrival';
   const ui=leafLayoutUI(host,css);
   ui.trigger.hidden=true;
-  const plate=ui.plate=leafFilmPlate(ui);
-  const {screen,status,skip,sound}=plate;
-  const controller=new AbortController(),options={signal:controller.signal};
-  const pending=document[slot]={host,ui,adopted:false,release};
-  const timer=setTimeout(dismiss,10000);
-  // An explicit choice on the waiting plate belongs to this playback only.
-  // No media is played to obtain activation, and no preference is changed.
-  function chooseSound(e){
-    if(!e.isTrusted)return;
-    plate.earlySound=!plate.earlySound;
-    plate.paintSound(plate.earlySound);
+  const curtain=ui.el('div',ui.root,'waiting arrival'+(film?' tail':''));
+  const seal=ui.el('div',curtain,'film-seal');
+  const dial=ui.el('div',seal,'film-dial');
+  dial.setAttribute('aria-hidden','true');
+  const wordmark=ui.el('div',seal,'film-mark');
+  if(!film){
+    ui.icon(wordmark,'rhine');
+    ui.el('strong',wordmark,'','RHINE LAB');
+    ui.el('span',wordmark,'','ECOLOGICAL SECTION');
   }
+  ui.el('div',curtain,'film-readout','正在打开工作区').setAttribute('role','status');
+  const controller=new AbortController();
+  const watch=(target,type,fn,capture=false)=>
+    target.addEventListener(type,fn,{capture,signal:controller.signal});
+  const pending=document[slot]={host,ui,adopted:false,release,reveal};
+  const timer=setTimeout(()=>pending.adopted?reveal():dismiss(),film?26000:12000);
   function release(){
     clearTimeout(timer);controller.abort();
     if(document[slot]===pending)delete document[slot];
-    screen.removeAttribute('data-arriving');
-    sound.hidden=false;
-    status.textContent='正在准备《晨露》';
+    curtain.remove();
   }
   function dismiss(){
-    release();
     document[seen]=true;
-    screen.close();
+    pending.movie?.stop('',false);
+    release();
     if(!pending.adopted)host.remove();
   }
+  function reveal(){
+    if(document[slot]!==pending)return;
+    clearTimeout(timer);
+    delete document[slot];
+    if(document.hidden||reduce.matches||!curtain.animate){curtain.remove();return}
+    const fade=curtain.animate([{opacity:1},{opacity:0}],{duration:220,easing:'ease-out',fill:'forwards'});
+    return fade.finished.catch(()=>{}).then(()=>curtain.remove());
+  }
   try{
-    status.textContent='正在打开工作区';
-    screen.setAttribute('data-arriving','');
-    sound.hidden=!prefs.sound||!prefs.volume||navigator.userActivation?.hasBeenActive===true;
-    if(!sound.hidden){
-      plate.paintSound(false,'有声播放');
-      sound.addEventListener('click',chooseSound,options);
-      window.addEventListener('keydown',e=>{
-        if(e.code!=='KeyM'||e.isComposing||e.metaKey||e.ctrlKey||e.altKey)return;
-        e.preventDefault();e.stopImmediatePropagation();
-        if(!e.repeat)chooseSound(e);
-      },{...options,capture:true});
+    // The shell may keep its body hidden until session restore finishes.
+    // Keep the loading surface independent of that body and its opacity.
+    document.documentElement.append(host);
+    watch(window,'pagehide',dismiss);
+    watch(document,'visibilitychange',()=>{if(document.hidden&&!pending.adopted)dismiss()});
+    watch(reduce,'change',()=>{if(reduce.matches&&!pending.adopted)dismiss()});
+    watch(window,'keydown',e=>{
+      if(e.key==='Escape'&&!pending.movie?.active()&&document[slot]===pending){
+        if(pending.adopted)reveal();else dismiss();
+      }
+    },true);
+    if(film){
+      document[seen]=true;
+      const movie=pending.movie=leafMovie(ui,{watch,finished:(_preview,_error,completed)=>{
+        if(!completed)dismiss();
+      }});
+      movie.play(prefs.mode,prefs,false);
     }
-    (document.body||document.documentElement).append(host);
-    skip.addEventListener('click',dismiss,options);
-    screen.addEventListener('cancel',dismiss,options);
-    window.addEventListener('pagehide',dismiss,options);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)dismiss()},options);
-    reduce.addEventListener('change',dismiss,options);
-    screen.showModal();
-    skip.focus({preventScroll:true});
     return true;
   }catch{
-    release();host.remove();return false;
+    dismiss();return false;
   }
 }
 
 // A short-lived local movie. The browser gets bytes only for the requested
 // cut. Skipping it invalidates pending chunks and immediately frees the player.
 function leafMovie(ui,{watch,finished,prepareMark}){
-  const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=ui.plate||leafFilmPlate(ui);
+  const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=leafFilmPlate(ui);
   const motion=matchMedia('(prefers-reduced-motion: no-preference)');
   const problem='这次未能播放《晨露》。请检查 cinema 文件夹，或改用双环。';
   let job=null;
@@ -138,12 +147,14 @@ function leafMovie(ui,{watch,finished,prepareMark}){
   function toggle(){
     if(!job)return;
     job.video.muted=job.needsGesture?false:!job.video.muted;
+    if(!job.playing&&!job.preview)job.choseSound=true;
     job.needsGesture=false;
     updateSound();
   }
   // Transfer the prepared mark to the workspace once, even when the
   // animation ends before the audio or a resize replaces the water effect.
   function enterWorkspace(current){
+    current.complete=true;
     current.mark?.start();
     current.mark=null;
   }
@@ -165,28 +176,32 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     if(prev.url)URL.revokeObjectURL(prev.url);
     prev.bytes=null;
     screen.close();screen.removeAttribute('data-playing');delete screen.dataset.cut;delete paper.dataset.wing;
-    if(resume)finished(prev.preview,error);
+    if(resume)finished(prev.preview,error,prev.complete);
+  }
+  // Connect only when the print has actually mounted. A short film may
+  // already have finished while Codex was restoring a large conversation.
+  function adopt(hooks){
+    ({finished,prepareMark}=hooks);
+    const mark=prepareMark();
+    if(job&&!job.handedOff)job.mark=mark;
+    else mark?.start();
   }
   function play(mode,prefs,preview){
     if(job?.handedOff)stop('',false);
-    const arrival=document[Symbol.for('leafvein.arrival.v1')];
-    const continuing=arrival?.ui===ui&&screen.open;
-    if(continuing)arrival.release();
-    if(job||(screen.open&&!continuing))return;
+    if(job||screen.open)return;
     const video=document.createElement('video');
     video.disablePictureInPicture=true;video.playsInline=true;
-    const selected=continuing?ui.plate.earlySound:undefined;
-    video.disableRemotePlayback=true;video.muted=!(selected??prefs.sound);video.volume=prefs.volume/100;
+    video.disableRemotePlayback=true;video.muted=!prefs.sound;video.volume=prefs.volume/100;
     video.setAttribute('aria-label',mode==='short'?'晨露 · 眨眼敬礼':'晨露 · 回眸与流形');
     progress(0);
     screen.dataset.cut=mode;
     paper.prepend(video);
     const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
     const current=job={id,mode,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
-    current.needsGesture=!preview&&!video.muted&&video.volume>0&&selected===undefined&&
+    current.needsGesture=!preview&&!video.muted&&video.volume>0&&
       navigator.userActivation?.hasBeenActive===false;
     updateSound();
-    if(!continuing)screen.showModal();
+    screen.showModal();
     skip.focus({preventScroll:true});
     current.timer=setTimeout(()=>{if(current===job)stop(problem)},8000);
     try{window.__leafVeinOpeningReady?.('')}catch{stop(problem)}
@@ -311,7 +326,7 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     const reveal=()=>{
       if(current!==job||current.shown)return;
       current.shown=true;
-      current.mark=prepareMark?.();
+      current.mark??=prepareMark?.();
       clearTimeout(current.paintTimer);
       unseal(current);
       screen.setAttribute('data-playing','');
@@ -403,5 +418,6 @@ function leafMovie(ui,{watch,finished,prepareMark}){
   },true);
   watch(document,'visibilitychange',()=>{if(document.hidden)stop('',false)});
   watch(window,'pagehide',()=>stop('',false));
-  return {play,stop,active:()=>!!job&&!job.handedOff,bridge:{take,receiver,fail:id=>{if(id===job?.id)stop(problem)}}};
+  return {play,stop,adopt,active:()=>!!job&&!job.handedOff,choseSound:()=>!!job?.choseSound,
+    bridge:{take,receiver,fail:id=>{if(id===job?.id)stop(problem)}}};
 }

@@ -150,11 +150,14 @@ def cold_launch(page, site, folder):
         assert page.evaluate("arrive()&&!arrive()")
         screen = page.locator("#lv-cinema")
         expect(screen).to_be_visible()
-        expect(screen.locator(".film-percent")).to_be_hidden()
+        expect(screen.locator(".film-percent")).to_have_text("0%")
         expect(screen.locator(".film-search")).to_have_css("animation-play-state", "running")
         assert page.evaluate("""()=>{
           window.plate=document.getElementById('leafvein-arrival').shadowRoot.getElementById('lv-cinema');
-          return !plate.querySelector('video') && !window.__leafVeinOpeningReady;
+          const early=document[Symbol.for('leafvein.arrival.v1')].movie.bridge;
+          window.player=plate.querySelector('video');
+          window.job=early.take();
+          return player && job.mode==='full' && !early.take() && !window.__leafVeinOpeningReady;
         }""")
         if action == "skip":
             page.keyboard.press("Escape")
@@ -175,7 +178,8 @@ def cold_launch(page, site, folder):
         }""")
         if action == "continue":
             assert page.evaluate("""()=>plate===document.getElementById('leafvein-layout').shadowRoot.getElementById('lv-cinema')
-                && plate.open && !plate.hasAttribute('data-arriving') && calls===1 && view.opening.take().mode==='full'""")
+                && plate.open && player===plate.querySelector('video') && calls===0 && !view.opening.take()
+                && view.opening.receiver(job.id).beginMedia({size:1000,mime:'video/mp4'})""")
             expect(screen.locator(".film-percent")).to_have_text("0%")
             expect(screen.locator(".film-search")).to_have_css("animation-play-state", "running")
             page.keyboard.press("Escape")
@@ -275,7 +279,7 @@ def landing(page, site, folder):
             sound = page.locator("#lv-toggle-sound")
             if case != "audio-auto":
                 expect(sound.locator("span.invite")).to_be_visible()
-                expect(page.locator("video")).to_have_count(0)
+                expect(page.locator("video")).to_have_count(1)
             if case == "audio-mouse":
                 sound.click()
             elif case != "audio-auto":

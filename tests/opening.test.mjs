@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import vm from 'node:vm';
-import {openingModes,attachOpening} from '../engine/scripts/opening.mjs';
+import {openingModes,attachOpening,sendOpening} from '../engine/scripts/opening.mjs';
 import {transferVideoToSession} from '../engine/scripts/injector.mjs';
 
 const id='1a'.repeat(12);
@@ -41,6 +41,39 @@ test('only fixed, bounded MP4 choices are advertised',async t=>{
   assert.deepEqual(await openingModes(f.root),['short']);
   await fs.truncate(f.short,48*1024*1024+1);
   assert.deepEqual(await openingModes(f.root),[]);
+});
+test('a cold transfer survives adoption and does not need a desktop binding',async t=>{
+  const f=await fixture(t),parts=[],document={},window={};
+  let taken=false,bound=false;
+  const slot=Symbol.for('leafvein.arrival.v1');
+  const receiver={
+    beginMedia(meta){return meta.size===f.bytes.length},
+    appendMedia(s,position){
+      assert.equal(position,Buffer.concat(parts).length);
+      parts.push(Buffer.from(s,'base64'));
+      if(parts.length===1){
+        window.__CODEX_DREAM_SKIN_STATE__={opening};
+        delete document[slot];
+      }
+      return true;
+    },
+    commitMedia(){return true}
+  };
+  const opening={
+    take(){if(taken)return null;taken=true;return {id,mode:'short'}},
+    receiver:token=>token===id?receiver:null,
+    ready(){},fail(){throw Error('unexpected failure')}
+  };
+  document[slot]={movie:{bridge:opening}};
+  f.session.evaluate=async expr=>vm.runInNewContext(expr,{document,window});
+  f.session.send=async()=>{bound=true};
+  await sendOpening(f.session,f.root,transferVideoToSession,true);
+  assert.equal(bound,false);
+  assert.deepEqual(Buffer.concat(parts),f.bytes);
+  await attachOpening(f.session,f.root,transferVideoToSession,true);
+  await new Promise(r=>setImmediate(r));
+  assert.equal(bound,true);
+  assert.equal(parts.length,2);
 });
 test('only an explicit cold launch allows the saved landing choice',async t=>{
   for(const [option,expected] of [[undefined,false],['true',false],[true,true]]){

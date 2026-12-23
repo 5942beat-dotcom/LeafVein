@@ -13,13 +13,17 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:n
   0%,17% {opacity:0}
   96%,100% {opacity:var(--lv-end,1)}
 }
+@keyframes rl09-portrait {
+  from {opacity:0}
+  to {opacity:var(--lv-end,1)}
+}
 @media (prefers-reduced-motion:no-preference) {
   html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:is([data-rl09-entry="wait"],[data-rl09-entry="hold"])::before,
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="wait"]::after {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="wait"]:not([data-rl09-reveal])::after {
     opacity:0;
   }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="play"]::after {
-    animation: rl09-appear var(--rl09-length) cubic-bezier(.35,.09,.31,1) backwards;
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-reveal]::after {
+    animation:rl09-portrait 980ms cubic-bezier(.35,.09,.31,1) backwards;
   }
   html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:is([data-rl09-entry="play"],[data-rl09-entry="mark"])::before {
     mask-image:var(--rl09-trace),var(--lv-left-mask);

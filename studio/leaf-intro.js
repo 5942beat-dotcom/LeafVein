@@ -20,64 +20,95 @@ function rhineTrace(duration){
 
 // This controller is per document. Shell rerenders and conversation switches
 // must never repeat the entrance. A new offline preview may explicitly replay it.
-function rhineEntry(artURL, replay=false) {
+function rhineEntry(artURL, replay=false, reveal) {
   const duration=2800;
   const seen=Symbol.for('rl09.entered');
-  if(!artURL || (document[seen]===duration && !replay))return null;
+  if(!artURL || (document[seen]===duration && !replay)){reveal?.();return null}
   const media=window.matchMedia('(prefers-reduced-motion: reduce)');
-  let main=null, mask=null, timer=0, done=false, starting=false;
+  let main=null,mask=null,timer=0,frame=0,done=false,held=false,requested=false,ready=false;
   const finish=()=>{
     if(done)return;
     done=true;
-    clearTimeout(timer);
+    clearTimeout(timer);cancelAnimationFrame(frame);
     document.removeEventListener('visibilitychange',onVisibility);
     media.removeEventListener('change',finish);
     if(main){
       main.removeAttribute('data-rl09-entry');
+      main.removeAttribute('data-rl09-reveal');
       main.style.removeProperty('--rl09-trace');
       main.style.removeProperty('--rl09-length');
     }
     if(mask)URL.revokeObjectURL(mask);
-    mask=null; main=null;
+    mask=null;main=null;
+    reveal?.();
   };
-  // A movie can cover the print for several seconds. Keep just the left
-  // group in reserve so the water reveals the portrait in its final place.
-  function hold(){
-    if(done||starting)return;
+  function visible(){
+    if(!main?.isConnected||!main.clientWidth||!main.clientHeight)return false;
+    if(!main.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true}))return false;
+    const rect=main.getBoundingClientRect();
+    return rect.bottom>0&&rect.right>0&&rect.top<innerHeight&&rect.left<innerWidth;
+  }
+  // An SVG mask's own clock begins on creation. Give the visible paper a
+  // paint first, even if decoding or the last frame finished while hidden.
+  function draw(){
+    if(done)return;
+    if(!visible()){frame=requestAnimationFrame(draw);return}
+    mask=URL.createObjectURL(new Blob([rhineTrace(duration)],{type:'image/svg+xml'}));
+    main.style.setProperty('--rl09-length',duration+'ms');
+    main.style.setProperty('--rl09-trace','url("'+mask+'")');
+    main.setAttribute('data-rl09-entry',held?'mark':'play');
+    clearTimeout(timer);
+    timer=setTimeout(finish,duration+120);
+  }
+  function paperFrame(){
+    if(done)return;
+    if(!visible()){frame=requestAnimationFrame(paperFrame);return}
+    if(!held&&!main.hasAttribute('data-rl09-reveal'))main.setAttribute('data-rl09-reveal','');
+    // A hidden portrait is a valid layout (narrow pane or user choice).
+    // Otherwise let its first visible frame precede the left stroke.
+    const portrait=getComputedStyle(main,'::after');
+    if(parseFloat(portrait.width)>0&&Number(portrait.getPropertyValue('--lv-end')||1)>0&&
+       Number(portrait.opacity)===0){
+      frame=requestAnimationFrame(paperFrame);return;
+    }
+    Promise.resolve(reveal?.()).then(()=>{
+      if(done)return;
+      ready=true;
+      clearTimeout(timer);
+      if(requested)queueDraw();
+    });
+  }
+  function queueDraw(){
+    timer=setTimeout(finish,12000);
+    frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(draw)});
+  }
+  function prepare(hold){
     const el=document.getElementById('leafvein-print');
     if(!el||media.matches||document.hidden){finish();return}
-    main=el;
-    main.setAttribute('data-rl09-entry','hold');
-  }
-  function start(){
-    if(done||starting)return;
-    const el=document.getElementById('leafvein-print');
-    const markOnly=!!main;
-    if(markOnly&&main!==el){finish();return}
-    if(!el)return;
-    if(media.matches){document[seen]=duration;finish();return}
-    if(document.hidden)return;
-    document[seen]=duration;
-    main=el;
-    starting=true;
-    if(!markOnly)main.setAttribute('data-rl09-entry','wait');
-    timer=setTimeout(finish,1300);
+    main=el;held=hold;
+    main.setAttribute('data-rl09-entry',held?'hold':'wait');
+    timer=setTimeout(finish,12000);
+    // The bundled night print can override the day's blob in CSS.
+    const art=getComputedStyle(main,'::after').backgroundImage;
     const image=new Image();
-    image.src=artURL;
+    image.src=art.startsWith('url("data:image/png;base64,')&&art.endsWith('")')?art.slice(5,-2):artURL;
     image.decode().then(()=>{
-      if(done)return;
-      if(!main.isConnected||document.hidden||media.matches){finish();return}
-      mask=URL.createObjectURL(new Blob([rhineTrace(duration)],{type:'image/svg+xml'}));
-      main.style.setProperty('--rl09-length',duration+'ms');
-      main.style.setProperty('--rl09-trace','url("'+mask+'")');
-      main.setAttribute('data-rl09-entry',markOnly?'mark':'play');
-      clearTimeout(timer);
-      timer=setTimeout(finish,duration+120);
+      if(!done)frame=requestAnimationFrame(paperFrame);
     }).catch(finish);
   }
+  function hold(){
+    if(!done&&!main)prepare(true);
+  }
+  function start(){
+    if(done||requested||document.hidden)return;
+    document[seen]=duration;
+    requested=true;
+    if(!main)prepare(false);
+    else if(ready)queueDraw();
+  }
   function onVisibility(){
-    if(document.hidden && main)finish();
-    else if(!document.hidden&&!main)start();
+    if(document.hidden)finish();
+    else if(!main)start();
   }
   document.addEventListener('visibilitychange',onVisibility);
   media.addEventListener('change',finish);
