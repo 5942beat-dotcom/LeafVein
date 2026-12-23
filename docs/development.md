@@ -16,7 +16,7 @@ node tools/studio.mjs dist
 
 ## 运行桌面版
 
-需要 Windows x64、[兼容的商店应用](guide.md#开始之前)和带 OpenJS 官方签名的 Node.js。确认 `node.exe` 在 PATH 中，然后运行 `.\Start.cmd`。请用同一目录下的 `.\Restore.cmd` 退出。
+需要 Windows x64、[兼容的商店应用](guide.md#开始之前)和带 OpenJS 官方签名的 Node.js。确认 `node.exe` 在 PATH 中，然后运行 `.\Start.cmd`。用 ChatGPT 原生托盘退出，必要时再用同目录下的 `.\Restore.cmd` 检查残留实例。
 
 | 目录 | 可以从哪里入手 |
 | --- | --- |
@@ -38,7 +38,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -
 
 快捷方式测试只操作临时目录，实际调用 Windows Shell 打开一个写入标记的测试脚本。最后一条命令只统计本机可新建、替换、还原、移除及受保护的入口，不列出私人路径。
 
-托盘测试在交互式 Windows 桌面创建独立的临时窗口，检查系统托盘注册、唤回、窗口重建和退出清理，不操作真实聊天。发行包由 `tools/build-tray.ps1` 使用 PowerShell 7 自带的 Roslyn 和 Windows .NET Framework 生成 `engine/LeafVein.Tray.exe`。直接从源码启动时，`engine/Tray.ps1` 用 Windows PowerShell 加载同一组 C# 源文件。
+`tests/shell.test.ps1` 在屏幕外创建独立的测试窗口，检查任务栏应用标识、客户端自有的关窗行为、原实例唤回与退出确认。`tests/watch-exit.test.mjs` 使用临时回环端口，检查无页面、重试和查询过程中原连接关闭时的助手退出。两项测试都不操作真实聊天。`engine/Shell.cs` 只在原窗口缺少应用标识时补上商店标识，不注册额外托盘。
 
 已安装 Python、Playwright 及其 Chromium 浏览器时，可以对刚生成的工坊运行离线测试。
 

@@ -18,19 +18,23 @@ export function usageSnapshot(reply, at=Date.now()) {
   return {status:bucket?"ready":"unavailable",at,five:windowFor(300),week:windowFor(10080)};
 }
 
-export function readUsage(cli) {
+export function readUsage(cli,signal) {
   // A fresh stdio connection on each refresh keeps no auxiliary service or auth cache.
   return new Promise((resolve,reject)=>{
+    signal?.throwIfAborted();
     const child=spawn(cli,["app-server","--stdio"],{
       cwd:path.dirname(cli),windowsHide:true,stdio:["pipe","pipe","ignore"],shell:false
     });
     let settled=false,initialized=false;
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
     const timeout=setTimeout(()=>finish(null),18000);
+    const abort=()=>finish(null);
+    signal?.addEventListener("abort",abort,{once:true});
     let teardown;
     function finish(value){
       if(settled)return;
       settled=true;
+      signal?.removeEventListener("abort",abort);
       clearTimeout(timeout);
       lines.close();
       child.stdin.end();
@@ -64,7 +68,7 @@ export function readUsage(cli) {
 // Never accept a command, executable or request parameter from a page.
 export function makeUsageMonitor(cli,read=readUsage) {
   let snapshot=null,nextProbe=0,busy=false,previouslyVisible=false;
-  async function check(sessions,now){
+  async function check(sessions,now,signal){
     const pages=await Promise.all([...sessions.values()].map(async session=>{
       try{
         const state=await session.evaluate('(()=>{const s=window.__CODEX_DREAM_SKIN_STATE__;if(location.protocol!=="app:"||s?.themeId!=="leafvein"||!s.rl09Usage)return null;return {shown:!document.hidden,at:s.rl09Usage.stamp()}})()');
@@ -73,27 +77,28 @@ export function makeUsageMonitor(cli,read=readUsage) {
       return null;
     }));
     const live=pages.filter(Boolean);
-    if(!live.length)return;
+    if(!live.length||signal?.aborted)return;
     const visible=live.some(p=>p.shown);
     const age=now-(snapshot?.at||0);
     const reset=[snapshot?.five,snapshot?.week].some(w=>w?.reset&&w.reset*1000>snapshot.at&&w.reset*1000<=now);
     const due=age>=180000 || (age>=60000&&(!previouslyVisible||snapshot?.status!=="ready")) || reset;
     previouslyVisible=visible;
     if(!snapshot || (visible&&due)){
-      try{snapshot=cli?await read(cli):usageSnapshot(null)}
+      try{snapshot=cli?await read(cli,signal):usageSnapshot(null)}
       catch{snapshot=usageSnapshot(null)}
     }
     for(const {session,at} of live){
+      if(signal?.aborted)return;
       if(at===snapshot.at || ![...sessions.values()].includes(session))continue;
       try{
         await session.evaluate('(()=>{const s=window.__CODEX_DREAM_SKIN_STATE__;if(location.protocol==="app:"&&s?.themeId==="leafvein")s.rl09Usage?.paint('+JSON.stringify(snapshot)+')})()');
       }catch{ /* The next check hydrates the replacement page. */ }
     }
   }
-  return async function tick(sessions,now=Date.now()){
-    if(busy||!sessions.size||now<nextProbe)return;
+  return async function tick(sessions,now=Date.now(),signal){
+    if(busy||!sessions.size||now<nextProbe||signal?.aborted)return;
     nextProbe=now+12000;
     busy=true;
-    try{await check(sessions,now)}finally{busy=false}
+    try{await check(sessions,now,signal)}finally{busy=false}
   };
 }

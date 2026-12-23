@@ -91,7 +91,7 @@ Assert-Result ($quiet.Action -eq 'Remove' -and $quietLink.WindowStyle -eq 7 -and
 $proc=Start-Process -FilePath $quiet.Path -WindowStyle Hidden -PassThru -Wait -ErrorAction Stop
 Assert-Result ($proc.ExitCode -eq 0 -and [IO.File]::ReadAllText($marker) -ceq 'Open') 'the desktop wrapper opens the same application in a Chinese path with spaces'
 & $entry -Action Restore -ExpectedOwner '234-567'
-Assert-Result ([IO.File]::ReadAllText($marker) -ceq 'Restore 234-567 False') 'tray quit checks the same owner and never bypasses confirmation'
+Assert-Result ([IO.File]::ReadAllText($marker) -ceq 'Restore 234-567 False') 'targeted restore checks the same owner and never bypasses confirmation'
 Assert-Rejected {& $entry -Action Restore -ExpectedOwner '234-567 -ConfirmClose'} 'invalid owner token rejected'
 $other=Join-Path $root 'foreign.lnk'
 $testLink=(New-Object -ComObject WScript.Shell).CreateShortcut($other)

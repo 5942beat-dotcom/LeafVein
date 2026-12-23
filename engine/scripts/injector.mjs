@@ -4,6 +4,7 @@ import { constants as fsConstants } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
 import { readImageMetadata } from "./image-metadata.mjs";
 import { makeUsageMonitor } from "./rl09-limits.mjs";
 import { attachOpening, openingBridge, sendOpening } from "./opening.mjs";
@@ -390,13 +391,13 @@ class CdpSession {
 class BrowserIdentityAnchor {
   constructor(url) {
     this.ws = new WebSocket(url);
-    this.closed = false;
-    this.ws.addEventListener("close", () => { this.closed = true; });
-    this.ws.addEventListener("error", () => {
-      this.closed = true;
-      try { this.ws.close(); } catch {}
-    });
+    this.lifetime = new AbortController();
+    this.ws.addEventListener("close", () => this.lifetime.abort());
+    this.ws.addEventListener("error", () => this.close());
   }
+
+  get signal() { return this.lifetime.signal; }
+  get closed() { return this.signal.aborted; }
 
   async open() {
     await new Promise((resolve, reject) => {
@@ -420,29 +421,24 @@ class BrowserIdentityAnchor {
 
   close() {
     if (!this.closed) {
+      this.lifetime.abort();
       try { this.ws.close(); } catch {}
     }
-    this.closed = true;
   }
 }
 
-async function fetchCdpJson(port, resource) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2000);
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}${resource}`, {
-      redirect: "error",
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
-  } finally {
-    clearTimeout(timeout);
-  }
+async function fetchCdpJson(port, resource, lifetime) {
+  const timeout = AbortSignal.timeout(2000);
+  const response = await fetch(`http://127.0.0.1:${port}${resource}`, {
+    redirect: "error",
+    signal: lifetime ? AbortSignal.any([lifetime, timeout]) : timeout,
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return await response.json();
 }
 
-async function listAppTargets(port, expectedBrowserId = null) {
-  const targets = await fetchCdpJson(port, "/json/list");
+async function listAppTargets(port, expectedBrowserId = null, lifetime) {
+  const targets = await fetchCdpJson(port, "/json/list", lifetime);
   if (!Array.isArray(targets)) throw new Error("CDP target list is not an array");
   if (expectedBrowserId) {
     const version = await fetchCdpJson(port, "/json/version");
@@ -1186,7 +1182,8 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
       if (connected.length) return connected;
       lastError = new Error("No page matched the expected Codex shell markers");
     } catch (error) {
-      if (error instanceof CdpIdentityMismatchError) throw error;
+      if (error instanceof CdpIdentityMismatchError ||
+          (expectedBrowserId && error.cause?.code === "ECONNREFUSED")) throw error;
       lastError = error;
     }
     await new Promise((resolve) => setTimeout(resolve, 350));
@@ -1885,6 +1882,7 @@ async function waitForVerifiedSession(
       if (lastResult.pass) return lastResult;
     } catch (error) {
       lastError = error;
+      if (session.closed) break;
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
@@ -2041,6 +2039,9 @@ async function runOneShot(options) {
 
 async function runWatch(options) {
   const identityAnchor = await connectBrowserIdentityAnchor(options.port, options.browserId);
+  // A hidden app still owns its browser socket. Only losing that exact
+  // connection ends this watch, including any in-flight quota request.
+  const { signal } = identityAnchor;
   // A slow first workspace can take longer than the ordinary surface probe.
   // Keep that session alive, so the opening bridge cannot arrive a retry late.
   let firstUntil = options.coldOpening && options.port === 9437 ? Date.now() + 10000 : 0;
@@ -2051,14 +2052,13 @@ async function runWatch(options) {
   const fallbackTargets = new Map();
   const fallbackListeners = new Set();
   const targetFailures = new Map();
-  let stopping = false;
   let listFailures = 0;
   let lastListErrorLogAt = 0;
   let lastThemeErrorLogAt = 0;
   let lastStrongThemeAuditAt = 0;
   let loadedPayload = null;
   let paused = false;
-  const stop = () => { stopping = true; };
+  const stop = () => identityAnchor.close();
   const rejectTarget = (target, baseDelayMs, error = null) => {
     const previous = targetFailures.get(target.id) ?? { failures: 0, lastLogAt: 0 };
     const failures = previous.failures + 1;
@@ -2097,24 +2097,20 @@ async function runWatch(options) {
     loadedPayload = await loadPayload(options.themeDir);
     lastStrongThemeAuditAt = Date.now();
     paused = await fileExists(options.pauseFile);
-    while (!stopping) {
-      if (identityAnchor.closed) {
-        console.error("[dream-skin] original CDP browser identity closed; watcher is stopping instead of reconnecting");
-        process.exitCode = 3;
-        break;
-      }
+    while (!identityAnchor.closed) {
       let targets = [];
       try {
-        targets = await listAppTargets(options.port);
+        targets = await listAppTargets(options.port, null, signal);
         listFailures = 0;
       } catch (error) {
+        if (signal.aborted) break;
         listFailures += 1;
         const retryMs = Math.min(10000, 1000 * (2 ** Math.min(listFailures - 1, 4)));
         if (listFailures === 1 || Date.now() - lastListErrorLogAt >= 30000) {
           console.error(`[dream-skin] ${new Date().toISOString()} ${error.message}; retrying in ${retryMs}ms`);
           lastListErrorLogAt = Date.now();
         }
-        await new Promise((resolve) => setTimeout(resolve, retryMs));
+        await delay(retryMs, undefined, { signal });
         continue;
       }
 
@@ -2324,11 +2320,15 @@ async function runWatch(options) {
         }
       }
       if (usage && !paused && !identityAnchor.closed && loadedPayload?.theme?.id === "leafvein") {
-        void usage(sessions).catch(() => console.warn("[LeafVein] usage temporarily unavailable"));
+        void usage(sessions, Date.now(), signal).catch(() => console.warn("[LeafVein] usage temporarily unavailable"));
       }
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await delay(1200, undefined, { signal });
     }
+  } catch (error) {
+    if (!signal.aborted || error.name !== "AbortError") throw error;
   } finally {
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
     identityAnchor.close();
     for (const [id, session] of sessions) {
       await removeEarlyPayload(session, earlyScripts.get(id));

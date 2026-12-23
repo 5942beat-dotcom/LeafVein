@@ -2,6 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {usageSnapshot,makeUsageMonitor,readUsage} from '../engine/scripts/rl09-limits.mjs';
 
+test('owner exit cancels the active read and prevents a late update',async()=>{
+ const controller=new AbortController();
+ const started=Promise.withResolvers();
+ let painted=0,reads=0;
+ const session={async evaluate(code){
+   if(code.includes('stamp()'))return {shown:true,at:0};
+   painted++;
+ }};
+ const tick=makeUsageMonitor('fixture',(_,signal)=>new Promise((_,reject)=>{
+   reads++;
+   signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
+   started.resolve();
+ }));
+ const sessions=new Map([[1,session]]);
+ const active=tick(sessions,10,controller.signal);
+ await started.promise;
+ controller.abort();
+ await active;
+ await tick(sessions,50000,controller.signal);
+ assert.equal(reads,1);
+ assert.equal(painted,0);
+ await assert.rejects(readUsage('must-not-start',controller.signal),{name:'AbortError'});
+});
+
 const five={windowDurationMins:300,usedPercent:43,resetsAt:2000000000};
 const week={windowDurationMins:10080,usedPercent:82,resetsAt:2000010000};
 const now=1950000000000;

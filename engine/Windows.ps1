@@ -259,18 +259,23 @@ function Test-DreamSkinCodexPortOwner {
 }
 
 function Get-DreamSkinVerifiedCdpIdentity {
-  param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex, [int]$ExpectedPid)
+  param([int]$Port, [Parameter(Mandatory = $true)][object]$Codex, [int]$ExpectedPid, [switch]$OwnerOnly)
   if (-not (Test-DreamSkinCodexPortOwner -Port $Port -Codex $Codex -ExpectedPid $ExpectedPid)) { return $null }
   $browser = Get-DreamSkinCdpBrowserIdentity -Port $Port
   if ($null -eq $browser) { return $null }
-  $targets = @(Get-DreamSkinCdpTargets -Port $Port)
-  if ($targets.Count -eq 0) { return $null }
+  # The native tray can outlive every renderer. Only activation and an
+  # explicit quit may validate the process without an application page.
+  $targetCount = $null
+  if (-not $OwnerOnly) {
+    $targetCount = @(Get-DreamSkinCdpTargets -Port $Port).Count
+    if ($targetCount -eq 0) { return $null }
+  }
   if (-not (Test-DreamSkinCodexPortOwner -Port $Port -Codex $Codex -ExpectedPid $ExpectedPid)) { return $null }
   return [pscustomobject]@{
     BrowserId = $browser.BrowserId
     BrowserWebSocketDebuggerUrl = $browser.WebSocketDebuggerUrl
     Browser = $browser.Browser
-    TargetCount = $targets.Count
+    TargetCount = $targetCount
   }
 }
 

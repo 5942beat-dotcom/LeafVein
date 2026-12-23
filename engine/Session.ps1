@@ -22,41 +22,97 @@ function Get-LeafOwnerKey($client) {
   if(!$client -or $client.HasExited){throw '叶脉窗口已退出。'}
   return "$($client.Id)-$($client.StartTime.ToFileTimeUtc())"
 }
-function Test-LeafTray($client,[switch]$Wake) {
-  $name='Local\LeafVein-Tray-v1-'+(Get-LeafOwnerKey $client)
-  $signal=$null
-  if(![Threading.EventWaitHandle]::TryOpenExisting($name,[ref]$signal)){return $false}
+function Get-LeafIdentity($target,[switch]$OwnerOnly){
+  $now=Get-ProfileOwner
+  if(!$target -or !$now -or $now.ProcessId -ne $target.ProcessId -or $now.CreationDate -ne $target.CreationDate){return}
+  return Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex -ExpectedPid $target.ProcessId -OwnerOnly:$OwnerOnly
+}
+function Open-LeafWindow($target,$argsApp){
+  $client=Get-Process -Id $target.ProcessId
   try {
-    if($Wake){[void]$signal.Set()}
-    return $true
-  } finally {$signal.Dispose()}
+    $hidden=$client.MainWindowHandle -eq [IntPtr]::Zero
+    $identity=Get-LeafIdentity $target -OwnerOnly:$hidden
+    if(!$identity){throw '没有可验证的主题窗口。请运行 Restore.cmd 检查独立窗口。'}
+    if($hidden){
+      # Ask the original app to activate its own window. Never unhide an
+      # arbitrary HWND, or attach to another instance if the original exits.
+      $null=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
+      $current=$null
+      $timer=[Diagnostics.Stopwatch]::StartNew()
+      do {
+        Start-Sleep -Milliseconds 100
+        $client.Refresh()
+        if($client.HasExited){break}
+        if($client.MainWindowHandle -ne [IntPtr]::Zero){
+          $current=Get-LeafIdentity $target
+          if($current){break}
+        }
+      } while($timer.ElapsedMilliseconds -lt 6000)
+      if(!$current -or $identity.BrowserId -cne $current.BrowserId -or $client.HasExited){
+        throw '未能唤回原窗口，请使用 ChatGPT 原生托盘打开，或运行 Restore.cmd 检查。'
+      }
+      $identity=$current
+    }
+    Show-LeafVeinTrialWindow $target
+    return $identity
+  } finally {$client.Dispose()}
 }
-function Show-LeafTrayWindow($client) {
-  # CloseMainWindow and the desktop launcher both need a visible HWND.
-  $client.Refresh()
-  if($client.MainWindowHandle -ne [IntPtr]::Zero -or !(Test-LeafTray $client -Wake)){return}
-  $wake=[Diagnostics.Stopwatch]::StartNew()
-  do {
-    Start-Sleep -Milliseconds 35
-    $client.Refresh()
-    if($client.HasExited){throw '原来的叶脉窗口已退出。'}
-  } while($client.MainWindowHandle -eq [IntPtr]::Zero -and $wake.ElapsedMilliseconds -lt 500)
+function Stop-LeafWindow($target){
+  # The native tray owns graceful quit, including unsaved work prompts.
+  # Neither closing an HWND nor closing Chromium pages quits this app.
+  # Restore is an explicit recovery action, scoped to this one process.
+  $p=Get-Process -Id $target.ProcessId -ErrorAction SilentlyContinue
+  if($p){
+    try {
+      $now=Get-ProfileOwner
+      if(!$p.HasExited -and (!$now -or $now.ProcessId -ne $p.Id -or $now.CreationDate -ne $target.CreationDate)){
+        throw '原来的独立实例已变化，未退出任何实例。'
+      }
+      if(!$p.HasExited -and !$p.WaitForExit(750)){
+        $question='ChatGPT 仍在运行。正常退出请先保存工作，再从 ChatGPT 原生托盘选择“退出”。'
+        $question+=[Environment]::NewLine+[Environment]::NewLine+'如果程序无法正常退出，是否强制结束叶脉对应的独立实例？未保存的内容可能丢失。选择“否”会保留正在运行的程序。'
+        $force=$ConfirmClose -or (Show-LeafQuestion $question 'YesNo') -eq 'Yes'
+        if(!$force -and !$p.HasExited){return $false}
+        if(!$p.HasExited){
+          $now=Get-ProfileOwner
+          if(!$p.HasExited -and (!$now -or $now.ProcessId -ne $p.Id -or $now.CreationDate -ne $target.CreationDate)){
+            throw '确认期间独立实例已变化，未强制退出。'
+          }
+          if(!$p.HasExited){
+            Stop-Process -InputObject $p -Force -ErrorAction Stop
+          }
+          if(!$p.WaitForExit(11000)){throw '原实例尚未退出，请检查 ChatGPT 的退出提示。'}
+        }
+      }
+    } finally {$p.Dispose()}
+  }
+  if(!(Wait-DreamSkinPortAvailable -Port $port -TimeoutSeconds 6) -or (Get-ProfileOwner)){throw '尚未确认独立实例和调试端口已关闭。'}
+  return $true
 }
-function Start-LeafTray($target) {
+function Set-LeafTaskbarIdentity($target,[switch]$Starting) {
   $client=Get-Process -Id $target.ProcessId -ErrorAction Stop
   try {
-    if(Test-LeafTray $client){return}
-    $entry=Join-Path $PSScriptRoot 'LeafVein.Tray.exe'
-    Assert-DreamSkinNoReparseComponents $entry
-    $argsTray=@((Get-LeafOwnerKey $client),$client.Path)
-    if(![IO.File]::Exists($entry)){
-      $dev=Join-Path $PSScriptRoot 'Tray.ps1'
-      Assert-DreamSkinNoReparseComponents $dev
-      if(![IO.File]::Exists($dev)){throw '缺少托盘助手，请重新解压完整的叶脉发行包。'}
-      $entry=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
-      $argsTray=@('-NoLogo','-NoProfile','-STA','-WindowStyle','Hidden','-File',$dev)+$argsTray
+    # CIM timestamps have microsecond precision. Pin the process and compare
+    # the original CIM identity against a fresh one, not a FILETIME.
+    $now=Get-ProfileOwner
+    if(!$now -or $now.ProcessId -ne $client.Id -or $now.CreationDate -ne $target.CreationDate){
+      throw '原窗口已退出，未更改图标。'
     }
-    Start-Process -FilePath $entry -WindowStyle Hidden -ArgumentList (ConvertTo-DreamSkinArgumentLine $argsTray) -ErrorAction Stop
+    # The renderer can be ready slightly before the top-level HWND is
+    # visible. The watcher is already running and can play the opening.
+    if($Starting -and $client.MainWindowHandle -eq [IntPtr]::Zero){
+      $timer=[Diagnostics.Stopwatch]::StartNew()
+      while($timer.ElapsedMilliseconds -lt 3000 -and !$client.WaitForExit(100)){
+        $client.Refresh()
+        if($client.MainWindowHandle -ne [IntPtr]::Zero){break}
+      }
+    }
+    $handle=$client.MainWindowHandle
+    if($handle -eq [IntPtr]::Zero){return}
+    if(!('LeafVein.WindowIdentity' -as [type])){
+      Add-Type -Path (Join-Path $PSScriptRoot 'Shell.cs') -ErrorAction Stop
+    }
+    [void][LeafVein.WindowIdentity]::Apply($client,$handle,$codex.AppUserModelId)
   } finally {$client.Dispose()}
 }
 function Show-LeafVeinTrialWindow($target) {
