@@ -1,12 +1,12 @@
 /* The print fades to white before reaching the edges of either strip. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(main[data-ds-part="main"]) {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafvein-print) {
   background-color: #fff !important;
   background-image: none !important;
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"] body:has(main[data-ds-part="main"]) {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"] body:has(> #leafvein-print) {
   background-color:#101f1d !important;
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]:not([data-lv-compact])::after {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact])::after {
   mask-image:none;
 }
 @keyframes rl09-appear {
@@ -14,20 +14,20 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
   96%,100% {opacity:var(--lv-end,1)}
 }
 @media (prefers-reduced-motion:no-preference) {
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-rl09-entry="wait"]::before,
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-rl09-entry="wait"]::after {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="wait"]::before,
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="wait"]::after {
     opacity:0;
   }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-rl09-entry="play"]::after {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="play"]::after {
     animation: rl09-appear var(--rl09-length) cubic-bezier(.35,.09,.31,1) backwards;
   }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]:not([data-lv-compact])[data-rl09-entry="play"]::before {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact])[data-rl09-entry="play"]::before {
     mask-image:var(--rl09-trace);
     mask-size:100% 100%;
     mask-mode:alpha;
     mask-repeat:no-repeat;
   }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact][data-rl09-entry="play"]::before {
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact][data-rl09-entry="play"]::before {
     animation: rl09-appear calc(var(--rl09-length) * .60) ease-out;
   }
 }

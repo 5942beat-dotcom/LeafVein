@@ -1,7 +1,17 @@
 /* Left artwork x=320..704, right x=1536..1920 on the 1920-wide master.
    Each strip fits beside the measured 736px column plus inner and outer clearances.
-   The main surface already owns its stacking context in the desktop shell. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(main[data-ds-part="main"]) {
+   Desktop keeps a single print behind the native panes. Studio already has
+   a positioned main in its scaled preview. */
+body > #leafvein-print {
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  contain: layout paint style;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafvein-print) {
   background-color: #f8f7f3 !important;
   background-image: radial-gradient(ellipse 47% 120% at 58% 50%, #fbfaf7 0%, rgba(251,250,247,.98) 44%, transparent 99%),
                     radial-gradient(circle, rgba(100,94,79,.14) .6px, transparent 1px) !important;
@@ -9,14 +19,14 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(main[dat
   background-size: 100% 100%, 22px 22px !important;
   background-repeat: no-repeat, repeat !important;
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .lv-paper {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .lv-paper {
   position: absolute;
-  inset: 0 var(--lv-pane-right,0px) 0 var(--lv-pane-left,0px);
+  inset: 0;
   z-index: -1;
   pointer-events: none;
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::after{
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::after{
   content:"";
   position: absolute;
   z-index: -2;
@@ -24,7 +34,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
   user-select: none;
   top: calc(50% + 23px);
   transform: translateY(-50%);
-  width: clamp(0px, calc(var(--lv-pane-half,50%) - 402px), min(38vh,570px));
+  width: clamp(0px, calc(50% - 402px), min(38vh,570px));
   aspect-ratio: 384 / 864;
   background-image: var(--dream-skin-art);
   background-size: 500% auto;
@@ -33,8 +43,8 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
               linear-gradient(to right, transparent, black 3%, black 95%, transparent);
   mask-composite: intersect;
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before{
-  left: calc(var(--lv-pane-left,0px) + 15px);
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::before{
+  left: 15px;
   transform-origin:43.5% 9.25%;
   transform:translateY(-50%) translate(var(--lv-logo-x,0px),var(--lv-logo-y,0px)) scale(var(--lv-logo-s,1));
   opacity:var(--lv-logo-a,1);
@@ -43,27 +53,27 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
   mask-image: linear-gradient(to bottom, transparent, black 4%, black 51%, transparent 91%),
               linear-gradient(to right, transparent, black 11%, black 77%, transparent);
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::after{
-  right: calc(var(--lv-pane-right,0px) + 15px);
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::after{
+  right: 15px;
   transform:translateY(-50%) translate(var(--lv-portrait-x,0px),var(--lv-portrait-y,0px)) scale(var(--lv-portrait-s,1));
   opacity:var(--lv-portrait-a,1);
   --lv-end:var(--lv-portrait-a,1);
   background-position: 100% center;
 }
 /* In a compact conversation retain the seal and full silhouette, without a miniaturized legend. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact]::before{
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact]::before{
   top: max(15%, 92px);
-  left: calc(var(--lv-pane-left,0px) + 12px);
-  width: clamp(0px, calc(var(--lv-pane-half,50%) - 400px), 64px);
+  left: 12px;
+  width: clamp(0px, calc(50% - 400px), 64px);
   aspect-ratio: 100 / 86;
   transform-origin:center;
   background-size: 1920% auto;
   background-position: 19.643% 12.8%;
   mask-image: radial-gradient(ellipse 50% 42%,black 77%,transparent 96%);
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact]::after{
-  right: calc(var(--lv-pane-right,0px) + 8px);
-  width: clamp(0px, calc(var(--lv-pane-half,50%) - 386px), 44vh);
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact]::after{
+  right: 8px;
+  width: clamp(0px, calc(50% - 386px), 44vh);
   aspect-ratio: 384 / 574;
   background-position: 100% 51.78%;
   mask-image: linear-gradient(to bottom, transparent, black 7%, black 92%, transparent),

@@ -535,7 +535,7 @@ html[data-dream-skin="active"][data-dream-ui="full"][data-dream-shell="light"] m
    surfaces all carry the same token, so they are cleared everywhere and the
    translucent pane tint is painted once, on the bordered outer wrapper. */
 html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"])
-  :is(div, section, aside)[class~="bg-token-main-surface-primary"] {
+  :is(div, section, aside).bg-token-main-surface-primary {
   background: transparent !important;
 }
 
@@ -1372,7 +1372,7 @@ html[data-dream-skin="active"][data-dream-ui="full"]:is([data-dream-task-mode="a
    full-size opaque surface. Only clear full-window wrappers, not cards. */
 html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-art-task-mode="ambient"])[data-dream-art-wide="true"]
   main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]):not(:has([role="main"]))
-  [class~="bg-token-main-surface-primary"][class~="h-full"][class~="w-full"] {
+  .bg-token-main-surface-primary.h-full.w-full {
   background: transparent !important;
 }
 
@@ -1392,7 +1392,7 @@ html[data-dream-skin="active"] [data-app-shell-focus-area] > .bg-surface {
 /* 26.930 Settings nests its full-height Electron surface one level deeper.
    Leave individual settings cards, popovers and inputs painted. */
 html[data-dream-skin="active"] [data-app-shell-focus-area="main"] > div >
-  [class~="h-full"][class~="electron:bg-surface"] {
+  .h-full.electron\:bg-surface {
   background: transparent !important;
 }
 
@@ -1759,8 +1759,8 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background-image: none !important;
 }
 
-html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class~="pointer-events-none"][class~="absolute"][class~="from-surface"],
-html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class~="pointer-events-none"][class~="absolute"][class~="bg-surface"] {
+html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) .pointer-events-none.absolute.from-surface,
+html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) .pointer-events-none.absolute.bg-surface {
   background: transparent !important;
   background-image: none !important;
 }
@@ -1801,7 +1801,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main:is(.main-sur
    only: the outer shell already paints the resolved alpha, and interactive
    children keep their own paint because this never targets descendants. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] nav[class*="sidebar-rail"],
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface"][class~="absolute"][class~="inset-0"][class~="z-10"] {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface.absolute.inset-0.z-10 {
   background: transparent !important;
 }
 
@@ -1875,15 +1875,15 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] aside[class*="Lef
    wallpaper-only never remapped, so they stayed pure white. Cover the whole
    surface token family plus the sticky-header pseudo fill so the panel body
    and its header strip resolve to the same slider alpha. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface"],
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface-secondary"],
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface-tertiary"],
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface-elevated"],
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface-elevated-secondary"] {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-secondary,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-tertiary,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-elevated,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-elevated-secondary {
   background-color: transparent !important;
 }
 
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class~="bg-surface-elevated-secondary"]::before {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-elevated-secondary::before {
   background-color: transparent !important;
 }
 

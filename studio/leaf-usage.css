@@ -1,19 +1,19 @@
 /* Move the printed logo and the live meter together. Leave the right plate
    at its original height and keep short windows clear of the title bar. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .rl09-usage {
   margin-top:clamp(-56px,60px - 12vh,0px);
 }
 /* Same left origin and scale as the 384-unit print. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .rl09-usage {
   position:absolute;
   z-index:0;
   pointer-events:none;
   user-select:none;
-  left:calc(var(--lv-pane-left,0px) + 15px);
+  left:15px;
   top:calc(50% + 23px);
   transform:translateY(-50%);
-  width:clamp(0px,calc(var(--lv-pane-half,50%) - 402px),min(38vh,570px));
+  width:clamp(0px,calc(50% - 402px),min(38vh,570px));
   aspect-ratio:384/864;
   container:rhine-meter / inline-size;
   color:#46463f;
@@ -52,21 +52,21 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
   color:#71736b;letter-spacing:.015em;white-space:nowrap;
 }
 .rl09-usage .rl09-time {margin-top:8px;font-size:10px;color:#72766e}
-:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage {color:#d8e6dd}
-:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage .rl09-number {color:#ecf5ee}
-:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage [data-tone="none"] .rl09-number {color:#afc3b8}
-:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage [data-tone="low"] .rl09-number {color:#ffac72}
-:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage .rl09-track {background-color:#40524b}
-:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage :is(.rl09-reset,.rl09-time){color:#a6bdb1}
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact]::before,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact] > .rl09-usage {
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) #leafvein-print>.rl09-usage {color:#d8e6dd}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) #leafvein-print>.rl09-usage .rl09-number {color:#ecf5ee}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) #leafvein-print>.rl09-usage [data-tone="none"] .rl09-number {color:#afc3b8}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) #leafvein-print>.rl09-usage [data-tone="low"] .rl09-number {color:#ffac72}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) #leafvein-print>.rl09-usage .rl09-track {background-color:#40524b}
+:is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) #leafvein-print>.rl09-usage :is(.rl09-reset,.rl09-time){color:#a6bdb1}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact]::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact] > .rl09-usage {
   margin-top:clamp(-28px,60px - 12vh,0px);
 }
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact] > .rl09-usage {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact] > .rl09-usage {
   top:max(15%,92px);transform:none;aspect-ratio:auto;
-  width:clamp(0px,calc(var(--lv-pane-half,50%) - 400px),180px);
+  width:clamp(0px,calc(50% - 400px),180px);
 }
-main[data-lv-compact] > .rl09-usage .rl09-stats {
+#leafvein-print[data-lv-compact] > .rl09-usage .rl09-stats {
   top:36px;width:min(calc(100% - 12px),84cqw);left:6px
 }
 @container rhine-meter (width < 148px) {
@@ -80,7 +80,7 @@ main[data-lv-compact] > .rl09-usage .rl09-stats {
   .rl09-usage .rl09-stats {display:none}
 }
 @media (prefers-reduced-motion:no-preference) {
-  main[data-rl09-entry="wait"] .rl09-usage {opacity:0}
-  main[data-rl09-entry="play"] .rl09-usage .rl09-stats {animation:rl09-appear calc(var(--rl09-length) * .32) ease-out calc(var(--rl09-length) * .68) backwards}
+  #leafvein-print[data-rl09-entry="wait"] .rl09-usage {opacity:0}
+  #leafvein-print[data-rl09-entry="play"] .rl09-usage .rl09-stats {animation:rl09-appear calc(var(--rl09-length) * .32) ease-out calc(var(--rl09-length) * .68) backwards}
   .rl09-usage .rl09-fill {transition:width 550ms cubic-bezier(.27,.1,.32,1)}
 }

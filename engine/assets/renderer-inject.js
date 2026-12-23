@@ -1778,7 +1778,7 @@
   }) : null;
   const rl09Usage = leafLayout && leafVeinMeter ? rhineUsagePanel(false,leafLayout.refresh) : null;
   const mountPrint = () => {
-    rl09Usage?.mount();
+    rl09Usage?.mount(leafLayout.print);
     leafLayout?.mount();
   };
   const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {
@@ -1884,7 +1884,7 @@
     // derived from the same post-mutation tree.
     const predicateClass = /main-surface|MainContentSurface|thread-scroll-container|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
     // A cached page can become visible without inserting even one DOM node.
-    // Transfer the printed layers before the first paint of the new page.
+    // Align the shared print before the first paint of the new page.
     // Keep normal message and toolbar edits on the existing delayed path.
     const leafSurface = ["shell-main", "thread-surface"].map(key => selectorByKey.get(key)?.selector).filter(Boolean).join(",");
     const changedPage = (record) => {

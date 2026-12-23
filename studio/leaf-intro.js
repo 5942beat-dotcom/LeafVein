@@ -43,7 +43,7 @@ function rhineEntry(artURL, replay=false) {
   };
   function start(){
     if(done||starting)return;
-    const el=document.querySelector('main[data-ds-part="main"]');
+    const el=document.getElementById('leafvein-print');
     if(!el)return;
     if(media.matches){document[seen]=duration;finish();return}
     if(document.hidden)return;

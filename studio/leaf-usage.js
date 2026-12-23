@@ -56,10 +56,8 @@ function rhineUsagePanel(sample=false,onPaint){
     last=snapshot?.at||0;
     if(host.isConnected)onPaint?.();
   }
-  function mount(){
-    const main=document.querySelector('main[data-ds-part="main"]');
-    // Cached conversations stay connected even while their page is hidden.
-    if(main&&host.parentElement!==main)main.appendChild(host);
+  function mount(print=document.getElementById('leafvein-print')){
+    if(print&&host.parentElement!==print)print.appendChild(host);
   }
   paint(null);
   return {mount,paint,stamp:()=>last,remove:()=>host.remove()};

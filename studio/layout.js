@@ -14,8 +14,10 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   const watch=(target,event,fn,capture=false)=>target.addEventListener(event,fn,{capture,signal:events.signal});
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const px=n=>n+'px';
-  // These variables inherit through the entire conversation. Leave the CSS
-  // fallback in effect when the layout is at its default.
+  // Keep the artwork and its inherited variables out of the conversation tree.
+  const print=studio?document.getElementById('leafvein-print'):document.createElement('div');
+  if(!studio)print.id='leafvein-print';
+  const measured=new WeakMap();
   const put=(node,k,val,fallback)=>{
     if(val===fallback)val='';
     if(node.style.getPropertyValue(k)!==val)node.style.setProperty(k,val);
@@ -52,9 +54,22 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     }
     return null;
   }
+  function place({left,top,w,h,scale,compact,paperTop}){
+    put(print,'left',px(left));put(print,'top',px(top));
+    put(print,'width',px(w));put(print,'height',px(h));
+    put(print,'transform',scale===1?'':'scale('+scale+')');
+    print.toggleAttribute('data-lv-compact',compact);
+    if(pane?.dataset.dsPart==='thread'){
+      reading=true;
+      if(paperTop!=null)put(paper,'top',px(paperTop));
+    }else if(pane?.dataset.dsPart==='home')reading=false;
+    if(!reading)paper.remove();
+    else if(paper.parentElement!==print)print.append(paper);
+  }
   function measure(){
     const width=main.clientWidth,h=main.clientHeight,rect=main.getBoundingClientRect();
-    const scale=main.offsetWidth?rect.width/main.offsetWidth:1;
+    const outer=main.offsetWidth;
+    const scale=outer&&Math.abs(rect.width-outer)>.5?rect.width/outer:1;
     const origin=rect.left+main.clientLeft*scale,top=rect.top+main.clientTop*scale;
     const area=pane?.getBoundingClientRect();
     const inset=n=>n<2?0:Math.min(width,Math.round(n));
@@ -65,22 +80,14 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     const end=valid?inset(width-(area.right-origin)/scale):geo?.end??0;
     const w=Math.max(0,width-start-end),left=origin+start*scale;
     const compact=!studio&&(w<=1120||matchMedia('(max-width:1440px)').matches);
-    if(!studio){
-      put(main,'--lv-pane-left',px(start),'0px');put(main,'--lv-pane-right',px(end),'0px');
-      put(main,'--lv-pane-half',start||end?px(w/2):'');
-      main.toggleAttribute('data-lv-compact',compact);
-      if(pane?.dataset.dsPart==='thread'){
-        reading=true;
-        if(valid)put(paper,'top',px(Math.max(0,(area.top-top)/scale)));
-      }else if(pane?.dataset.dsPart==='home')reading=false;
-      if(!reading)paper.remove();
-      else if(paper.parentElement!==main)main.append(paper);
-    }
+    const paperTop=valid?Math.max(0,(area.top-top)/scale):null;
+    const areaBox={left,top,w,h,scale,start,end,compact,paperTop};
+    if(!studio)place(areaBox);
     const num=n=>parseFloat(n)||0;
     function strip(name){
-      const style=getComputedStyle(main,name);
+      const style=getComputedStyle(print,name);
       const width=num(style.width),height=num(style.height);
-      return {width,height,x:name==='::before'?num(style.left)-start:w-width-num(style.right)+end,
+      return {width,height,x:name==='::before'?num(style.left):w-width-num(style.right),
         y:num(style.top)+num(style.marginTop)-height/2};
     }
     const a=strip('::before'),b=strip('::after');
@@ -88,27 +95,20 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       {cx:a.x+a.width/2,cy:a.y+a.height/2,width:a.width*.93,height:a.height*.94}:
       {cx:a.x+a.width*.435,cy:a.y+a.height*.0925,width:a.width*.63,height:a.height*.095};
     const portrait={cx:b.x+b.width/2,cy:b.y+b.height/2,width:b.width*.96,height:b.height*(compact?.97:.92)};
-    const node=main.querySelector(':scope > .rl09-usage');
+    const node=print.querySelector(':scope > .rl09-usage');
     const stats=node?.querySelector('.rl09-stats');
     const meter={cx:0,cy:0,width:0,height:0};
     if(stats&&stats.offsetWidth&&node.offsetWidth){
       const s=getComputedStyle(node),pad=getComputedStyle(stats);
       meter.width=num(pad.width);meter.height=num(pad.height);
-      meter.cx=num(s.left)-start+num(pad.left)+meter.width/2;
+      meter.cx=num(s.left)+num(pad.left)+meter.width/2;
       meter.cy=num(s.top)+num(s.marginTop)-(compact?0:num(s.height)/2)+num(pad.top)+meter.height/2;
     }
-    return {left,top,w,h,scale,logo,portrait,meter,start,end};
+    return {...areaBox,logo,portrait,meter};
   }
   function color(){
     const dark=studio?main.closest('.projection')?.dataset.tone==='dark':document.documentElement.dataset.dreamShell==='dark';
     if(host.hasAttribute('data-dark')!==dark)host.toggleAttribute('data-dark',dark);
-  }
-  function clearPrint(){
-    if(!main)return;
-    paper.remove();
-    main.removeAttribute('data-lv-compact');
-    for(const key of ['left','right','half'])main.style.removeProperty('--lv-pane-'+key);
-    for(const k of model.layers)for(const v of ['x','y','s','a'])main.style.removeProperty('--lv-'+k+'-'+v);
   }
   function positionPanel(){
     const gap=10;
@@ -176,7 +176,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       }
     }
     if(external)hint('另一窗口刚保存了布局。取消可载入它，保存会用当前调整覆盖它。',true);
-    else if(selected==='meter'&&!main.querySelector(':scope > .rl09-usage:not([hidden])')){
+    else if(selected==='meter'&&!print.querySelector(':scope > .rl09-usage:not([hidden])')){
       hint(studio?'先在工坊里打开“预览额度面板”，再调整额度。':'额度未开启或不可用。请退出主题窗口后，用 Settings.cmd 设置。',true);
     }else if(active.missing)hint('这里留给装饰的空间不够。试试放宽窗口，或收起侧栏。',true);
     else if(!active.show)hint('这一层已隐藏。点右上方的眼睛图标可重新显示。');
@@ -192,14 +192,19 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     fit=model.solve(live,geo);
     for(const k of model.layers){
       const v=fit[k],p='--lv-'+k+'-';
-      put(main,p+'x',px(v.x),'0px');put(main,p+'y',px(v.y),'0px');put(main,p+'s',String(v.size/100),'1');
-      put(main,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0','1');
+      put(print,p+'x',px(v.x),'0px');put(print,p+'y',px(v.y),'0px');put(print,p+'s',String(v.size/100),'1');
+      put(print,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0','1');
     }
     if(dialog.open)renderTools();
   }
   function update(){
     if(!main?.isConnected)return;
-    color();geo=measure();
+    geo=measure();
+    if(!studio&&pane&&geo.paperTop!=null&&geo.w&&geo.h)measured.set(pane,geo);
+    present();
+  }
+  function present(){
+    color();
     trigger.hidden=studio||!geo.w||!geo.h||dialog.open;
     settings?.position(geo);
     if(geo.w&&geo.h)paint();
@@ -215,21 +220,28 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(disposed||!document.body)return;
     const next=document.querySelector('main[data-ds-part="main"]');
     if(!next){
-      sizeWatcher.disconnect();clearPrint();main=pane=watchedStats=null;
+      sizeWatcher.disconnect();main=pane=watchedStats=null;
+      if(!studio)print.remove();
       trigger.hidden=true;settings?.suspend();return;
     }
     const lane=conversation(next);
-    const stats=next.querySelector(':scope > .rl09-usage > .rl09-stats');
-    const changed=next!==main||pane!==lane||watchedStats!==stats||!host.isConnected;
+    const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
+    const changed=next!==main||pane!==lane||watchedStats!==stats||!host.isConnected||!print.isConnected;
     if(!host.isConnected)document.body.append(host);
     if(changed){
-      if(main!==next)clearPrint();
+      if(!print.isConnected&&!studio)document.body.append(print);
       main=next;pane=lane;watchedStats=stats;sizeWatcher.disconnect();sizeWatcher.observe(main);
       if(pane&&pane!==main)sizeWatcher.observe(pane);
       // Changing pane width resizes the meter itself. Its live data updates
       // request a refresh directly, so it need not feed back into this observer.
       if(studio&&stats)sizeWatcher.observe(stats);
-      update();
+      // Only a retained pane has known margins. Its new observation corrects
+      // a resize while hidden before paint, without forcing the app to lay
+      // out a whole conversation in the page-change mutation callback.
+      const last=!studio&&!dialog.open&&measured.get(pane);
+      if(last){
+        geo=last;place(geo);present();
+      }else update();
     }else color();
     settings?.start();
   }
@@ -413,10 +425,12 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     settings?.remove();
     if(dialog.open)dialog.close();
     events.abort();sizeWatcher.disconnect();cancelAnimationFrame(frame);
-    clearPrint();host.remove();main=null;
+    if(!studio)print.remove();
+    else for(const k of model.layers)for(const v of ['x','y','s','a'])print.style.removeProperty('--lv-'+k+'-'+v);
+    host.remove();main=null;
   }
   return {
-    mount,remove,open:enable,refresh:queue,opening:settings?.opening,
+    print,mount,remove,open:enable,refresh:queue,opening:settings?.opening,
     serialize:()=>same(saved,model.defaults())?'':JSON.stringify(saved),
     snapshot:()=>model.read(saved),
     load(value){

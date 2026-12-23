@@ -14,25 +14,25 @@ export async function paperStyle(root, active) {
   const shell = 'html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]';
   const dark = shell+'[data-dream-shell="dark"]';
   const light = shell+'[data-dream-shell="light"]';
-  const main = ' main[data-ds-part="main"]';
+  const print = ' #leafvein-print';
   // Keep the reading tint on the print while the app swaps scroll containers.
   // The host controls its own text colors, even with an imported print.
   const paper = '@layer dreamskin-community {\n'+
     shell+' [data-ds-part="thread"] { background-color: transparent !important; }\n'+
-    light+main+' > .lv-paper { background-color: rgba(251, 250, 247, 0.47) !important; }\n'+
-    dark+main+' > .lv-paper { background-color: rgba(19, 27, 26, 0.56) !important; }\n}';
+    light+print+' > .lv-paper { background-color: rgba(251, 250, 247, 0.47) !important; }\n'+
+    dark+print+' > .lv-paper { background-color: rgba(19, 27, 26, 0.56) !important; }\n}';
   if (auto) {
     const night = await fs.readFile(path.join(dir,'dark','background.png'));
     if (night.length > 10485760 || night.subarray(0,8).toString('hex') !== '89504e470d0a1a0a') {
       throw new Error('Bundled night print is missing or damaged');
     }
-    return dark+main+' { --dream-skin-art:url("data:image/png;base64,'+night.toString('base64')+'") !important; }\n'+paper;
+    return dark+print+' { --dream-skin-art:url("data:image/png;base64,'+night.toString('base64')+'") !important; }\n'+paper;
   }
   const mismatch = active.safeCss?.includes('rgba(19, 27, 26,') ? light : dark;
   // Keep the fixed artwork as a softly inset panel. Apply contrast correction
   // only to the small left logo, never to the face or the rest of the image.
-  return mismatch+main+'::before { filter:invert(1) hue-rotate(180deg); }\n'+
-    mismatch+main+'::after { mask-image:linear-gradient(transparent,black 9%,black 91%,transparent),linear-gradient(to right,transparent,black 9%,black 91%,transparent);mask-composite:intersect; }\n'+paper;
+  return mismatch+print+'::before { filter:invert(1) hue-rotate(180deg); }\n'+
+    mismatch+print+'::after { mask-image:linear-gradient(transparent,black 9%,black 91%,transparent),linear-gradient(to right,transparent,black 9%,black 91%,transparent);mask-composite:intersect; }\n'+paper;
 }
 
 export async function loadPrint(root, meter, image) {

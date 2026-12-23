@@ -44,22 +44,23 @@ function select(i){
   current().parentElement.dataset.appShellActivePage='false';
   pages[i].dataset.appShellActivePage='true';
 }
+const carrier=()=>document.getElementById('leafvein-print');
 function sample(){
-  const main=current(), logo=getComputedStyle(main,'::before'), print=getComputedStyle(main,'::after');
-  const paper=main.querySelector('.lv-paper');
-  const meter=main.querySelector('.rl09-stats');
+  const main=current(), art=carrier(), logo=getComputedStyle(art,'::before'), print=getComputedStyle(art,'::after');
+  const paper=art.querySelector('.lv-paper');
+  const meter=art.querySelector('.rl09-stats');
   const rect=node=>{const b=node?.getBoundingClientRect();return b?[b.left,b.right,b.width]:null};
   const root=document.getElementById('leafvein-layout').shadowRoot;
   const ink=s=>s.content!=='none'&&s.backgroundImage!=='none'&&+s.opacity>0;
   return {
     logo:ink(logo),width:parseFloat(logo.width)||0,position:logo.transform,alpha:logo.opacity,
-    entry:main.hasAttribute('data-rl09-entry')||logo.animationName!=='none',
+    entry:art.hasAttribute('data-rl09-entry')||logo.animationName!=='none',
     paper:paper&&getComputedStyle(paper).backgroundColor,
     meter:rect(meter),count:document.querySelectorAll('.rl09-usage').length,
     trigger:rect(root.getElementById('lv-trigger')),lane:rect(main.querySelector('.lane')),
     text:rect(main.querySelector('.composer-surface-chrome')),
-    right:parseFloat(print.right),portrait:ink(print)?parseFloat(print.width):0,
-    left:main.getBoundingClientRect().left+parseFloat(logo.left)
+    edge:art.getBoundingClientRect().right-parseFloat(print.right),portrait:ink(print)?parseFloat(print.width):0,
+    left:art.getBoundingClientRect().left+parseFloat(logo.left)
   };
 }
 const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(sample())));
@@ -109,8 +110,8 @@ def install(page, fixture, payload, mode="off"):
         JSON.stringify({mode,sound:false,volume:45}))""", mode)
     page.evaluate(payload)
     if mode == "trace":
-        page.wait_for_function("current().dataset.rl09Entry==='play'")
-        page.wait_for_function("!current().hasAttribute('data-rl09-entry')")
+        page.wait_for_function("carrier().dataset.rl09Entry==='play'")
+        page.wait_for_function("!carrier().hasAttribute('data-rl09-entry')")
     page.wait_for_function("!!document.getElementById('leafvein-layout') && sample().logo")
     page.evaluate("""() => window.__CODEX_DREAM_SKIN_STATE__.rl09Usage?.paint({
         status:'ready',at:Date.now(),week:{remaining:7}})""")
@@ -181,6 +182,7 @@ def validate(page, meter=True):
     assert first["count"] == int(meter), first
     if meter:
         assert first["meter"][2] > 150, first
+    page.evaluate("window.firstPrint=carrier()")
     frames = page.evaluate("switches()") + page.evaluate("swap()")
     for frame in frames:
         assert frame == first, frame
@@ -192,7 +194,7 @@ def validate(page, meter=True):
     if meter:
         assert 40 < split["meter"][2] and split["meter"][1] < split["text"][0], split
     assert split["text"][1] < split["trigger"][0] < split["trigger"][1] <= split["lane"][1], split
-    art_right = first["lane"][1] - split["right"]
+    art_right = split["edge"]
     assert split["portrait"] > 0 and split["text"][1] <= art_right - split["portrait"], split
     assert art_right <= split["lane"][1], split
     compact = page.evaluate("swap()")
@@ -202,6 +204,20 @@ def validate(page, meter=True):
     # the actual first frame in both directions, including the settings dock.
     assert page.evaluate("async()=>{select(1);return await tick()}") == first
     assert page.evaluate("async()=>{select(0);return await tick()}") == split
+    assert page.evaluate("""() => carrier()===firstPrint && carrier().parentElement===document.body &&
+        getComputedStyle(carrier()).pointerEvents==='none' &&
+        !document.querySelector('main .lv-paper, main .rl09-usage, main[data-lv-compact], main[style*="--lv-"]')""")
+    # The retained page can change size while hidden. ResizeObserver runs
+    # between animation callbacks and paint. Read the completed frame.
+    changed = page.evaluate("""async()=>{
+        const hidden=pages[1].querySelector('main');
+        hidden.style.setProperty('--preview','885px');
+        select(1);
+        await tick(); const now=await tick();
+        select(0); hidden.style.removeProperty('--preview');
+        await tick(); return now;
+    }""")
+    assert changed == split, changed
     page.locator('#lv-trigger').click()
     dock = page.locator('#lv-settings .dock').bounding_box()
     assert dock and dock["x"] + dock["width"] <= split["lane"][1]
@@ -215,6 +231,17 @@ def validate(page, meter=True):
     page.evaluate("current().style.removeProperty('--preview')")
     page.wait_for_timeout(180)
     assert page.evaluate("sample()") == first
+    # A retained page last seen at full width can be reactivated in a
+    # restored window much too small to fit either strip.
+    original = page.viewport_size
+    page.set_viewport_size({"width": 820, "height": 568})
+    narrow = page.evaluate("async()=>{select(2); await tick(); return await tick()}")
+    assert not narrow["logo"] and not narrow["portrait"] and not narrow["entry"], narrow
+    assert narrow["trigger"][1] <= narrow["lane"][1], narrow
+    assert not narrow["meter"] or narrow["meter"][2] == 0, narrow
+    page.set_viewport_size(original)
+    assert page.evaluate("async()=>{await tick();return await tick()}") == first
+    assert page.evaluate("async()=>{select(0);await tick();return await tick()}") == first
     page.evaluate("""()=>{const m=route().querySelector('main');
       m.querySelector('.thread-scroll-container').outerHTML=
       '<div style="position:absolute;inset:0" role="main"><i data-testid="home-icon"></i></div>';
@@ -222,7 +249,7 @@ def validate(page, meter=True):
     assert page.evaluate("tick()")["paper"] is None
     assert page.evaluate("renderErrors") == []
     page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
-    assert page.locator('.rl09-usage,.lv-paper,#leafvein-layout,[data-lv-compact],[data-ds-part],'
+    assert page.locator('.rl09-usage,.lv-paper,#leafvein-print,#leafvein-layout,[data-lv-compact],[data-ds-part],'
                         'main[style*="--lv-"]').count() == 0
     return len(frames) + len(compact) + 2
 
