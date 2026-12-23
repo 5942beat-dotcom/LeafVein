@@ -19,7 +19,7 @@ function leafStartupOptions(){
   }
   return {key,frames,read};
 }
-function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
+function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival}){
   const {root,trigger,el,button,icon,get}=ui;
   const seen=Symbol.for('leafvein.intro.v1');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -43,6 +43,7 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
   button(head,'dismiss','关闭设置 · Esc','close');
   const localTrack=makeTrack(head);
   const body=el('div',card,'content');
+  const appearance=onTone?leafAppearance(ui,body,watch,onTone,syncSaved):null;
   el('div',body,'caption','工作区');
   const layout=button(body,'edit','窗口布局','tune',true);
   layout.className='action';
@@ -220,8 +221,12 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
     if(film)updateFrameHint();
     slider.value=prefs.volume;slider.style.setProperty('--pct',prefs.volume+'%');
     value.textContent=prefs.volume+'%';slider.setAttribute('aria-valuetext',value.textContent);
-    saved.textContent=stored?'偏好自动保存在本机':'无法保存，仅本次生效';
-    saved.classList.toggle('warning',!stored);
+    syncSaved();
+  }
+  function syncSaved(){
+    const ok=stored&&(!appearance||appearance.stored());
+    saved.textContent=ok?'偏好自动保存在本机':'无法保存，仅本次生效';
+    saved.classList.toggle('warning',!ok);
   }
   function updateFrameHint(){
     const f=leafFrame(innerWidth,innerHeight,prefs.frame,prefs.mode);
@@ -241,13 +246,14 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
   function changeFocus(on){quiet=on;stopTrace();sync();queue()}
   function close(){
     if(!menu.open)return;
+    appearance?.close();
     menu.close();trigger.setAttribute('aria-expanded','false');
   }
   function open(){
     if(menu.open||disposed||ui.dialog.open||movie.active())return;
-    stopSweep();toast.hidden=true;sync();menu.showModal();trigger.setAttribute('aria-expanded','true');
+    stopSweep();toast.hidden=true;appearance?.open();sync();menu.showModal();trigger.setAttribute('aria-expanded','true');
     body.scrollTop=0;
-    layout.focus({preventScroll:true});
+    (menu.querySelector('.tones [aria-pressed=true]')||layout).focus({preventScroll:true});
   }
   function show(preview){
     if(prefs.mode==='off'||(reduced.matches&&!preview))return;
@@ -373,9 +379,14 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
   }
   trigger.onclick=open;
   get('dismiss').onclick=get('done').onclick=close;
-  menu.oncancel=e=>{e.preventDefault();close()};
+  menu.oncancel=e=>{e.preventDefault();if(!appearance?.cancel())close()};
   menu.onclick=e=>{if(e.target===menu)close()};
-  menu.onkeydown=e=>e.stopPropagation();
+  menu.onkeydown=e=>{
+    e.stopPropagation();
+    // Repeated native dialog cancel events need not be cancelable. Dismiss
+    // the inline location picker first, leaving the settings dialog open.
+    if(e.key==='Escape'&&!e.isComposing&&(e.repeat||appearance?.cancel()))e.preventDefault();
+  };
   layout.onclick=enable;
   focus.onchange=()=>changeFocus(focus.checked);
   motion.onchange=()=>{prefs.switchMotion=motion.checked;save()};
@@ -395,8 +406,8 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue,arrival}){
   }
   sync();
   return {
-    position,start,switched,suspend,quiet:()=>quiet,opening:{...movie.bridge,ready,takeShortcut,shortcutDone},
+    position,start,switched,suspend,syncTone:appearance?.syncTone,quiet:()=>quiet,opening:{...movie.bridge,ready,takeShortcut,shortcutDone},
     beforeLayout(){suspend();if(quiet)changeFocus(false)},
-    remove(){disposed=true;cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend()}
+    remove(){disposed=true;cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend();appearance?.remove()}
   };
 }

@@ -111,6 +111,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   function syncAppearance(){
     const dark=studio?main.closest('.projection')?.dataset.tone==='dark':document.documentElement.dataset.dreamShell==='dark';
     if(host.hasAttribute('data-dark')!==dark)host.toggleAttribute('data-dark',dark);
+    settings?.syncTone?.();
   }
   function positionPanel(){
     const gap=10;

@@ -58,7 +58,7 @@ $manifest=@(
   'docs/development.md','docs/guide.md','docs/download.svg','docs/voice.svg','docs/workbench.svg',
   'docs/cover-light.png','docs/cover-dark.png','docs/workspace.png','docs/layout.png','docs/studio.png','docs/settings.png',
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
-  'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
+  'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt','legal/china-cities.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
   'engine/Shortcuts.ps1','engine/ShortcutDialog.ps1','engine/Desktop.ps1','engine/Listener.cs',
   'engine/Shell.cs','engine/scripts/opening-audio.mjs',
@@ -70,6 +70,7 @@ $manifest=@(
   'studio/leaf-fit.css','studio/leaf-entry.css','studio/leaf-usage.css','studio/leaf-intro.js','studio/leaf-usage.js',
   'studio/layout-ui.js','studio/layout-model.js','studio/layout-png.cjs','studio/layout.js','studio/layout.css',
   'studio/settings.js','studio/settings.css','studio/framing.js','studio/movie.js',
+  'studio/appearance.js','studio/solar.js','studio/cities.js',
   'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
   'themes/dark/theme.css','themes/dark/codex-theme.txt'
 )

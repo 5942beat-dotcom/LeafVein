@@ -49,6 +49,7 @@ python tests/layout.py dist/Studio.html
 python tests/navigation.py
 python tests/motion.py
 python tests/appearance.py
+python tests/appearance_menu.py
 ```
 
 前两项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。第三项在离线样页中切换缓存对话、延迟挂载消息区、开关右侧预览，并检查后台页面变宽或变窄后重新显示的布局。第四项用模拟侧栏检查切换反馈、分屏边界、试播、偏好兼容、专注模式和系统减少动态效果。后三项均可在脚本名后传入同版本的解压目录。测试使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
@@ -58,6 +59,8 @@ python tests/appearance.py
 桌面版把双环、立绘、阅读底色和额度放在同一个 `#leafvein-print` 背景层，按对话栏的可用宽度裁切。切回保留的页面时，先复用该消息区上次测得的位置，再由 `ResizeObserver` 在绘制前校正。位置和透明度变量只写入背景层。
 
 客户端还会在聊天区背后单独绘制一层底色。叶脉仅在背景层存在时让当前页面的这层底色透明。`navigation.py` 分别隐藏双环、立绘和额度，对比前后截图，检查各自的可见区域。实机验证时请查看新聊天和已有对话两侧，确认右侧预览未受影响，退出主题后原底色恢复。只核对尺寸和透明度无法发现遮挡。
+
+外观测试使用离线页面和模拟时钟。`tests/appearance_menu.py` 检查手动覆盖、原生外观恢复、离线选址、跨日照边界、休眠唤醒和清除设置。`tests/solar.test.mjs` 用[日本国立天文台的东京日出日落表](https://eco.mtk.nao.ac.jp/koyomi/dni/2026/s1306.html)核对四季样本，并验证极昼、极夜、夏令时和跨日期线的表现。
 
 ## 构建 Windows 包
 

@@ -1,3 +1,6 @@
+/* Keep native form controls in the same scheme as the selected Codex tokens. */
+html[data-dream-skin="active"][data-dream-appearance="light"] { color-scheme:light !important }
+html[data-dream-skin="active"][data-dream-appearance="dark"] { color-scheme:dark !important }
 /* Keep the reading area aligned with the app's surface, including custom dark themes. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafvein-print) {
   background-color: #fff !important;

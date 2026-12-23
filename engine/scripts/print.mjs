@@ -85,11 +85,13 @@ export async function paperStyle(root, active) {
 
 export async function loadPrint(root, meter, image) {
   const read = file => fs.readFile(path.join(root, '..', 'studio', file), 'utf8');
-  const [template, modes, fit, entry, usage, intro, panel, css, model, ui, layout, settings, framing, movie, controls] = await Promise.all([
+  const [template, modes, fit, entry, usage, intro, panel, css, model, ui, layout, settings, framing, movie, controls,
+         cities, solar, appearance] = await Promise.all([
     fs.readFile(path.join(root,'assets','renderer-inject.js'),'utf8'),
     openingModes(root),
     ...['leaf-fit.css','leaf-entry.css','leaf-usage.css','leaf-intro.js','leaf-usage.js',
-        'layout.css','layout-model.js','layout-ui.js','layout.js','settings.js','framing.js','movie.js','settings.css'].map(read)
+        'layout.css','layout-model.js','layout-ui.js','layout.js','settings.js','framing.js','movie.js','settings.css',
+        'cities.js','solar.js','appearance.js'].map(read)
   ]);
   const token = '/* LEAFVEIN_PRINT */';
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
@@ -99,6 +101,6 @@ export async function loadPrint(root, meter, image) {
     'const leafLayoutCss = ' + JSON.stringify(css+'\n'+controls) + ';',
     'const leafOpeningModes = ' + JSON.stringify(modes) + ';',
     'const leafLayoutSeed = ' + JSON.stringify(pngLayout.leafReadPng(image)).replaceAll('_','\\u005f') + ';',
-    intro, panel, model, ui, layout, settings, framing, movie
+    intro, panel, model, ui, layout, settings, framing, movie, cities, solar, appearance
   ].join('\n'));
 }

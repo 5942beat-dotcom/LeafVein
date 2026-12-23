@@ -8,6 +8,11 @@ LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。分发�
 - [RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径用于双环绘制、设置与离线工坊的标志以及开屏遮罩。路径见 `studio/layout-ui.js` 的 `rhineLoops`。Copyright © 2026 LBEILC。[MIT 全文](legal/rhinelab-ui.txt)。路径实现的许可不授予图形所指的商标和游戏美术权利。
 - Windows 包内含未经修改的 [Node.js v24.24.0 for Windows x64](https://nodejs.org/dist/v24.24.0/)。Node.js 及内含组件的版权和许可见 [随附全文](legal/node.txt)。独立 HTML 不含 Node.js。
 
+## 日照与位置
+
+- 离线城市索引 `studio/cities.js` 取自 [public-wheels/china-cities 的制表符数据](https://github.com/public-wheels/china-cities/blob/master/china_cities.txt)。上游说明资料由和风天气提供。Copyright © 2017 Drfish。[MIT 全文](legal/china-cities.txt)。保留名称与上级城市同名的记录，重庆采用渝中坐标，补充部分搜索别名，坐标保留两位小数。
+- `studio/solar.js` 按[美国海军天文台的太阳坐标公式](https://aa.usno.navy.mil/faq/sun_approx)和 [NOAA 的日出日落天顶角定义](https://gml.noaa.gov/grad/solcalc/solareqns.PDF)编写。时间为估算值，计算过程不请求在线服务。
+
 ## 窗口布局与开屏
 
 布局和设置面板使用浏览器原生控件实现。交互调研参考了 [Penpot 的图层说明](https://help.penpot.app/user-guide/designing/layers/)（[MPL 2.0](https://github.com/penpot/penpot/blob/develop/LICENSE)）、[Moveable](https://github.com/daybrush/moveable)（[MIT](https://github.com/daybrush/moveable/blob/master/LICENSE)）与 [react-rnd](https://github.com/bokuweb/react-rnd)（[MIT](https://github.com/bokuweb/react-rnd/blob/master/LICENSE)），并查阅 W3C 关于[拖动替代操作](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)和[模态对话框](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)的指导。

@@ -479,6 +479,8 @@
   };
 
   const resolvedShell = () => {
+    const override = document.documentElement?.dataset.dreamAppearance;
+    if (rl09Entry && (override === "light" || override === "dark")) return override;
     if (THEME.appearance === "light" || THEME.appearance === "dark") return THEME.appearance;
     // Image luminance may tune accents and scrims, but auto appearance follows
     // Codex/ChatGPT (or the OS fallback) so a bright wallpaper cannot flip a
@@ -1788,7 +1790,9 @@
 
   const leafLayout = rl09Entry ? leafWindowLayout({
     css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+(THEME.layoutKey||THEME.artKey),
-    desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter}
+    desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter,onTone:()=>{
+      if(document.documentElement.getAttribute(SHELL_ATTR)!==resolvedShell())ensure({root:true});
+    }}
   }) : null;
   const rl09Usage = leafLayout && leafVeinMeter ? rhineUsagePanel(false,leafLayout.refresh) : null;
   const mountPrint = () => {
