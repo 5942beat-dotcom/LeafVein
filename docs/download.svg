@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="154" height="46" viewBox="0 0 154 46" role="img" aria-labelledby="title">
   <title id="title">下载 Windows x64 音效版</title>
-  <rect x=".5" y=".5" width="153" height="45" rx="9" fill="#14554c" stroke="#52857a"/>
-  <path d="M12 26v4h17v-4M20.5 14v11m-5-5 5 5 5-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="88" y="28" text-anchor="middle" font-family="Segoe UI,Arial,Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="14" font-weight="600" fill="#fff">下载音效版</text>
+  <rect x=".5" y=".5" width="153" height="45" rx="9" fill="#f7f4ec" stroke="#bdb29e"/>
+  <path d="M12 26v4h17v-4M20.5 14v11m-5-5 5 5 5-5" stroke="#895f31" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="88" y="28" text-anchor="middle" font-family="Segoe UI,Arial,Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="14" font-weight="600" fill="#38342b">下载音效版</text>
 </svg>

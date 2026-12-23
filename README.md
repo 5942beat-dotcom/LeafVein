@@ -1,11 +1,10 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.png">
-  <img src="docs/cover-light.png" width="100%" alt="LeafVein · 叶脉，缪尔赛思与莱茵生命">
-</picture>
+<p align="center">
+  <img src="docs/cover-light.png" width="100%" alt="LeafVein · 叶脉，缪尔赛思与莱茵生命，暖白展示">
+</p>
 
 <p align="center">
   <strong>博士，你来啦。往右看，找到我了吗？</strong><br>
-  温室里靠窗的位置留给你了。至于我嘛……你想让我站在哪儿？
+  温室里靠窗的位置，我给你留着呢。
 </p>
 
 <p align="center">
@@ -15,13 +14,17 @@
 </p>
 
 <p align="center">
-  <sub>ChatGPT / Codex 的《明日方舟》同人主题</sub><br>
-  <sub>Windows x64 · v0.3.0 β1</sub>　<a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1">音效版</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1-jp">日配版</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/guide.md#核对下载文件">校验值</a> · <a href="docs/development.md">开发说明</a>
+  <sub>Windows x64　·　v0.3.0 β1　·　《明日方舟》同人主题</sub><br>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases">版本说明</a> · <a href="docs/guide.md">使用指南</a> · <a href="THIRD_PARTY_NOTICES.md#晨露日语录音">语音来源</a> · <a href="docs/guide.md#核对下载文件">校验值</a>
 </p>
 
-**今天想听见什么？**　只听水珠落在玻璃上的声音，选 **音效版**。想听我打个招呼，就选 **日配版**。两版都有 6 秒和 14 秒的《晨露》，选一份就好。
+**今天想听见什么？**　听水滴敲玻璃，选 **音效版**。想听我打个招呼，就选 **日配版**。两版都有 6 秒和 14 秒的《晨露》。
 
-**桌面主题与《晨露》开屏**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 Windows x64 包，双击 `Start.cmd`。首次启动可选择是否显示额度。声音默认关闭，点右下角的 **小叶子 → 开屏动效 → 播放声音** 即可开启。
+![暖白工作区全景，左侧是莱茵生命双环与示例额度，右侧是缪尔赛思的干员档案](docs/workspace.png)
+
+<p align="center"><sub>暖白 · 叶脉 42%　｜　离线工坊的窗口预览，项目和额度均为示例</sub></p>
+
+**在 ChatGPT / Codex 里使用**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 Windows x64 包，双击 `Start.cmd`。首次启动可选择是否显示额度。声音默认关闭，点右下角的 **小叶子 → 开屏动效 → 播放声音** 即可开启。
 
 **先试试排版**　下载 `Studio.html`，用 Edge 或 Chrome 离线打开。无需登录，可以预览双环动效、调整布局。工坊使用示例额度，不含《晨露》短片。
 
@@ -72,7 +75,7 @@
 
 ## 离开温室前，再看一眼窗边
 
-把客户端切到深色试试。暖白换成了深青，衣摆上那片细细的网点还在。至于我悄悄留下的那点金色……嗯，发饰上算一处。再找找？
+今天给你看的是暖白。留意一下衣摆，那些小点越往下越轻。至于我悄悄留下的那点金色……嗯，发饰上算一处。再找找？切到深色时，窗边会换成[深青](docs/cover-dark.png)。
 
 我还在[离线工坊](docs/guide.md#制作自己的主题)里放了一枝银杏。你也可以拖进自己的立绘，调好位置和颜色，导出 4K PNG，再用 `Apply.cmd` 把画面和布局一起带到桌面。
 
@@ -82,7 +85,7 @@
 
 ### 许可与致谢
 
-LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin) 的桌面适配、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径，以及 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme) 提供的设计参考。
+LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin) 的桌面适配、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径与配色参考，以及 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme) 提供的设计参考。[开发说明](docs/development.md)
 
 **日语配音与来源**　《明日方舟》缪尔赛思由田村ゆかり配音。日配版在原创音效上加入「选中干员 1」（6 秒）和「问候」（14 秒），语音由玩家社区 [PRTS](https://prts.wiki/w/缪尔赛思/语音记录) 收录。音效版仅使用项目自制的水声、玻璃泛音和环境声。
 

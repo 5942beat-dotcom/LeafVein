@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="134" height="46" viewBox="0 0 134 46" role="img" aria-labelledby="title">
   <title id="title">下载离线主题工坊 Studio.html</title>
-  <rect x=".5" y=".5" width="133" height="45" rx="9" fill="#eff5f1" stroke="#a5bfb2"/>
-  <g fill="none" stroke="#18554c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <rect x=".5" y=".5" width="133" height="45" rx="9" fill="#f7f4ec" stroke="#bdb29e"/>
+  <g fill="none" stroke="#895f31" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <path d="M13 18h16m-16 9h16"/>
-    <g fill="#eff5f1">
+    <g fill="#f7f4ec">
       <circle cx="18" cy="18" r="2.6"/>
       <circle cx="24" cy="27" r="2.6"/>
     </g>
   </g>
-  <text x="80" y="28" text-anchor="middle" font-family="Segoe UI,Arial,Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="14" font-weight="600" fill="#174c44">下载离线工坊</text>
+  <text x="80" y="28" text-anchor="middle" font-family="Segoe UI,Arial,Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="14" font-weight="600" fill="#38342b">下载离线工坊</text>
 </svg>

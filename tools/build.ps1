@@ -56,7 +56,7 @@ if((Read-LeafImage $Day).Tone -ne 'light' -or (Read-LeafImage $Night).Tone -ne '
 $manifest=@(
   'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
   'docs/development.md','docs/guide.md','docs/download.svg','docs/voice.svg','docs/workbench.svg',
-  'docs/cover-light.png','docs/cover-dark.png','docs/layout.png','docs/studio.png','docs/settings.png',
+  'docs/cover-light.png','docs/cover-dark.png','docs/workspace.png','docs/layout.png','docs/studio.png','docs/settings.png',
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
