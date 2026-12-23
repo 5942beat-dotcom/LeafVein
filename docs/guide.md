@@ -19,7 +19,7 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 ### 第一次启动
 
-1. 下载 [Windows x64 免安装包](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip)，核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
+1. 下载 Windows x64 [音效版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip)或[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/LeafVein-0.3.0-beta.1-JP-win-x64.zip)，任选其一。核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
 2. 双击 `Start.cmd`。首次弹窗中，选 **是** 显示本机 Codex CLI 的剩余额度，选 **否** 只启用主题，选 **取消** 退出。独立窗口可能需要重新登录。
 3. 内置主题随客户端明暗切换。点窗口右下角的叶片，打开 **叶脉设置**。在窄窗口中，叶片会贴到右侧，为输入框留出空间。
 4. 使用结束后，先保存工作，再双击 `Restore.cmd`。只点右上角的关闭按钮，应用可能留在后台。退出主题窗口会保留本机设置和登录状态。
@@ -47,8 +47,8 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 | 选项 | 打开主题窗口时会看到什么 |
 | --- | --- |
 | 关闭 | 直接显示工作区 |
-| 双环 | 默认选项。莱茵生命双环依次描出，档案淡入，约 2.8 秒 |
-| 6 秒 | 《晨露》短版，从缪尔赛思眨眼敬礼开始 |
+| 双环 | 音效版初次使用的默认选项。莱茵生命双环依次描出，档案淡入，约 2.8 秒 |
+| 6 秒 | 日配版初次使用的默认选项。《晨露》短版，从缪尔赛思眨眼敬礼开始 |
 | 14 秒 | 《晨露》完整版，从回眸到拨动流形，水波中浮出工作区 |
 
 选 **6 秒** 或 **14 秒** 后，可以调整画幅。三种方式都保持原片比例，播放中改变窗口大小会重新适配。
@@ -61,7 +61,7 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 **水波展开当前工作区** 默认开启。短版从左侧流形展开，长版从掌上的水珠展开。水纹经过时直接露出当前窗口，侧栏和输入框跟随实际位置。动画让出窗口后就能操作，声音会自然结束。关闭这项可观看原片中示意工作区的完整结尾。
 
-两段短片使用原创水声和玻璃声效，不含游戏原声。**声音默认关闭**，可以在菜单中开启并调节音量。播放短片时，按 <kbd>M</kbd> 只切换本次播放的静音状态，按 <kbd>Esc</kbd> 立即跳过。
+音效版只有水声、玻璃泛音和环境声。日配版另有缪尔赛思的[游戏日语原声](../THIRD_PARTY_NOTICES.md#晨露日语录音)。**声音默认关闭**。选择 6 秒或 14 秒，开启 **播放声音**，再点 **预览**。切换版本会保留已有的开屏和声音设置。播放短片时，按 <kbd>M</kbd> 只切换本次播放的静音状态，按 <kbd>Esc</kbd> 立即跳过。
 
 动效在独立窗口加载主题后开始。切换对话、切回已开的窗口不会重复播放。系统开启“减少动态效果”时跳过自动播放，仍可手动预览两段短片。若客户端限制自动出声，按 <kbd>M</kbd> 可以在播放时打开声音。
 
@@ -125,13 +125,13 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 ### 核对下载文件
 
-在 ZIP 所在文件夹打开 PowerShell，运行以下命令。
+在 ZIP 所在文件夹打开 PowerShell，运行以下命令。它会列出当前目录里两种发行包中已下载的文件。
 
 ```powershell
-Get-FileHash .\LeafVein-0.3.0-beta.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LeafVein-0.3.0-beta.1-*-x64.zip -Algorithm SHA256
 ```
 
-将结果与[发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1)或 [SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/SHA256SUMS) 中同名文件的值逐位核对，大小写无关。若不一致，请停止运行并重新核对来源。
+按下载的 ZIP 文件名核对[音效版 SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/SHA256SUMS) 或[日配版 SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/SHA256SUMS)。两份清单文件名相同，内容不同。校验值不区分大小写。若不一致，请停止运行并重新核对来源。
 
 若系统阻止脚本运行，请先确认下载可信、校验一致且设备策略允许。若 ZIP 属性里有“解除锁定”，可以仅对此文件操作后重新解压。无需管理员权限，请勿降低系统执行策略。
 

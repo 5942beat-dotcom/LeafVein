@@ -9,15 +9,19 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="148" alt="下载 Windows x64 免安装包"></a>&nbsp;&nbsp;<a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="129" alt="下载离线工坊 Studio.html"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="148" alt="下载 Windows x64 音效版"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/LeafVein-0.3.0-beta.1-JP-win-x64.zip"><img src="docs/voice.svg" width="148" alt="下载 Windows x64 日配版"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="129" alt="下载离线工坊 Studio.html"></a>
 </p>
 
 <p align="center">
   <sub>ChatGPT / Codex 的《明日方舟》同人主题</sub><br>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1">v0.3.0 β1</a> · <a href="docs/guide.md">使用指南</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/SHA256SUMS">校验值</a> · <a href="docs/development.md">开发说明</a>
+  <sub>Windows x64 · v0.3.0 β1</sub>　<a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1">音效版</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1-jp">日配版</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/guide.md#核对下载文件">校验值</a> · <a href="docs/development.md">开发说明</a>
 </p>
 
-**桌面主题与《晨露》开屏**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 Windows x64 包，双击 `Start.cmd`。首次启动可选择是否显示额度。包内也有离线工坊。
+**今天想听见什么？**　只听水珠落在玻璃上的声音，选 **音效版**。想听我打个招呼，就选 **日配版**。两版都有 6 秒和 14 秒的《晨露》，选一份就好。
+
+**桌面主题与《晨露》开屏**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 Windows x64 包，双击 `Start.cmd`。首次启动可选择是否显示额度。声音默认关闭，点右下角的 **小叶子 → 开屏动效 → 播放声音** 即可开启。
 
 **先试试排版**　下载 `Studio.html`，用 Edge 或 Chrome 离线打开。无需登录，可以预览双环动效、调整布局。工坊使用示例额度，不含《晨露》短片。
 
@@ -36,7 +40,7 @@
 
 把窗口挪到半边屏幕也没关系。**画幅** 默认选 **自适应**，会给发饰和伞留出位置。打开 **水波展开当前工作区**，水纹过去，你的侧栏、对话和输入框就都在原位了。
 
-平时我把开屏设成了 **双环**。左上角画完莱茵生命的标志，只要 2.8 秒。想直接开工，也可以选 **关闭**。[开屏、声音与跳过方式](docs/guide.md#选择开屏动效)
+第一次见面，音效版用 **双环** 开场，日配版用 **6 秒** 打招呼。已经选过的话，就照你的习惯来。想直接开工，也可以选 **关闭**。[开屏、声音与跳过方式](docs/guide.md#选择开屏动效)
 
 ## 下次，从哪个图标进来？
 
@@ -80,6 +84,8 @@
 
 LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin) 的桌面适配、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径，以及 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme) 提供的设计参考。
 
-**游戏素材和开屏短片不随代码授权。** 缪尔赛思形象与立绘、莱茵生命及生态科标志等权利归鹰角网络及相应权利人所有。《晨露》使用原创水声与玻璃声效，未使用游戏原声。短片中的小窗口为示意画面，桌面版可在片尾直接过渡到当前工作区。
+**日语配音与来源**　《明日方舟》缪尔赛思由田村ゆかり配音。日配版在原创音效上加入「选中干员 1」（6 秒）和「问候」（14 秒），语音由玩家社区 [PRTS](https://prts.wiki/w/缪尔赛思/语音记录) 收录。音效版仅使用项目自制的水声、玻璃泛音和环境声。
+
+**游戏素材和开屏短片不随代码授权。** 缪尔赛思形象与立绘、莱茵生命及生态科标志、游戏录音和表演等相关权利归上海鹰角网络科技有限公司及相应权利人所有。
 
 本页导览为原创同人文案，项目未经官方背书，仅供个人学习和非商业交流。署名与声明不能代替授权。[第三方声明与素材使用范围](THIRD_PARTY_NOTICES.md)
