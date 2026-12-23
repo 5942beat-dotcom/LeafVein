@@ -19,6 +19,12 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafv
   background-size: 100% 100%, 22px 22px !important;
   background-repeat: no-repeat, repeat !important;
 }
+/* The app paints a separate plate behind the active main. Preserve its border
+   and shadow, and leave cached pages and the preview's own surface alone. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafvein-print)
+  [data-app-shell-active-page="true"] > [data-app-shell-page-surface] > [data-app-shell-surface-backing]::before {
+  background-color: transparent !important;
+}
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .lv-paper {
   position: absolute;
   inset: 0;

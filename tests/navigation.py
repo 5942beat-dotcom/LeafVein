@@ -16,6 +16,9 @@ SHELL = """<!doctype html><meta charset=utf-8>
 body {margin:0;font:14px/1.6 system-ui}
 aside {position:fixed;inset:36px auto 0 0;width:320px}
 [data-app-shell-active-page=false] {display:none}
+[data-app-shell-page-surface] {isolation:isolate}
+[data-app-shell-surface-backing] {position:fixed;inset:36px 0 0 320px}
+[data-app-shell-surface-backing]::before {content:"";position:absolute;inset:0;z-index:-1;background:white}
 main {position:fixed;inset:36px 0 0 320px;isolation:isolate;overflow:hidden}
 header {height:46px;border-bottom:1px solid #ddd}
 .lane {position:absolute;inset:46px var(--preview,0px) 0 0}
@@ -28,10 +31,11 @@ article {margin-top:44px}
 </style>
 <aside class=app-shell-left-panel></aside>
 <template><section data-app-shell-active-page=false>
+<div data-app-shell-page-surface=true><div data-app-shell-surface-backing=true></div>
 <main data-app-shell-main-surface><header class=app-header-tint></header><div class=lane>
 <div class=thread-scroll-container><article data-message-author-role=assistant>Conversation</article></div>
 <div class=composer-surface-chrome></div></div><div class=preview></div></main>
-</section></template>
+</div></section></template>
 <script>
 window.renderErrors=[];
 window.addEventListener('error',e=>renderErrors.push(e.message));
@@ -41,7 +45,7 @@ document.body.append(...pages);
 pages[0].dataset.appShellActivePage='true';
 const current=()=>document.querySelector('[data-app-shell-active-page=true] main');
 function select(i){
-  current().parentElement.dataset.appShellActivePage='false';
+  current().closest('[data-app-shell-active-page]').dataset.appShellActivePage='false';
   pages[i].dataset.appShellActivePage='true';
 }
 const carrier=()=>document.getElementById('leafvein-print');
@@ -165,13 +169,27 @@ def verify_updates(page):
         current().parentElement.append(next);
     }""")
     page.wait_for_function("""() =>
-        document.querySelector('[data-app-shell-active-page=true] > [data-ds-part=composer] > [data-ds-part=composer-toolbar]') &&
+        document.querySelector('[data-app-shell-active-page=true] > [data-app-shell-page-surface] > [data-ds-part=composer] > [data-ds-part=composer-toolbar]') &&
         !document.querySelector('[data-app-shell-active-page=false] [data-ds-part=composer]')""")
     page.evaluate("""() => current().querySelector('.lane').append(
         current().parentElement.querySelector(':scope > .composer-surface-chrome'))""")
     page.wait_for_function("""() =>
         current().querySelector('.lane > [data-ds-part=composer] > [data-ds-part=composer-toolbar]')""")
     assert page.locator('[data-app-shell-active-page=false] [data-ds-part=message]').count() == 0
+
+
+def verify_paint(page, meter):
+    # A native backing can cover the entire print even when opacity and geometry
+    # look right. Each piece must actually change the pixels in its own gutter.
+    pieces = [("::before", 340, 95, 420, 120), ("::after", 1745, 300, 410, 540)]
+    if meter:
+        pieces.append((" > .rl09-usage", 340, 225, 400, 235))
+    for selector, x, y, width, height in pieces:
+        clip = dict(x=x, y=y, width=width, height=height)
+        painted = page.screenshot(clip=clip, scale="css")
+        hidden = page.screenshot(clip=clip, scale="css",
+                                 style="#leafvein-print" + selector + " {visibility:hidden!important}")
+        assert painted != hidden, f"No visible pixels for {selector}"
 
 
 def validate(page, meter=True):
@@ -186,6 +204,7 @@ def validate(page, meter=True):
     frames = page.evaluate("switches()") + page.evaluate("swap()")
     for frame in frames:
         assert frame == first, frame
+    verify_paint(page, meter)
     page.evaluate("current().style.setProperty('--preview','885px')")
     page.wait_for_timeout(180)
     split = page.evaluate("sample()")
@@ -247,8 +266,12 @@ def validate(page, meter=True):
       '<div style="position:absolute;inset:0" role="main"><i data-testid="home-icon"></i></div>';
       current().replaceWith(m)}""")
     assert page.evaluate("tick()")["paper"] is None
+    verify_paint(page, meter)
     assert page.evaluate("renderErrors") == []
     page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
+    assert page.evaluate("""() => getComputedStyle(
+        current().parentElement.querySelector('[data-app-shell-surface-backing]'),
+        '::before').backgroundColor""") == "rgb(255, 255, 255)"
     assert page.locator('.rl09-usage,.lv-paper,#leafvein-print,#leafvein-layout,[data-lv-compact],[data-ds-part],'
                         'main[style*="--lv-"]').count() == 0
     return len(frames) + len(compact) + 2
