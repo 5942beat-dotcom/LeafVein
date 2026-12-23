@@ -2,6 +2,7 @@
 /build/
 /runtime/
 /cinema/
+/engine/LeafVein.Audio.exe
 /.cache/
 /node_modules/
 *.leafvein.json

@@ -76,6 +76,8 @@ $edition = './edition'
 
 ### 随 Windows 包附带开屏短片
 
+使用 `-Cinema` 构建时还需要 Visual Studio 2022 C++ x64 生成工具和 Windows 10 或 11 SDK。`tools/build-audio.ps1` 将 [OpeningAudio.cpp](../engine/OpeningAudio.cpp) 编译为 `engine/LeafVein.Audio.exe`。运行发行包无需安装编译器。直接从源码测试时，可在仓库根目录执行 `./tools/build-audio.ps1 -Output ./engine/LeafVein.Audio.exe`，输出路径须为空。
+
 如需在本机复现两段开屏，请在仓库外准备一个目录，同时放入 `short.mp4`（6 秒）和 `full.mp4`（14 秒）。[桌面端](../engine/scripts/opening.mjs)读取的单个 MP4 文件不能超过 48 MiB。将该目录传给可选参数 `-Cinema`。下面的示例沿用上文的 `$edition` 和两张 PNG。
 
 ```powershell
@@ -89,6 +91,10 @@ $edition = './edition'
 装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
 
 同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。实际启动时长须用桌面入口另测。
+
+用 `python tests/audio.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
+
+客户端能直接播放时沿用影片原声。只有用户保存了有声偏好、冷启动时有声播放被拒绝，才启动短时助手。它用 [Media Foundation Source Reader](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--decoding-audio) 解码当前 MP4 的音轨，再由 [XAudio2](https://learn.microsoft.com/en-us/windows/win32/xaudio2/how-to--play-a-sound-with-xaudio2) 播放。影片继续充当时钟，播放器在暂停、恢复和静音时立即更新助手，正常播放时每 300 毫秒核对一次进度。
 
 加载页使用现有的莱茵生命双环矢量路径，按接收的字节数绘制进度。首帧准备好后，播放器以进度环的实际位置和半径为起点，将首帧和浅金反光沿同一条曲线展开。窗口尺寸改变时重新计算圆心和最远的角。转场与影片同时播放，6 秒版用 605 毫秒，14 秒版用 895 毫秒。短版的日配从第 0.32 秒开始，检查时应确认此时已经看清敬礼动作。系统开启减少动态效果时，手动预览会直接显示影片。
 

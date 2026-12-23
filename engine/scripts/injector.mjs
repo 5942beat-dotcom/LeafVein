@@ -1194,7 +1194,7 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
   throw new Error(`No verified Codex renderer on 127.0.0.1:${port}: ${lastError?.message ?? "timed out"}`);
 }
 
-export async function transferVideoToSession(session, loadedPayload, openingId = null, early = false) {
+export async function transferVideoToSession(session, loadedPayload, openingId = null, early = false, allowSound = false) {
   if (!loadedPayload?.mediaPath ||
       (loadedPayload.mediaType && loadedPayload.mediaType !== "video")) {
     throw new Error("Video transfer requires a loaded video theme");
@@ -1251,8 +1251,10 @@ export async function transferVideoToSession(session, loadedPayload, openingId =
       completedStat.mtimeMs !== stat.mtimeMs) {
     throw new Error("Theme video changed during transfer");
   }
-  const committed = await session.evaluate(`${stateExpression}?.commitMedia() === true`);
-  if (!committed) throw new Error("Renderer rejected the completed video transfer");
+  const fallback = openingId !== null && allowSound === true;
+  const committed = await session.evaluate(stateExpression + (fallback ? "?.commitMedia(true)" : "?.commitMedia() === true"));
+  if (fallback && committed === "audio") return { bytes: offset, chunks, needsAudio: true };
+  if (committed !== true) throw new Error("Renderer rejected the completed video transfer");
   return { bytes: offset, chunks };
 }
 

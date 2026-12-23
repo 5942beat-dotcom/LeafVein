@@ -278,7 +278,7 @@ def landing(page, site, folder):
         if audio:
             sound = page.locator("#lv-toggle-sound")
             if case != "audio-auto":
-                expect(sound.locator("span.invite")).to_be_visible()
+                expect(sound.locator("span.invite")).to_be_hidden()
                 expect(page.locator("video")).to_have_count(1)
             if case == "audio-mouse":
                 sound.click()
@@ -290,12 +290,14 @@ def landing(page, site, folder):
                 page.evaluate("attach()")
             else:
                 expect(page.locator("video")).to_have_count(1)
-                expect(sound.locator("span.invite")).to_be_visible()
-            assert page.locator("video").evaluate("v => v.muted") == (case == "audio-mute")
+                expect(sound.locator("span.invite")).to_be_hidden()
+            # Sound is on already. The first M / click mutes this run, the second restores it.
+            muted = case in ("audio-mouse", "audio-key")
+            assert page.locator("video").evaluate("v => v.muted") == muted
             assert page.evaluate("JSON.parse(localStorage.getItem('leafvein.startup.v1')).sound")
             if case != "audio-auto":
                 expect(sound.locator("span.invite")).to_be_hidden()
-                expect(sound).to_have_attribute("aria-pressed", "false" if case == "audio-mute" else "true")
+                expect(sound).to_have_attribute("aria-pressed", "false" if muted else "true")
         if case in ("manual", "removed", "late"):
             if case == "manual":
                 page.keyboard.press("Tab")

@@ -142,13 +142,70 @@ function leafMovie(ui,{watch,finished,prepareMark}){
   const updateSound=()=>{
     const v=job?.video;
     if(!v)return;
-    paintSound(!v.muted&&!job.needsGesture,job.needsGesture?(v.muted?'开启声音':'有声播放'):'');
+    const muted=job.output?job.output.muted:v.muted;
+    screen.dataset.audio=job.output?(job.output.started?'windows':'preparing'):muted?'muted':'inline';
+    paintSound(!muted,job.needsGesture?'开启声音':'');
   };
   function toggle(){
     if(!job)return;
-    job.video.muted=job.needsGesture?false:!job.video.muted;
+    if(job.output){
+      // Only one path may be audible. The video stays muted throughout
+      // native playback, including when M is pressed during setup.
+      job.output.muted=!job.output.muted;
+      job.output.wake();
+    }else job.video.muted=!job.video.muted;
     if(!job.playing&&!job.preview)job.choseSound=true;
     job.needsGesture=false;
+    updateSound();
+  }
+  // Native sound is offered only for an opted-in cold start, after
+  // play() actually reports NotAllowedError. It follows this same video.
+  function prepareAudio(current){
+    const v=current.video;
+    let waiting=null,heartbeat,deadline,dirty=true;
+    const startMuted=()=>v.play().catch(()=>{if(job===current)stop(problem)});
+    function wake(){
+      dirty=true;
+      if(waiting)waiting();
+    }
+    function release(){
+      clearTimeout(deadline);
+      current.output=null;
+      wake();
+    }
+    function fallback(){
+      const state=current.output;
+      if(!state)return;
+      release();
+      current.needsGesture=!state.muted;
+      updateSound();
+      if(!state.started)void startMuted();
+    }
+    function control(action){
+      const state=current.output;
+      if(!state||document.hidden)return null;
+      if(action==='failed'){fallback();return null}
+      clearTimeout(deadline);
+      deadline=setTimeout(fallback,2200);
+      if(action==='start'&&!state.started){
+        state.started=true;
+        updateSound();
+        void startMuted();
+        return true;
+      }
+      if(action!=='clock'||!state.started||waiting)return null;
+      return new Promise(resolve=>{
+        waiting=()=>{
+          waiting=null;dirty=false;clearTimeout(heartbeat);
+          if(!current.output||document.hidden)return resolve(null);
+          const active=current.playing&&!v.paused&&!v.ended&&v.readyState>=3&&!state.muted;
+          resolve({ms:Math.round(v.currentTime*1000),gain:active?Math.round(v.volume*100):0});
+        };
+        if(dirty)waiting();else heartbeat=setTimeout(waiting,300);
+      });
+    }
+    current.output={started:false,muted:false,control,wake,release};
+    deadline=setTimeout(fallback,1600);
     updateSound();
   }
   // Transfer the prepared mark to the workspace once, even when the
@@ -161,6 +218,7 @@ function leafMovie(ui,{watch,finished,prepareMark}){
   function stop(error='',resume=true){
     if(!job)return;
     const prev=job;job=null;
+    prev.output?.release();
     prev.mark?.finish();
     clearTimeout(prev.timer);
     clearTimeout(prev.paintTimer);
@@ -171,11 +229,11 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     for(const effect of prev.effects||[])effect.cancel();
     const v=prev.video;
     if(prev.callback!=null)v.cancelVideoFrameCallback(prev.callback);
-    v.onended=v.onerror=v.onplaying=v.onwaiting=v.ontimeupdate=null;
+    v.onended=v.onerror=v.onplaying=v.onwaiting=v.onpause=v.ontimeupdate=null;
     v.pause();v.removeAttribute('src');v.load();v.remove();
     if(prev.url)URL.revokeObjectURL(prev.url);
     prev.bytes=null;
-    screen.close();screen.removeAttribute('data-playing');delete screen.dataset.cut;delete paper.dataset.wing;
+    screen.close();screen.removeAttribute('data-playing');delete screen.dataset.cut;delete screen.dataset.audio;delete paper.dataset.wing;
     if(resume)finished(prev.preview,error,prev.complete);
   }
   // Connect only when the print has actually mounted. A short film may
@@ -198,8 +256,7 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     paper.prepend(video);
     const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
     const current=job={id,mode,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
-    current.needsGesture=!preview&&!video.muted&&video.volume>0&&
-      navigator.userActivation?.hasBeenActive===false;
+    current.autoSound=!preview&&!video.muted&&video.volume>0;
     updateSound();
     screen.showModal();
     skip.focus({preventScroll:true});
@@ -321,7 +378,7 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     };
     current.waterFrame=requestAnimationFrame(step);
   }
-  async function run(current){
+  async function run(current,allowAudio){
     const v=current.video;
     const reveal=()=>{
       if(current!==job||current.shown)return;
@@ -338,7 +395,11 @@ function leafMovie(ui,{watch,finished,prepareMark}){
         if(Math.abs(effect.currentTime-v.currentTime*1000)>65)effect.currentTime=v.currentTime*1000;
       }
     };
-    v.onwaiting=()=>current.effects?.forEach(effect=>{if(effect.playState!=='finished')effect.pause()});
+    v.onpause=()=>current.output?.wake();
+    v.onwaiting=()=>{
+      current.output?.wake();
+      current.effects?.forEach(effect=>{if(effect.playState!=='finished')effect.pause()});
+    };
     v.ontimeupdate=sync;
     v.onended=()=>{
       if(current!==job)return;
@@ -349,9 +410,10 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     v.onerror=()=>{if(current===job)stop(problem)};
     v.onplaying=()=>{
       if(current!==job)return;
-      if(!v.muted&&current.needsGesture){current.needsGesture=false;updateSound()}
-      if(current.playing){current.effects?.forEach(effect=>{if(effect.playState==='paused')effect.play()});sync();return}
+      const resumed=current.playing;
       current.playing=true;
+      current.output?.wake();
+      if(resumed){current.effects?.forEach(effect=>{if(effect.playState==='paused')effect.play()});sync();return}
       clearTimeout(current.timer);
       current.timer=setTimeout(()=>{if(current===job)stop(problem)},current.mode==='full'?18500:10500);
       current.observer=new ResizeObserver(()=>compose(current));
@@ -374,15 +436,19 @@ function leafMovie(ui,{watch,finished,prepareMark}){
       try{await v.play()}catch(error){
         if(current!==job)return;
         if(v.muted||error.name!=='NotAllowedError')throw error;
-        // Respect the app's autoplay policy. A user gesture can restore audio.
-        current.needsGesture=true;
-        v.muted=true;updateSound();await v.play();
+        v.muted=true;
+        if(allowAudio&&current.autoSound&&!document.hidden){
+          prepareAudio(current);
+          return 'audio';
+        }
+        current.needsGesture=true;updateSound();await v.play();
       }
     }catch{if(current===job)stop(problem)}
+    return true;
   }
   function take(){
     if(!job||job.taken)return null;
-    job.taken=true;return {id:job.id,mode:job.mode};
+    job.taken=true;return {id:job.id,mode:job.mode,sound:job.autoSound};
   }
   function receiver(id){
     if(!job||job.id!==id||!job.taken||job.url)return null;
@@ -399,9 +465,10 @@ function leafMovie(ui,{watch,finished,prepareMark}){
         progress(job.offset/job.bytes.length);
         return true;
       },
-      commitMedia(){
+      commitMedia(allowAudio=false){
         if(job?.id!==id||!job.bytes||job.bytes.length!==job.offset)return false;
-        void run(job);return true;
+        if(allowAudio===true&&job.autoSound)return run(job,true);
+        void run(job,false);return true;
       }
     };
   }
@@ -419,5 +486,6 @@ function leafMovie(ui,{watch,finished,prepareMark}){
   watch(document,'visibilitychange',()=>{if(document.hidden)stop('',false)});
   watch(window,'pagehide',()=>stop('',false));
   return {play,stop,adopt,active:()=>!!job&&!job.handedOff,choseSound:()=>!!job?.choseSound,
-    bridge:{take,receiver,fail:id=>{if(id===job?.id)stop(problem)}}};
+    bridge:{take,receiver,audio:(id,action)=>job&&job.id===id?job.output?.control(action):null,
+      fail:id=>{if(id===job?.id)stop(problem)}}};
 }

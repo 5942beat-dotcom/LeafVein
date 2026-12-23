@@ -61,7 +61,7 @@ $manifest=@(
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
   'engine/Shortcuts.ps1','engine/ShortcutDialog.ps1','engine/Desktop.ps1','engine/Listener.cs',
-  'engine/Shell.cs','engine/TrayMain.cs',
+  'engine/Shell.cs','engine/TrayMain.cs','engine/scripts/opening-audio.mjs',
   'engine/assets/dream-skin.css','engine/assets/renderer-inject.js',
   'engine/assets/safe-css-policy.json','engine/assets/safe-css-validator.mjs',
   'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',
@@ -81,6 +81,10 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
 foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
 & (Join-Path $PSScriptRoot 'build-tray.ps1') -Output (Join-Path $dir 'engine/LeafVein.Tray.exe')
 $manifest+='engine/LeafVein.Tray.exe'
+if($films.Count){
+  & (Join-Path $PSScriptRoot 'build-audio.ps1') -Output (Join-Path $dir 'engine/LeafVein.Audio.exe')
+  $manifest+='engine/LeafVein.Audio.exe'
+}
 foreach($film in $films){
   $relative='cinema/'+$film.Name
   Copy-LeafFile $film.FullName $relative

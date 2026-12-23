@@ -75,6 +75,18 @@ test('a cold transfer survives adoption and does not need a desktop binding',asy
   assert.equal(bound,true);
   assert.equal(parts.length,2);
 });
+test('only a cold, opted-in film may request the desktop audio path',async t=>{
+  for(const [cold,sound,allowed] of [[true,true,true],[true,false,false],[false,true,false],[true,'yes',false]]){
+    const f=await fixture(t),calls=[];
+    const opening={take:()=>({id,mode:'short',sound}),receiver:n=>n===id?{
+      beginMedia(){return true},appendMedia(){return true},
+      commitMedia(flag=false){calls.push(flag);return true}
+    }:null};
+    f.session.evaluate=async expr=>vm.runInNewContext(expr,{window:{__CODEX_DREAM_SKIN_STATE__:{opening}}});
+    await sendOpening(f.session,f.root,transferVideoToSession,false,cold);
+    assert.deepEqual(calls,[allowed]);
+  }
+});
 test('only an explicit cold launch allows the saved landing choice',async t=>{
   for(const [option,expected] of [[undefined,false],['true',false],[true,true]]){
     const {session,root}=await fixture(t);

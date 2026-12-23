@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {shortcutRequest} from './shortcuts.mjs';
+import {followAudio} from './opening-audio.mjs';
 
 const signalName='__leafVeinOpeningReady';
 const bridge='window.__CODEX_DREAM_SKIN_STATE__?.opening';
@@ -37,7 +38,7 @@ export function openingBridge(early=false) {
   return early?'('+arrival+' ?? '+bridge+')':bridge;
 }
 
-export async function sendOpening(session,root,transfer,early=false) {
+export async function sendOpening(session,root,transfer,early=false,cold=early) {
   let id;
   try {
     const job=await session.evaluate((early?arrival:bridge)+'?.take()');
@@ -45,7 +46,13 @@ export async function sendOpening(session,root,transfer,early=false) {
     id=job.id;
     const clip=await movie(root,job.mode);
     if (!clip || session.closed) throw Error('Missing opening');
-    await transfer(session,clip,id,early);
+    const audible=cold===true&&job.sound===true;
+    const result=await transfer(session,clip,id,early,audible);
+    if(audible&&result?.needsAudio===true&&!session.closed){
+      const signal=action=>session.evaluate(openingBridge(early)+'?.audio("'+id+'","'+action+'")');
+      void followAudio(root,job.mode,signal);
+    }
+    return true;
   } catch {
     if (id && !session.closed) await session.evaluate(openingBridge(early)+'?.fail("'+id+'")').catch(()=>{});
   }
@@ -55,13 +62,13 @@ export async function sendOpening(session,root,transfer,early=false) {
 // The empty signal wakes the sender. Read an outstanding, one-use request
 // from the main document, never a filename supplied by the signal's caller.
 export async function attachOpening(session, root, transfer, cold = false) {
-  let sending=false, queued=false;
+  let sending=false, queued=false, first=cold===true;
   const send=async()=>{
     if (session.closed) return;
     if (sending) {queued=true;return;}
     sending=true;
     try {
-      await sendOpening(session,root,transfer);
+      if(await sendOpening(session,root,transfer,false,first))first=false;
     } finally {
       sending=false;
       if (queued&&!session.closed) {queued=false;void send();}
