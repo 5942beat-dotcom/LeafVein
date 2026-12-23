@@ -251,6 +251,46 @@ def verify_paint(page, meter):
         assert painted != hidden, f"No visible pixels for {selector}"
 
 
+def verify_shared_frame(page, meter):
+    """New local threads share a frame. Its active lane lives inside main."""
+    page.evaluate("""() => {
+        const frame=route(), main=frame.querySelector('main'), lane=main.querySelector('.lane');
+        frame.dataset.appShellSharedLocalFrame='true';
+        const wrapper=document.createElement('div');
+        main.replaceWith(wrapper); wrapper.append(main);
+        lane.dataset.appShellActivePage='true';
+        lane.querySelector('.thread-scroll-container').outerHTML=
+            '<div role="main" style="position:absolute;inset:0"><i data-testid="home-icon"></i></div>';
+        document.body.append(frame);
+        pages[0].dataset.appShellActivePage='false';
+        frame.removeAttribute('data-app-shell-active-page');
+    }""")
+    frame = page.locator('[data-app-shell-shared-local-frame]')
+    page.wait_for_function("""() => !!document.querySelector(
+        '[data-app-shell-shared-local-frame] main[data-ds-part=main] [data-ds-part=home]')""")
+    verify_paint(page, meter)
+    # Sending the first message replaces only the inner page. No new print,
+    # repeated entrance or independent background should be needed.
+    frame.evaluate("""f => {
+        const old=f.querySelector('.lane'), thread=route().querySelector('.lane');
+        old.dataset.appShellActivePage='false';
+        thread.dataset.appShellActivePage='true';
+        old.after(thread);
+    }""")
+    page.wait_for_function("""() => !!document.querySelector(
+        '[data-app-shell-shared-local-frame] main[data-ds-part=main] [data-ds-part=thread]')""")
+    assert page.evaluate("carrier()===firstPrint && !carrier().hasAttribute('data-rl09-entry')")
+    verify_paint(page, meter)
+    frame.evaluate("""f => {
+        f.dataset.appShellActivePage='false';
+        pages[0].dataset.appShellActivePage='true';
+    }""")
+    page.wait_for_function("current()?.dataset.dsPart==='main'")
+    assert frame.locator('[data-app-shell-surface-backing]').evaluate(
+        "el=>getComputedStyle(el,'::before').backgroundColor") == "rgb(255, 255, 255)"
+    frame.evaluate("f=>f.remove()")
+
+
 def validate(page, meter=True):
     verify_updates(page)
     first = page.evaluate("sample()")
@@ -326,6 +366,7 @@ def validate(page, meter=True):
       current().replaceWith(m)}""")
     assert page.evaluate("tick()")["paper"] is None
     verify_paint(page, meter)
+    verify_shared_frame(page, meter)
     assert page.evaluate("renderErrors") == []
     page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
     assert page.evaluate("""() => getComputedStyle(
