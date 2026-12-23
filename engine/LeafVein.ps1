@@ -9,6 +9,20 @@ param(
   [switch]$ConfirmClose
 )
 $ErrorActionPreference='Stop'
+# Windows PowerShell 5.1 propagates -WhatIf to Get-FileHash. Its internal
+# pipeline then returns no digest. Decide before loading the desktop modules.
+if($WhatIfPreference -or $Action -notin 'Doctor','Check'){
+  $operation=switch($Action){
+    'Restore' {'退出独立主题窗口'}
+    'Settings' {'设置额度显示'}
+    'Doctor' {'检查运行环境'}
+    'Check' {'验证主题状态'}
+    'Apply' {'导入壁纸并加载主题'}
+    'Default' {'恢复内置壁纸并加载主题'}
+    default {'加载本机主题'}
+  }
+  if(!$PSCmdlet.ShouldProcess('LeafVein',$operation)){return}
+}
 $ProgressPreference='SilentlyContinue'
 $env:NODE_OPTIONS=''
 $env:LEAFVEIN_USAGE_CLI=''
@@ -117,7 +131,6 @@ try {
   if(!$held){throw 'LeafVein 正在处理另一个操作，请稍后重试。'}
   $target=Get-ProfileOwner
   if($Action -eq 'Restore'){
-    if(!$PSCmdlet.ShouldProcess('LeafVein','退出独立主题窗口')){return}
     if($target){
       if(!$ConfirmClose -and (Show-LeafQuestion '请先保存工作。只退出 LeafVein 的独立窗口，保留日常 ChatGPT 窗口？' 'YesNo') -ne 'Yes'){return}
       Stop-LeafWindow $target
@@ -152,7 +165,6 @@ try {
     Write-Host '已验证 LeafVein 页面、资源和版本。'
     return
   }
-  if(!$PSCmdlet.ShouldProcess('LeafVein','加载本机主题')){return}
   if($Action -eq 'Apply' -and !$ImageFile){$ImageFile=Select-LeafImage;if(!$ImageFile){return}}
   if($ImageFile -and $Action -ne 'Apply'){throw '仅 Apply 可指定图片。'}
   if($Action -eq 'Settings' -and $target){throw '请先运行 Restore.cmd 退出独立主题窗口，再设置额度开关。'}
