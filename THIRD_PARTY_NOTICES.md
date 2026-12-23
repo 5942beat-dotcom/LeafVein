@@ -8,11 +8,19 @@ LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。分发�
 - [RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径用于双环绘制和 `studio/leaf-intro.js` 的遮罩。Copyright © 2026 LBEILC。[MIT 全文](legal/rhinelab-ui.txt)。路径实现的许可不授予图形所指的商标和游戏美术权利。
 - Windows 包内含未经修改的 [Node.js v24.24.0 for Windows x64](https://nodejs.org/dist/v24.24.0/)。Node.js 及内含组件的版权和许可见 [随附全文](legal/node.txt)。独立 HTML 不含 Node.js。
 
+## 窗口布局与开屏
+
+布局和设置面板使用浏览器原生控件实现。交互调研参考了 [Penpot 的图层说明](https://help.penpot.app/user-guide/designing/layers/)（[MPL 2.0](https://github.com/penpot/penpot/blob/develop/LICENSE)）、[Moveable](https://github.com/daybrush/moveable)（[MIT](https://github.com/daybrush/moveable/blob/master/LICENSE)）与 [react-rnd](https://github.com/bokuweb/react-rnd)（[MIT](https://github.com/bokuweb/react-rnd/blob/master/LICENSE)），并查阅 W3C 关于[拖动替代操作](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)和[模态对话框](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)的指导。
+
+播放部分复用了上述 Codex Dynamic Skin 的分块传输逻辑。调研时也核对了 [Video.js 的 Apache 2.0 许可](https://github.com/videojs/video.js/blob/main/LICENSE)和 [FFmpeg 的许可清单](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md)。没有将 Penpot、Moveable、react-rnd、Video.js 或 FFmpeg 的程序、源码或样式放入发行包。
+
 ## 《明日方舟》同人主题
 
-“缪尔赛思 · 叶脉 42%”暖白、深青成品和相应预览使用《明日方舟》的缪尔赛思形象、干员立绘、莱茵生命双环及生态科图形。相关著作权、商标及其他权益归上海鹰角网络科技有限公司及相应权利人所有。成品基于用户提供的立绘制作，经过重新构图、调色和网点处理。未随包提供游戏原始立绘、音频、字体文件或游戏客户端。
+“缪尔赛思 · 叶脉 42%”的暖白与深青壁纸、项目封面、使用示例和《晨露》开屏短片使用《明日方舟》的缪尔赛思形象、干员立绘、莱茵生命双环及生态科图形。相关著作权、商标及其他权益归上海鹰角网络科技有限公司及相应权利人所有。壁纸由提供的立绘重新构图、调色和网点处理而成。公开包不含原始立绘文件、游戏语音、游戏字体或客户端。
 
-本项目是非官方同人作品，仅供个人学习和非商业交流，未获官方背书。上述素材及其在壁纸、截图、导出文件中的呈现均不在本项目 MIT 许可内。署名、免费提供和本声明均不能代替权利人授权。使用或再发布含相关素材的文件之前，请自行确认已取得所需许可。请参阅 [《明日方舟》游戏使用许可及服务协议](https://user.hypergryph.com/protocol/ak/service)。
+Windows 同人版的《晨露》短版和完整版由本项目制作。人物表演以提供的立绘为参考，使用 Google Flow 辅助生成，再与档案阵列、水波和工作区示意画面合成。档案阵列和双环绘制参考或改编自上述 RhineLabUI。公开影片采用自行合成的水声、玻璃泛音和环境声，保留人物原有口型。片内工作区、按钮及标签是画面的一部分，不代表桌面客户端的实际状态。
+
+本项目是非官方同人作品，仅供个人学习和非商业交流，未获官方背书。上述同人图像、影片及相关素材在截图和导出文件中的呈现均不在本项目 MIT 许可内。署名、免费提供和本声明均不能代替权利人授权。使用或再发布含相关素材的文件之前，请自行确认已取得所需许可。请参阅[鹰角网络游戏使用许可及服务协议](https://user.hypergryph.com/protocol/plain/ak/service)。
 
 版式研究参考了 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme/tree/f9c1d631a7ba02542abb90c481380914fd23bd84) 的留白与人物处理，保留[原项目声明](legal/reference-notice.txt)供核对。此处没有打包该项目的启动器、主题代码、音频或截图。其附加条款适用于原项目。
 

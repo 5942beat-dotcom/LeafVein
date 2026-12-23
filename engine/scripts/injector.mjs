@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readImageMetadata } from "./image-metadata.mjs";
 import { makeUsageMonitor } from "./rl09-limits.mjs";
+import { attachOpening } from "./opening.mjs";
 import {
   normalizeThemeColor,
   normalizeThemeText,
@@ -922,7 +923,7 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
   const loadedTheme = candidateTheme ?? await loadTheme(themeDir);
   const [css, template, paper] = await Promise.all([
     fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
-    loadPrint(root,Boolean(process.env.LEAFVEIN_USAGE_CLI)),
+    loadPrint(root,Boolean(process.env.LEAFVEIN_USAGE_CLI),loadedTheme.imageBytes),
     paperStyle(root,loadedTheme),
   ]);
   const combinedCss = paper ? `${css}\n${paper}\n` : css;
@@ -1180,7 +1181,7 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
   throw new Error(`No verified Codex renderer on 127.0.0.1:${port}: ${lastError?.message ?? "timed out"}`);
 }
 
-export async function transferVideoToSession(session, loadedPayload) {
+export async function transferVideoToSession(session, loadedPayload, openingId = null) {
   if (!loadedPayload?.mediaPath ||
       (loadedPayload.mediaType && loadedPayload.mediaType !== "video")) {
     throw new Error("Video transfer requires a loaded video theme");
@@ -1196,7 +1197,11 @@ export async function transferVideoToSession(session, loadedPayload) {
   if (!stat.isFile() || stat.size !== mediaSize) {
     throw new Error("Theme video changed before transfer completed");
   }
-  const stateExpression = "window.__CODEX_DREAM_SKIN_STATE__";
+  let stateExpression = "window.__CODEX_DREAM_SKIN_STATE__";
+  if (openingId !== null) {
+    if (typeof openingId !== 'string' || !/^[a-f0-9]{24}$/.test(openingId)) throw new Error('Invalid opening id');
+    stateExpression += '?.opening?.receiver("'+openingId+'")';
+  }
   const began = await session.evaluate(
     `${stateExpression}?.beginMedia(${JSON.stringify({ mime: mediaMime, size: mediaSize })}) === true`,
   );
@@ -2269,6 +2274,10 @@ async function runWatch(options) {
           // the one-shot reload decision for pages loaded before the bypass.
           else if (!earlyApplied || loadedPayload.mediaType === "video" || streamEnabledAtAttach) {
             await applyToSession(session, loadedPayload);
+          }
+          if (!identityAnchor.closed && options.port === 9437 && loadedPayload?.theme?.id === "leafvein") {
+            await attachOpening(session, root, transferVideoToSession)
+              .catch(() => console.warn('[LeafVein] opening playback unavailable'));
           }
           sessions.set(target.id, session);
           if (earlyScriptId) earlyScripts.set(target.id, earlyScriptId);

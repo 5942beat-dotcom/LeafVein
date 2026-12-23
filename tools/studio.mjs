@@ -13,13 +13,17 @@ export async function buildStudio(dir,background,night){
   const data={meta:JSON.parse(await read('themes/theme.json')),themes,plate:await embed(background),night:await embed(night)};
   const notices=await Promise.all(['LICENSE','THIRD_PARTY_NOTICES.md','legal/rhinelab-ui.txt','legal/reference-notice.txt'].map(read));
   data.notices=notices.join('\n\n');
+  data.layoutCss=await read('studio/layout.css');
   const join=async files=>(await Promise.all(files.map(f=>read('studio/'+f)))).join('\n');
   const css=(await join(['leaf-fit.css','leaf-entry.css','leaf-usage.css']))
     .replace(/html\[data-dream-skin="active"\]\[data-dream-ui="wallpaper-only"\]/g,'.projection')
     .replace(/\.projection[^{}]* body:has\([^{]+\{[^}]*\}/g,'')
     .replaceAll('1440px','1px').replaceAll('1441px','2px')
     .replace(/([0-9]+)vh/g,(_,n)=>Number(n)*10.8+'px');
-  const js='const data='+JSON.stringify(data).replaceAll('<','\\u003c')+';\n'+await join(['leaf-intro.js','leaf-usage.js','print.js','archive.js','studio.js']);
+  const js='const data='+JSON.stringify(data).replaceAll('<','\\u003c')+';\n'+await join([
+    'leaf-intro.js','leaf-usage.js','layout-png.cjs','layout-model.js','layout-ui.js','layout.js',
+    'print.js','archive.js','studio.js'
+  ]);
   const template=await read('studio/index.html');
   const text=template.replace('/* STUDIO_CSS */',()=>css+'\n'+studioCss).replace('/* STUDIO_JS */',()=>js);
   if(text.includes('/* STUDIO_'))throw Error('Could not build preview');

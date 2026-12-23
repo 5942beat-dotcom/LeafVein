@@ -5,7 +5,8 @@ param(
   [Parameter(Mandatory)][string]$NodeExe,
   [string]$Output=(Join-Path $PSScriptRoot '..\dist'),
   [string]$Day,
-  [string]$Night
+  [string]$Night,
+  [string]$Cinema
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -16,7 +17,7 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
    $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=OpenJS Foundation'){
   throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
 }
-$buildName='LeafVein-0.1.0-beta.1-win-x64'
+$buildName='LeafVein-0.2.0-beta.1-win-x64'
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
 $dir=Join-Path $target $buildName
 $zip=$dir+'.zip'
@@ -24,6 +25,21 @@ foreach($path in $dir,$zip,(Join-Path $target 'SHA256SUMS'),(Join-Path $target '
   if(Test-Path -LiteralPath $path){throw "Build target already exists. Choose an empty output directory. $path"}
 }
 if([bool]$Day -ne [bool]$Night){throw 'Provide both day and night prints, or neither.'}
+$films=@()
+if($Cinema){
+  $folder=Get-Item -LiteralPath $Cinema
+  if(!$folder.PSIsContainer -or $folder.LinkType){throw 'Expected a local film directory.'}
+  foreach($cut in 'short.mp4','full.mp4'){
+    $movie=Get-Item -LiteralPath (Join-Path $folder.FullName $cut)
+    if($movie.PSIsContainer -or $movie.LinkType -or $movie.Length -lt 64 -or $movie.Length -gt 48MB){throw "Invalid film file $cut"}
+    $inputStream=[IO.File]::OpenRead($movie.FullName)
+    try{
+      $head=New-Object byte[] 12
+      if($inputStream.Read($head,0,12) -ne 12 -or [Text.Encoding]::ASCII.GetString($head,4,4) -cne 'ftyp'){throw "Expected MP4 $cut"}
+    }finally{$inputStream.Dispose()}
+    $films+=$movie
+  }
+}
 $prints=@()
 if($Day){
   $prints=@((Get-Item -LiteralPath $Day).FullName,(Get-Item -LiteralPath $Night).FullName)
@@ -39,6 +55,8 @@ if((Read-LeafImage $Day).Tone -ne 'light' -or (Read-LeafImage $Night).Tone -ne '
 # working files from the development machine into the release.
 $manifest=@(
   'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
+  'docs/development.md','docs/guide.md','docs/download.svg','docs/workbench.svg',
+  'docs/cover-light.png','docs/cover-dark.png','docs/layout.png','docs/studio.png','docs/settings.png',
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
@@ -46,7 +64,10 @@ $manifest=@(
   'engine/assets/safe-css-policy.json','engine/assets/safe-css-validator.mjs',
   'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',
   'engine/scripts/image-metadata.mjs','engine/scripts/injector.mjs','engine/scripts/print.mjs','engine/scripts/rl09-limits.mjs',
+  'engine/scripts/opening.mjs',
   'studio/leaf-fit.css','studio/leaf-entry.css','studio/leaf-usage.css','studio/leaf-intro.js','studio/leaf-usage.js',
+  'studio/layout-ui.js','studio/layout-model.js','studio/layout-png.cjs','studio/layout.js','studio/layout.css',
+  'studio/settings.js','studio/settings.css','studio/movie.js',
   'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
   'themes/dark/theme.css','themes/dark/codex-theme.txt'
 )
@@ -56,6 +77,11 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
   [IO.File]::Copy($Source,$out,$false)
 }
 foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
+foreach($film in $films){
+  $relative='cinema/'+$film.Name
+  Copy-LeafFile $film.FullName $relative
+  $manifest+=$relative
+}
 Copy-LeafFile $node 'runtime/node.exe'
 Copy-LeafFile (Get-Item -LiteralPath $Day).FullName 'themes/background.png'
 Copy-LeafFile (Get-Item -LiteralPath $Night).FullName 'themes/dark/background.png'

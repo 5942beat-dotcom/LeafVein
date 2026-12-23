@@ -1,6 +1,8 @@
 // Both the studio and the desktop render the same print and meter.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import pngLayout from '../../studio/layout-png.cjs';
+import { openingModes } from './opening.mjs';
 
 // When the active image is the bundled day print, follow the app's native
 // appearance without recoloring the portrait. A custom import stays fixed.
@@ -31,17 +33,22 @@ export async function paperStyle(root, active) {
     mismatch+main+'::after { mask-image:linear-gradient(transparent,black 9%,black 91%,transparent),linear-gradient(to right,transparent,black 9%,black 91%,transparent);mask-composite:intersect; }\n'+paper;
 }
 
-export async function loadPrint(root, meter) {
+export async function loadPrint(root, meter, image) {
   const read = file => fs.readFile(path.join(root, '..', 'studio', file), 'utf8');
-  const [template, fit, entry, usage, intro, panel] = await Promise.all([
+  const [template, modes, fit, entry, usage, intro, panel, css, model, ui, layout, settings, movie, controls] = await Promise.all([
     fs.readFile(path.join(root,'assets','renderer-inject.js'),'utf8'),
-    ...['leaf-fit.css','leaf-entry.css','leaf-usage.css','leaf-intro.js','leaf-usage.js'].map(read)
+    openingModes(root),
+    ...['leaf-fit.css','leaf-entry.css','leaf-usage.css','leaf-intro.js','leaf-usage.js',
+        'layout.css','layout-model.js','layout-ui.js','layout.js','settings.js','movie.js','settings.css'].map(read)
   ]);
   const token = '/* LEAFVEIN_PRINT */';
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
   return template.replace(token, () => [
     'const leafVeinMeter = ' + Boolean(meter) + ';',
     'if (rl09Entry) cssText = ' + JSON.stringify([fit,entry,usage].join('\n')) + ' + cssText;',
-    intro, panel
+    'const leafLayoutCss = ' + JSON.stringify(css+'\n'+controls) + ';',
+    'const leafOpeningModes = ' + JSON.stringify(modes) + ';',
+    'const leafLayoutSeed = ' + JSON.stringify(pngLayout.leafReadPng(image)).replaceAll('_','\\u005f') + ';',
+    intro, panel, model, ui, layout, settings, movie
   ].join('\n'));
 }

@@ -29,12 +29,19 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before{
   left: 15px;
+  transform-origin:43.5% 9.25%;
+  transform:translateY(-50%) translate(var(--lv-logo-x,0px),var(--lv-logo-y,0px)) scale(var(--lv-logo-s,1));
+  opacity:var(--lv-logo-a,1);
+  --lv-end:var(--lv-logo-a,1);
   background-position: 20.83333333% center;
   mask-image: linear-gradient(to bottom, transparent, black 4%, black 51%, transparent 91%),
               linear-gradient(to right, transparent, black 11%, black 77%, transparent);
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::after{
   right: 15px;
+  transform:translateY(-50%) translate(var(--lv-portrait-x,0px),var(--lv-portrait-y,0px)) scale(var(--lv-portrait-s,1));
+  opacity:var(--lv-portrait-a,1);
+  --lv-end:var(--lv-portrait-a,1);
   background-position: 100% center;
 }
 /* In a compact conversation retain the seal and full silhouette, without a miniaturized legend. */
@@ -43,6 +50,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
     top: max(15%, 92px);
     width: clamp(0px, calc(50% - 400px), 64px);
     aspect-ratio: 100 / 86;
+    transform-origin:center;
     background-size: 1920% auto;
     background-position: 19.643% 12.8%;
     mask-image: radial-gradient(ellipse,black 52%,transparent 72%);

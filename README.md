@@ -1,67 +1,77 @@
-# LeafVein · 叶脉
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.png">
+  <img src="docs/cover-light.png" width="100%" alt="LeafVein · 叶脉，缪尔赛思与莱茵生命">
+</picture>
 
-为 Windows 上的 ChatGPT / Codex 桌面窗口做的一款非官方主题工具。左边是标志和可选的额度条，右边是人物档案。正文和输入框留在中间。
+<p align="center">
+  <strong>博士，你来啦。往右看，找到我了吗？</strong><br>
+  温室里靠窗的位置留给你了。至于我嘛……你想让我站在哪儿？
+</p>
 
-**[下载 Windows x64 免安装包](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.1.0-beta.1/LeafVein-0.1.0-beta.1-win-x64.zip)** · [只下载离线主题工坊](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.1.0-beta.1/Studio.html) · [版本说明和校验值](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.1.0-beta.1)
+<p align="center">
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.2.0-beta.1/LeafVein-0.2.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="148" alt="下载 Windows x64 免安装包"></a>&nbsp;&nbsp;<a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.2.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="129" alt="下载离线工坊 Studio.html"></a>
+</p>
 
-![叶脉离线工坊预览，暖白底、双环和缪尔赛思](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.1.0-beta.1/Preview-Light.png)
+<p align="center">
+  <sub>ChatGPT / Codex 的《明日方舟》同人主题</sub><br>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.2.0-beta.1">v0.2.0 β1</a> · <a href="docs/guide.md">使用指南</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.2.0-beta.1/SHA256SUMS">校验值</a> · <a href="docs/development.md">开发说明</a>
+</p>
 
-*图为离线工坊的示例工作区和模拟额度。[查看深青版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.1.0-beta.1/Preview-Dark.png)。*
+**桌面主题与《晨露》开屏**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 Windows x64 包，双击 `Start.cmd`。首次启动可选择是否显示额度。包内也有离线工坊。
 
-## 第一次用
+**先试试排版**　下载 `Studio.html`，用 Edge 或 Chrome 离线打开。无需登录，可以预览双环动效、调整布局。工坊使用示例额度，不含《晨露》短片。
 
-1. 下载上面的 **win-x64.zip** 并完整解压到本机普通目录。Windows 包含运行环境和暖白、深青两张缪尔赛思同人壁纸。GitHub 的 Source code 压缩包提供源码和原创银杏图案。
-2. 想先看看效果，双击 `Studio.html`，用 Edge 或 Chrome 打开。工坊可离线使用，无需登录。
-3. 想在真实窗口里用，先阅读[安全说明](SECURITY.md)，然后双击 `Start.cmd`。首次选择“是”开启额度，“否”只启用主题，“取消”退出。独立窗口可能需要重新登录，日常快捷方式保持原样。
-4. 使用完毕，请先保存工作，再双击 `Restore.cmd`。只点窗口右上角的关闭按钮，应用可能仍驻留在后台。
+> [!IMPORTANT]
+> 桌面模式会打开独立窗口和本机调试端口 `127.0.0.1:9437`。本机其他程序可能读取或控制这个窗口。仅在可信的个人电脑上使用，保存工作后请运行 `Restore.cmd` 退出。[安全与隐私](SECURITY.md)
 
-> [!WARNING]
-> 桌面模式使用本机调试端口 `127.0.0.1:9437`。本机其他程序可能通过它读取或操作独立窗口。请仅在可信的个人电脑上使用，不要转发端口。窗口使用独立的浏览器配置目录，项目、账号和后端状态仍可能与日常客户端共享。单独使用离线工坊不打开该端口。
+## 博士，借我十四秒？
 
-## 这版能做什么
+点一下主题窗口右下角的小叶子，打开 **叶脉设置**。在 **开屏动效** 里选 **14 秒**，打开声音，再点 **预览**。
 
-- 内置壁纸跟随客户端明暗。左上角标志描线、人物和额度依次淡入，全程约 2.8 秒。支持系统的“减少动态效果”。窄窗口会收起侧边装饰，给正文留空间。
-- 显示 **5 小时与每周剩余量**、分段进度条和重置时间。使用本机签名 Codex CLI 的 [app-server 接口](https://learn.chatgpt.com/docs/app-server)。窗口可见时约每 3 分钟刷新一次。账号可能与独立窗口不同。没有返回的时段显示“—”，没有可用 CLI 时只启用壁纸。
-- 工坊可切换缪尔赛思成品、银杏图案和自己的立绘。支持 PNG、WebP、JPG，可调整自定义图案的位置、大小、浓度、饱和度和点阵渐隐。保存自定义工程时会包含原图，请留意分享范围。
+![叶脉设置，包含窗口布局、专注模式、开屏动效和声音选项](docs/settings.png)
 
-| 想做的事 | 操作 |
-| --- | --- |
-| 切换额度开关 | 先运行 `Restore.cmd`，再运行 `Settings.cmd`，然后重新启动 |
-| 换成自己的画面 | 在工坊导出 4K 壁纸，运行 `Apply.cmd` 选中 PNG。图片最大 10 MiB，导入后固定使用该颜色版本 |
-| 回到随包主题 | 运行 `Default.cmd`，恢复随客户端明暗切换 |
-| 检查当前窗口 | 在独立窗口打开时运行 `Check.cmd` |
-| 只用原生配色 | 如客户端提供外观导入，复制工坊里的配色，或使用 `themes/light`、`themes/dark` 下的 `codex-theme.txt`。不包含图案、动效和额度 |
-| 交给其他主题管理器 | 工坊可导出 Codex Dynamic Skin 三文件静态 ZIP。其他工具中的裁切和布局可能不同 |
+这一段叫《晨露》。我回过头的时候，先别急着跟我打招呼。看见那滴流形了吗？听，玻璃上轻轻一响，工作区就顺着水纹浮上来了。
 
-## 兼容范围和常见问题
+赶时间的话，选 **6 秒** 就好。我一眨眼，敬个礼……怎么样，博士，来得及还礼吗？
 
-- Windows x64。此版按微软商店应用 `OpenAI.Codex_2p2nqsd0c76g0!App`、`app\ChatGPT.exe` 适配，本机验证版本为 `26.1215.9514.0`。不同的商店包、独立安装版本和未来界面更新可能不兼容。网页版、macOS 和 Linux 可试用离线工坊，桌面脚本仅支持 Windows。
-- 桌面模式不会修改安装包、日常快捷方式或添加自启动。客户端更新后若布局异常，先保存工作并运行 `Restore.cmd`，从原有入口打开日常客户端。不要让两个窗口同时占用同一会话。
-- 如提示端口被占用，工具会停止。请勿结束来源不明的进程。若窗口还在，优先使用启动它的那一份 `Restore.cmd`。
-- 若系统限制运行脚本，请先用 `Get-FileHash .\LeafVein-0.1.0-beta.1-win-x64.zip -Algorithm SHA256` 对照发布页。确认下载可信且设备策略允许后，如 ZIP 属性有“解除锁定”，可仅对这一个 ZIP 操作后重新解压。无需管理员权限，无需降低系统执行策略。受管理设备请遵守管理员要求。
+平时我把开屏设成了 **双环**。左上角画完莱茵生命的标志，只要 2.8 秒。想直接开工，也可以选 **关闭**。[开屏、声音与跳过方式](docs/guide.md#选择开屏动效)
 
-## 从源码运行
+## 往上一点，再小一点？
 
-源码版需要官方签名的 OpenJS Node.js 22.4 或更新版本。Windows 用户可以直接运行 `Start.cmd` 体验银杏主题。以下命令不依赖 npm 安装。
+从小叶子里选 **窗口布局**，或按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd>。在离线工坊里，点工具栏的 **布局**。
 
-```powershell
-node tools/studio.mjs dist
-node --test tests/*.test.mjs
-node engine/scripts/injector.mjs --self-test --port 9437
-```
+![窗口布局示例，可分别调整档案、标志和额度。图中使用示例数据。](docs/layout.png)
 
-用 Python、Playwright 和 Chromium 做额外的离线检查，可运行 `python tests/studio.py dist/Studio.html`。测试会执行真实的浏览器下载、主题校验和工程往返，不连接桌面账号。
+先把左上角的双环往上拖。瞧，下面两排小格子也跟着走了。这样你就不用挪完一个，再眯着眼睛去对齐另一个啦。
 
-用 PowerShell 7.2 或以上构建 Windows 包，准备 [Node.js 24.24.0 官方 Windows x64 可执行文件](https://nodejs.org/dist/v24.24.0/win-x64/node.exe)。构建脚本会检查文件哈希与签名，输出目录须为空。
+再选中 **额度**，把 **大小** 调到 **90%**。这次只有小格子变小了，双环还在原位。
 
-```powershell
-./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build
-```
+轮到我了！选中 **档案**，拖到你喜欢的位置，拉住角点就能等比缩放。嗯……记得给我的伞尖也留一点地方哦。
 
-默认构建包含银杏图案。要复核同人版，可从对应 Release 解压成品，以 `-Day`、`-Night` 分别指定包内 `themes/background.png` 和 `themes/dark/background.png`。这两个参数对应本版固定的缪尔赛思预设。请勿将未获许可的私人素材或账号文件提交到源码仓库。
+调好后点 **保存布局**。按 <kbd>Esc</kbd> 可放弃这次调整。[微调、联动与恢复默认](docs/guide.md#调整窗口布局)
 
-## 致谢与许可
+待会儿要专心读一长段代码？打开 **专注模式**，我和左边的标志、额度条就先让一让。关掉它，我们还在你刚才挑好的位置。
 
-自编代码和原创银杏图案采用 [MIT](LICENSE)。感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin)、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 和 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme)。
+## 那两排小格子，记的是什么？
 
-**《明日方舟》游戏素材不随代码授权。** 缪尔赛思形象与立绘、莱茵生命及生态科标志等权利归鹰角网络及相关权利人所有。本作品为非官方同人制作，仅供个人学习和非商业交流。声明不能代替素材授权。详见[第三方声明和许可](THIRD_PARTY_NOTICES.md)。
+博士，你写起代码来太容易入神了。我把**剩余额度**放在你一抬眼就能看见的地方。上面一排看 5 小时，下面一排看一周。重置时间就写在进度条下方。
+
+如果看到“—”，先别急。那一项暂时没读到。**缺一条观测记录，和测出来恰好是零，可是两回事呀。** [了解额度来源](docs/guide.md#查看额度)
+
+## 离开温室前，再看一眼窗边
+
+把客户端切到深色试试。暖白换成了深青，衣摆上那片细细的网点还在。至于我悄悄留下的那点金色……嗯，发饰上算一处。再找找？
+
+我还在[离线工坊](docs/guide.md#制作自己的主题)里放了一枝银杏。你也可以拖进自己的立绘，调好位置和颜色，导出 4K PNG，再用 `Apply.cmd` 把画面和布局一起带到桌面。
+
+下次来，换你带我参观啦，博士。
+
+---
+
+### 许可与致谢
+
+LeafVein 自编代码和原创银杏图案采用 [MIT 许可](LICENSE)。感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin) 的桌面适配、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径，以及 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme) 提供的设计参考。
+
+**游戏素材和开屏短片不随代码授权。** 缪尔赛思形象与立绘、莱茵生命及生态科标志等权利归鹰角网络及相应权利人所有。《晨露》使用原创水声与玻璃声效，未使用游戏原声，片中工作区为示意画面。
+
+本页导览为原创同人文案，项目未经官方背书，仅供个人学习和非商业交流。署名与声明不能代替授权。[第三方声明与素材使用范围](THIRD_PARTY_NOTICES.md)

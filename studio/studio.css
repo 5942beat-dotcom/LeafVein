@@ -106,3 +106,7 @@ dialog button.option{display:flex;width:100%;justify-content:flex-start;text-ali
 @media(max-width:970px){.top{padding:0 18px}.tools button{font-size:12px;padding:0 8px;gap:4px}.stage nav .tabs button{padding:0 9px}.product{display:none}}
 @media(max-width:800px){.workspace{display:block;height:auto}.top{padding:0 12px;gap:5px;height:60px}.top .brand{font-size:19px}.brand svg{width:25px}.tools{gap:2px}.top .ic{display:none}.tools .primary{min-width:52px;margin-left:0}.stage{height:clamp(380px,74vw,630px);grid-template-rows:55px 1fr 38px}.stage nav .tabs button{padding:0 6px;font-size:12px}.stage nav button .ic{display:none}#fullscreen .ic{display:inline}footer .mono{display:none}footer{font-size:10px}.panel{padding:14px 24px}.source{justify-content:center}.workspace aside{border-top:1px solid var(--border)}}
 @media(prefers-reduced-motion:reduce){*,*:before{transition:none!important}}
+@media(max-width:800px){
+  body:has(#leafvein-layout[data-editing]) .stage{position:fixed;inset:0;z-index:8;grid-template-rows:0 minmax(0,44dvh) 0;height:100dvh}
+  body:has(#leafvein-layout[data-editing]) .stage :is(nav,footer){visibility:hidden}
+}

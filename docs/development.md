@@ -1,0 +1,77 @@
+[叶脉首页](../README.md)　/　开发说明
+
+# 从源码运行叶脉
+
+源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.2.0-beta.1)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+
+## 构建离线工坊
+
+在仓库根目录执行以下命令。需要 Node.js 22.4 或更新版本，无需安装 npm 包。
+
+```powershell
+node tools/studio.mjs dist
+```
+
+用 Edge 或 Chrome 打开 `dist/Studio.html`。单文件已包含排版逻辑、样式和声明，可以离线使用。要在工坊中载入同人版固定预设，可在输出目录后依次传入对应发行包中的暖白、深青 PNG 路径。工坊可预览双环动效和布局，构建时不会把开屏视频嵌入 HTML。
+
+## 运行桌面版
+
+需要 Windows x64、[兼容的商店应用](guide.md#开始之前)和带 OpenJS 官方签名的 Node.js。确认 `node.exe` 在 PATH 中，然后运行 `.\Start.cmd`。请用同一目录下的 `.\Restore.cmd` 退出。
+
+| 目录 | 可以从哪里入手 |
+| --- | --- |
+| `studio/` | 布局规则、窗口控件、工坊画布、PNG 布局参数与静态主题导出 |
+| `engine/` | Windows 入口、独立窗口校验、壁纸适配与可选额度读取 |
+| `themes/` | 默认壁纸、浅深两版样式和 Codex 配色 |
+| `tools/` | 单文件工坊和 Windows 发行包构建脚本 |
+
+## 验证改动
+
+```powershell
+node --test tests/*.test.mjs
+node engine/scripts/injector.mjs --self-test --port 9437
+```
+
+已安装 Python、Playwright 及其 Chromium 浏览器时，可以对刚生成的工坊运行离线测试。
+
+```powershell
+python tests/studio.py dist/Studio.html
+python tests/layout.py dist/Studio.html
+```
+
+这项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。它使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
+
+## 构建 Windows 包
+
+使用 PowerShell 7.2 或更新版本。将 [Node.js 24.24.0 官方 Windows x64 可执行文件](https://nodejs.org/dist/v24.24.0/win-x64/node.exe) 放在 `runtime/node.exe`。脚本会核对 SHA-256 和 OpenJS 签名。
+
+```powershell
+./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build
+```
+
+选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。
+
+复核同人版时，可将发行包中的成品目录路径赋给 `$edition`，同时提供两张壁纸。以下示例假设目录名为 `edition`。
+
+```powershell
+$edition = './edition'
+./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build-edition -Day "$edition/themes/background.png" -Night "$edition/themes/dark/background.png"
+```
+
+这两个参数对应缪尔赛思固定预设，均需 3840 × 2160 的成品 PNG。日常更换图片可直接使用[离线工坊](guide.md#制作自己的主题)。
+
+### 随 Windows 包附带开屏短片
+
+如需在本机复现两段开屏，请在仓库外准备一个目录，同时放入 `short.mp4`（6 秒）和 `full.mp4`（14 秒）。[桌面端](../engine/scripts/opening.mjs)读取的单个 MP4 文件不能超过 48 MiB。将该目录传给可选参数 `-Cinema`。下面的示例沿用上文的 `$edition` 和两张 PNG。
+
+```powershell
+./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build-cinema -Day "$edition/themes/background.png" -Night "$edition/themes/dark/background.png" -Cinema ../cinema
+```
+
+完成后，在桌面窗口的 **叶脉设置** 中分别预览两段短片，检查音量、静音和跳过，再切换对话，确认开屏没有重播。请将视频文件留在本机，不要提交到 Git。分享构建产物前请先核对[素材使用范围](../THIRD_PARTY_NOTICES.md)。
+
+## 参考与许可
+
+布局交互参考了 [Penpot 的图层分组](https://help.penpot.app/user-guide/designing/layers/)、[Moveable 的拖动与缩放](https://github.com/daybrush/moveable)和 [W3C 的拖动替代操作指引](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)。窗口使用原生控件实现，未引入这些项目的代码。调研中核对了 [Penpot 的 MPL 2.0](https://github.com/penpot/penpot/blob/develop/LICENSE)、[Moveable 的 MIT](https://github.com/daybrush/moveable/blob/master/LICENSE) 和 [react-rnd 的 MIT](https://github.com/bokuweb/react-rnd/blob/master/LICENSE)。
+
+仓库中实际使用的第三方代码、图形及其许可见[第三方声明](../THIRD_PARTY_NOTICES.md)。提交改动时请保留相关署名。分享工程和截图前，请检查原图授权、账号资料和私人工作区内容。

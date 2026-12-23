@@ -1,0 +1,68 @@
+/* In the wide layout the leaf sits entirely in the right margin. The tab
+   on a narrow window sits above the send controls and opens the same menu. */
+.trigger{opacity:.91;color:var(--teal);box-shadow:0 2px 9px #223a3010;border-radius:11px}
+.trigger svg{width:18px;height:18px}
+.trigger:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--mint);border-color:color-mix(in srgb,var(--teal) 35%,var(--paper))}
+.trigger[data-small]{width:23px;min-height:37px;border-radius:10px 0 0 10px;border-right:0}
+.trigger[data-small] svg{width:15px;height:15px}
+.menu::backdrop,:host([data-dark]) .menu::backdrop{background:transparent}
+.menu .dock{display:flex;flex-direction:column;position:absolute;right:var(--dock-right,16px);bottom:var(--dock-bottom,58px);
+  width:min(348px,calc(100% - 20px));max-height:calc(100% - 12px - var(--dock-bottom,58px));overflow:hidden;isolation:isolate;
+  background:var(--paper);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:18px}
+.menu header{cursor:auto;height:62px;background:linear-gradient(130deg,var(--mint),var(--paper) 68%)}
+.menu .mark{color:var(--on);background:var(--solid)}
+.menu .content{padding:2px 21px 17px}
+.menu .switch,.menu #lv-edit{min-height:39px;font-size:14px;gap:10px}
+.menu .switch svg,.menu #lv-edit svg{width:17px;height:17px;color:var(--teal)}
+.menu #lv-edit{margin:0 -7px;padding:0 7px;width:calc(100% + 14px);justify-content:flex-start}
+.menu kbd{font:12px/1.3 "Segoe UI",sans-serif;color:var(--muted);margin-left:auto;letter-spacing:.03em}
+.menu #lv-edit svg:last-child{width:13px;color:var(--muted)}
+.menu .note,.menu .summary,.menu .saved{color:var(--muted);font-size:12px;line-height:1.55}
+.menu .note{margin:0 0 1px 27px}
+.menu hr{margin:17px 0 13px}
+.menu .caption{font-weight:600;font-size:14px;margin-bottom:9px}
+.menu .caption button{font-size:13px;gap:5px;font-weight:500;padding:0 5px}
+.menu #lv-preview svg{width:14px;fill:currentColor}
+.menu .tabs{padding:4px;border-radius:11px}
+.menu .tabs button{font-size:13px;min-height:32px}
+.menu .summary{margin:9px 1px 0}
+.audio{margin:9px 0 0}
+.audio .row{gap:10px;margin:0 0 -3px 27px}
+.audio .row>label{width:auto;color:var(--muted);font-size:12px}
+.audio .number{width:34px;text-align:right;color:var(--teal);font:13px Consolas,monospace}
+.menu footer{padding:12px 20px}
+.menu .saved{display:flex;align-items:center;gap:7px;font-size:12px}
+.menu .saved::before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:var(--teal)}
+.menu .warning::before{background:var(--accent)}
+#lv-done{color:var(--on);background:var(--solid);font-weight:600;margin-left:auto;min-height:33px;padding:0 18px}
+#lv-done:hover{filter:brightness(1.1)}
+.toast{position:absolute;right:18px;bottom:63px;max-width:min(336px,calc(100% - 30px));padding:12px 17px;
+  background:var(--paper);color:var(--ink);font-size:13px;border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow)}
+.cinema{background:var(--paper);isolation:isolate;contain:strict}
+.cinema::backdrop,:host([data-dark]) .cinema::backdrop{background:transparent}
+.cinema video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0}
+.cinema[data-playing] video{opacity:1}
+.waiting{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;
+  font-size:13px;letter-spacing:.04em;color:var(--teal)}
+.cinema[data-playing] .waiting{display:none}
+.projection-tools{position:absolute;right:20px;top:19px;display:flex;align-items:center;gap:7px}
+.projection-tools button{height:35px;color:#253c34;border:1px solid #17312a22;border-radius:30px;
+  background:rgba(255,255,255,.82);box-shadow:0 2px 5px #273e3014;font-size:13px}
+.projection-tools button:hover{background:#fff}
+.projection-tools .ico{width:35px}
+.projection-tools kbd{font:12px "Segoe UI",sans-serif;opacity:.75}
+.movie-track{position:absolute;left:0;bottom:0;right:0;height:2px}
+.movie-track div{height:100%;transform:scaleX(0);transform-origin:left;background:#307c6690}
+@media(prefers-reduced-motion:no-preference){
+  .menu[open] .dock{animation:unfold .18s ease-out}
+  @keyframes unfold{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .cinema video{transition:opacity .14s}
+}
+@media(max-height:360px){
+  .menu header{height:44px}.menu footer{padding:6px 18px}
+  .menu .dock{bottom:6px;max-height:calc(100% - 12px)}
+}
+@media(forced-colors:active){
+  .menu [aria-pressed=true]{outline:2px solid Highlight}
+  .menu .dock{border:1px solid ButtonText}
+}

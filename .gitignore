@@ -1,6 +1,7 @@
 /dist/
 /build/
 /runtime/
+/cinema/
 /.cache/
 /node_modules/
 *.leafvein.json

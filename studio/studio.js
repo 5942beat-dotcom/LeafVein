@@ -23,6 +23,13 @@ const defaultFor=source=>({source,tone:'light',opacity:source==='print'?100:sour
 let state=defaultFor(data.plate?'print':'ginkgo'),reference=null,nightPlate=null,portrait=null,view='app',playback=null,previewURL='',notice=0,paintId=0,requestId=0;
 const panel=rhineUsagePanel(true);
 panel.mount();
+const windowLayout=leafWindowLayout({
+  studio:true,css:data.layoutCss,
+  beforeOpen:()=>{playback?.finish();selectView('app')},
+  onSave:()=>message('已应用到预览。保存工程或导出 PNG 可带走布局。')
+});
+windowLayout.mount();
+$('layout').onclick=windowLayout.open;
 panel.paint({status:'ready',at:Date.now(),five:{remaining:72,reset:null},week:{remaining:36,reset:null}});
 const resetLabels=['14:30 重置','周日 11:30 重置'];
 document.querySelectorAll('.rl09-reset').forEach((e,i)=>e.textContent=resetLabels[i]);
@@ -42,6 +49,7 @@ function resize(){
   const k=Math.min(place.clientWidth/w,place.clientHeight/h);
   device.style.width=w*k+'px';device.style.height=h*k+'px';
   p.style.transform='scale('+k+') translate('+(-x)+'px,'+(-y)+'px)';
+  windowLayout.refresh();
 }
 new ResizeObserver(resize).observe($('drop'));
 function selectView(next){
@@ -69,6 +77,7 @@ function present(replay=false){
       if(previewURL)URL.revokeObjectURL(previewURL);
       previewURL=url;$('projection').dataset.tone=tone;
       $('projection').style.setProperty('--dream-skin-art','url("'+url+'")');
+      windowLayout.refresh();
       window.ready=true;if(replay&&!matchMedia('(prefers-reduced-motion:reduce)').matches)start();
     }catch(e){URL.revokeObjectURL(url);report(e)}
   });
@@ -149,6 +158,7 @@ async function openProject(file){
   const next=defaultFor(s.source);
   for(const key of Object.keys(next))next[key]=s[key];
   const custom=next.source==='custom'?await decode(p.picture):null;
+  windowLayout.load(p.layout);
   if(custom)portrait=custom;
   state=next;updateControls();present();message('已载入工程。');
 }
@@ -167,7 +177,7 @@ document.addEventListener('drop',e=>{
 $('save').onclick=()=>{
   const custom=state.source==='custom';
   if(custom&&!confirm('工程会包含原立绘。请保存在自己的设备上，转发前先确认素材授权。'))return;
-  const file={version:'leafvein/1',settings:state,picture:custom?portrait.img.src:null};
+  const file={version:'leafvein/1',settings:state,layout:windowLayout.snapshot(),picture:custom?portrait.img.src:null};
   saveBlob(new Blob([JSON.stringify(file)],{type:'application/json'}),'LeafVein.leafvein.json');
 };
 $('meter').onchange=()=>{state.meter=$('meter').checked;selectView('app');document.querySelector('.rl09-usage').hidden=!state.meter};
@@ -187,8 +197,8 @@ $('copy').onclick=async()=>{
   catch{showDialog('复制配色','<p>请复制下列全部文字，在 Codex 的外观设置中导入。</p><textarea readonly rows="6" style="width:100%"></textarea>');const a=document.querySelector('textarea');a.value=text;a.select()}
 };
 $('export').onclick=()=>{
-  const modes=[['wallpaper','image','4K 壁纸 · PNG','用 Apply.cmd 应用，保留启动动效和可选额度。'],['colors','copy','Codex 配色 · TXT','原生外观参数，不包含壁纸。'],['skin','box','静态主题 · ZIP','适用于 Codex Dynamic Skin 三文件格式。']];
-  showDialog('导出当前主题','<p>仅导出设计。不会包含工作区示意、额度或账号信息。</p>'+modes.map(([id,pic,title,note])=>'<button class="option" data-out="'+id+'">'+icon(pic)+'<span>'+title+'<small>'+note+'</small></span></button>').join(''));
+  const modes=[['wallpaper','image','4K 壁纸 · PNG','用 Apply.cmd 导入，窗口布局同时生效。'],['colors','copy','Codex 配色 · TXT','只包含客户端原生配色。'],['skin','box','静态主题 · ZIP','三文件格式。其他工具可能忽略布局参数。']];
+  showDialog('导出当前主题','<p>PNG 将窗口布局存为附加参数，普通看图软件显示原始排版。导出文件不含示例界面、额度数字或账号信息。</p>'+modes.map(([id,pic,title,note])=>'<button class="option" data-out="'+id+'">'+icon(pic)+'<span>'+title+'<small>'+note+'</small></span></button>').join(''));
   document.querySelectorAll('[data-out]').forEach(b=>b.onclick=async()=>{
     $('dialog').close();
     try{present();await exportCurrent(b.dataset.out);message('已提交给浏览器下载。')}catch(e){report(e)}

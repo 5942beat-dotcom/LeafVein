@@ -78,7 +78,9 @@ function Get-LeafIdentity($target){
   return Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex
 }
 function Test-LeafRender($identity){
-  $out=& $node $injector --verify --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms 5500
+  # A cold app can replace its initial surface while the theme attaches.
+  # Verification returns as soon as the expected revision is ready.
+  $out=& $node $injector --verify --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms 12000
   if(!$out){return $false}
   $report=($out -join [Environment]::NewLine)|ConvertFrom-Json
   foreach($item in @($report.targets)){

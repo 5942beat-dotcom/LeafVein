@@ -1758,8 +1758,11 @@
   const suspendMotion = () => { pageSuspended = true; refreshMotion(); };
   const resumeMotion = () => { pageSuspended = false; refreshMotion(); };
 
-  const rl09Startup = rl09Entry ? rhineEntry(artUrl) : null;
   const rl09Usage = rl09Entry && leafVeinMeter ? rhineUsagePanel() : null;
+  const leafLayout = rl09Entry ? leafWindowLayout({
+    css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+THEME.artKey,
+    desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter}
+  }) : null;
   const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {
     if (window[DISABLED_KEY]) return;
     const root = document.documentElement;
@@ -1770,8 +1773,8 @@
     if (partPass) {
       refreshParts();
       refreshPredicates();
-      rl09Startup?.start();
       rl09Usage?.mount();
+      leafLayout?.mount();
     }
     if (scopePass) refreshScope();
   };
@@ -1779,7 +1782,7 @@
   const cleanup = () => {
     const state = window[STATE_KEY];
     if (state?.installToken !== installToken) return false;
-    rl09Startup?.finish();
+    leafLayout?.remove();
     rl09Usage?.remove();
     window[DISABLED_KEY] = true;
     const root = document.documentElement;
@@ -1894,6 +1897,7 @@
   window[STATE_KEY] = {
     ensure,
     rl09Usage,
+    opening:leafLayout?.opening,
     cleanup,
     rootObserver,
     partObserver,

@@ -23,6 +23,9 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
 }
 .rl09-usage .rl09-stats {
   position:absolute;
+  transform:translate(var(--lv-meter-x,0px),var(--lv-meter-y,0px)) scale(var(--lv-meter-s,1));
+  opacity:var(--lv-meter-a,1);
+  --lv-end:var(--lv-meter-a,1);
   top:17.65%;
   left:13.28125%;
   width:clamp(min(74cqw,124px),41.5cqw,202px);

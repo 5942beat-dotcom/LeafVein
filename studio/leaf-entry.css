@@ -13,7 +13,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell=
 }
 @keyframes rl09-appear {
   0%,17% {opacity:0}
-  96%,100% {opacity:1}
+  96%,100% {opacity:var(--lv-end,1)}
 }
 @media (prefers-reduced-motion:no-preference) {
   html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-rl09-entry="wait"]::before,
