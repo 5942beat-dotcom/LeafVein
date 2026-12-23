@@ -80,7 +80,7 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   modesRow.setAttribute('role','group');modesRow.setAttribute('aria-label','开屏动效');
   const choices={off:'关闭',trace:'双环',short:'6 秒',full:'14 秒'};
   const descriptions={off:'下次打开时直接进入工作区。',trace:'双环描出，档案渐显 · 约 2.8 秒',
-    short:'晨露 · 眨眼敬礼，指尖泛起水波。',full:'晨露 · 从回眸到流形带出工作区。'};
+    short:'晨露 · 眨眼敬礼，回到工作区时描出双环。',full:'晨露 · 流形带出工作区，左上角双环随之描出。'};
   for(const [id,name] of Object.entries(choices)){
     const choice=button(modesRow,'mode-'+id,name);
     choice.disabled=!['trace','off',...modes].includes(id);
@@ -140,7 +140,12 @@ function leafSettings(ui,{artUrl,modes,meter},{watch,enable,queue}){
   const saved=el('span',foot,'saved');saved.setAttribute('role','status');
   button(foot,'done','完成');
   const toast=el('div',root,'toast');toast.setAttribute('role','status');toast.hidden=true;
-  const movie=leafMovie(ui,{watch,finished:(preview,error)=>{
+  const movie=leafMovie(ui,{watch,prepareMark(){
+    if(disposed||quiet||reduced.matches||!artUrl)return;
+    trace=rhineEntry(artUrl,true);
+    trace?.hold();
+    return trace;
+  },finished:(preview,error)=>{
     if(preview&&!disposed&&!document.hidden){open();get('preview').focus({preventScroll:true})}
     if(error)message(error);
   }});

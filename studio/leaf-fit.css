@@ -56,8 +56,9 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::
   opacity:var(--lv-logo-a,1);
   --lv-end:var(--lv-logo-a,1);
   background-position: 20.83333333% center;
-  mask-image: linear-gradient(to bottom, transparent, black 4%, black 51%, transparent 91%),
-              linear-gradient(to right, transparent, black 11%, black 77%, transparent);
+  --lv-left-mask:linear-gradient(to bottom, transparent, black 4%, black 51%, transparent 91%),
+                 linear-gradient(to right, transparent, black 11%, black 77%, transparent);
+  mask-image:var(--lv-left-mask);
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::after{
   right: 15px;
@@ -75,7 +76,11 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   transform-origin:center;
   background-size: 1920% auto;
   background-position: 19.643% 12.8%;
-  mask-image: radial-gradient(ellipse 50% 42%,black 77%,transparent 96%);
+  --lv-left-mask:radial-gradient(ellipse 50% 42%,black 77%,transparent 96%);
+  mask-image:var(--lv-left-mask);
+  /* Same 100 x 86 crop in the 384 x 864 left strip, starting at (37.5,19.2). */
+  --lv-trace-size:384% auto;
+  --lv-trace-origin:13.2% 2.47%;
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact]::after{
   right: 8px;

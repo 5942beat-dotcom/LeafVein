@@ -79,24 +79,53 @@ def verify_handoff(movie, video):
     expect(movie.locator(".film-crest")).to_have_css("opacity", "0")
     assert movie.evaluate("""() => wave.length>=2 && wave.at(-1).radius>wave[0].radius
         && wave.every(s=>s.ready>=2&&Math.abs(s.dx)<1.1&&Math.abs(s.dy)<1.1&&s.gap<2)""")
+    assert movie.evaluate("""() => {
+        const p=document.getElementById('leafvein-print');
+        return getComputedStyle(p,'::before').opacity==='0' && getComputedStyle(p,'::after').opacity==='1';
+    }""")
+
+
+def verify_mark(page):
+    """The left mark starts once, outside the modal, and outlasts audio cleanup."""
+    paper = page.locator("#leafvein-print")
+    expect(paper).to_have_attribute("data-rl09-entry", "mark", timeout=1500)
+    assert paper.evaluate("""p => getComputedStyle(p,'::before').maskImage.includes('blob:')
+        && getComputedStyle(p,'::after').animationName==='none'
+        && !document.querySelector('section').shadowRoot.getElementById('lv-cinema').open""")
+    page.evaluate("settings.start()")
+    expect(paper).not_to_have_attribute("data-rl09-entry", "mark", timeout=4000)
+    assert page.evaluate("entries.splice(0)") == ["hold", "mark", None]
+    assert paper.evaluate("""p => !getComputedStyle(p,'::before').maskImage.includes('blob:')
+        && getComputedStyle(p,'::before').opacity==='1'""")
 
 
 def install(page, folder):
     studio = folder / "studio"
     css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
-    for name in ["layout-ui.js", "framing.js", "movie.js", "settings.js"]:
+    for name in ["layout-ui.js", "framing.js", "leaf-intro.js", "movie.js", "settings.js"]:
         page.add_script_tag(path=studio / name)
-    page.evaluate("""css=>{
+    for name in ["leaf-fit.css", "leaf-entry.css"]:
+        page.add_style_tag(path=studio / name)
+    page.evaluate("""([css,artUrl])=>{
+        Object.assign(document.documentElement.dataset,{dreamSkin:'active',dreamUi:'wallpaper-only'})
+        const print=document.createElement('div')
+        print.id='leafvein-print'
+        print.style.inset='0'
+        print.style.setProperty('--dream-skin-art','url("'+artUrl+'")')
+        document.body.prepend(print)
+        window.entries=[]
+        new MutationObserver(()=>entries.push(print.getAttribute('data-rl09-entry')))
+            .observe(print,{attributeFilter:['data-rl09-entry']})
         localStorage.setItem('leafvein.startup.v1', JSON.stringify({mode:'short',sound:false,volume:45}))
         window.calls=[]
         window.__leafVeinOpeningReady=action=>calls.push(action)
         const ui=leafLayoutUI(document.querySelector('section'),css)
         const watch=(where,name,handler,opt)=>where.addEventListener(name,handler,opt)
-        window.settings=leafSettings(ui,{modes:['short','full']},{watch,enable(){},queue(){}})
+        window.settings=leafSettings(ui,{artUrl,modes:['short','full']},{watch,enable(){},queue(){}})
         window.opening=settings.opening
         settings.position({left:0,top:0,w:innerWidth,h:innerHeight})
         settings.start()
-    }""", css)
+    }""", [css, (folder / "themes/background.png").as_uri()])
 
 
 def cold_launch(page, site, folder):
@@ -295,6 +324,7 @@ def exercise(page, folder):
     expect(movie).to_be_hidden(timeout=8000)
     page.locator("main button").click(timeout=800)
     assert page.evaluate("document.body.dataset.clicked") == "yes"
+    verify_mark(page)
     expect(video).to_have_count(0)
     ui("trigger").click()
     assert ui("frame-auto").get_attribute("aria-pressed") == "true" and ui("live").is_checked()
@@ -327,10 +357,27 @@ def exercise(page, folder):
     assert video.evaluate("v=>!v.muted")
     expect(ui("toggle-sound").locator(".invite").first).to_be_hidden()
     expect(ui("settings")).to_be_visible(timeout=16000)
+    verify_mark(page)
     expect(video).to_have_count(0)
     assert ui("sound").is_checked()
     ui("live").click()
     ui("frame-cover").click()
+    # A fade hands off at the media end. Escape during the film cancels
+    # the pending entrance and restores the existing artwork immediately.
+    ui("mode-short").click()
+    for skip in [True, False]:
+        ui("preview").click()
+        feed(page, folder / "cinema/short.mp4")
+        expect(movie).to_have_attribute("data-playing", "")
+        if skip:
+            page.keyboard.press("Escape")
+            expect(ui("settings")).to_be_visible()
+            assert page.evaluate("entries.splice(0)") == ["hold", None]
+        else:
+            video.evaluate("v=>{v.currentTime=v.duration-1}")
+            expect(ui("settings")).to_be_visible(timeout=8000)
+            verify_mark(page)
+    ui("mode-full").click()
     ui("preview").click()
     assert page.evaluate("""() => {
         window.previous=opening.receiver(opening.take().id)
@@ -358,6 +405,7 @@ def exercise(page, folder):
     expect(video).to_have_count(0)
     saved = page.evaluate("JSON.parse(localStorage.getItem('leafvein.startup.v1'))")
     assert saved["frame"] == "cover" and not saved["live"]
+    assert page.evaluate("entries") == []
     page.evaluate("settings.remove()")
 
 
@@ -378,4 +426,4 @@ if __name__ == "__main__":
         exercise(page, root)
         assert not errors, errors
         browser.close()
-        print("PASS opening, landing, resize, audio fallback, handoff, preferences, trusted dialog request and cleanup")
+        print("PASS opening, landing, resize, audio fallback, both workspace marks, skip, preferences and cleanup")

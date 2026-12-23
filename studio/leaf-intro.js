@@ -40,16 +40,27 @@ function rhineEntry(artURL, replay=false) {
     if(mask)URL.revokeObjectURL(mask);
     mask=null; main=null;
   };
+  // A movie can cover the print for several seconds. Keep just the left
+  // group in reserve so the water reveals the portrait in its final place.
+  function hold(){
+    if(done||starting)return;
+    const el=document.getElementById('leafvein-print');
+    if(!el||media.matches||document.hidden){finish();return}
+    main=el;
+    main.setAttribute('data-rl09-entry','hold');
+  }
   function start(){
     if(done||starting)return;
     const el=document.getElementById('leafvein-print');
+    const markOnly=!!main;
+    if(markOnly&&main!==el){finish();return}
     if(!el)return;
     if(media.matches){document[seen]=duration;finish();return}
     if(document.hidden)return;
     document[seen]=duration;
     main=el;
     starting=true;
-    main.setAttribute('data-rl09-entry','wait');
+    if(!markOnly)main.setAttribute('data-rl09-entry','wait');
     timer=setTimeout(finish,1300);
     const image=new Image();
     image.src=artURL;
@@ -59,16 +70,16 @@ function rhineEntry(artURL, replay=false) {
       mask=URL.createObjectURL(new Blob([rhineTrace(duration)],{type:'image/svg+xml'}));
       main.style.setProperty('--rl09-length',duration+'ms');
       main.style.setProperty('--rl09-trace','url("'+mask+'")');
-      main.setAttribute('data-rl09-entry','play');
+      main.setAttribute('data-rl09-entry',markOnly?'mark':'play');
       clearTimeout(timer);
       timer=setTimeout(finish,duration+120);
     }).catch(finish);
   }
   function onVisibility(){
-    if(document.hidden && starting)finish();
-    else if(!document.hidden)start();
+    if(document.hidden && main)finish();
+    else if(!document.hidden&&!main)start();
   }
   document.addEventListener('visibilitychange',onVisibility);
   media.addEventListener('change',finish);
-  return {start,finish};
+  return {hold,start,finish};
 }

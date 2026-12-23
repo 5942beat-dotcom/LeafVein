@@ -14,20 +14,18 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:n
   96%,100% {opacity:var(--lv-end,1)}
 }
 @media (prefers-reduced-motion:no-preference) {
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="wait"]::before,
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:is([data-rl09-entry="wait"],[data-rl09-entry="hold"])::before,
   html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="wait"]::after {
     opacity:0;
   }
   html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-rl09-entry="play"]::after {
     animation: rl09-appear var(--rl09-length) cubic-bezier(.35,.09,.31,1) backwards;
   }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact])[data-rl09-entry="play"]::before {
-    mask-image:var(--rl09-trace);
-    mask-size:100% 100%;
+  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:is([data-rl09-entry="play"],[data-rl09-entry="mark"])::before {
+    mask-image:var(--rl09-trace),var(--lv-left-mask);
+    mask-size:var(--lv-trace-size,100% 100%),100% 100%;
+    mask-position:var(--lv-trace-origin,center),center;
     mask-mode:alpha;
     mask-repeat:no-repeat;
-  }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact][data-rl09-entry="play"]::before {
-    animation: rl09-appear calc(var(--rl09-length) * .60) ease-out;
   }
 }

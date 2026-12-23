@@ -80,7 +80,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   .rl09-usage .rl09-stats {display:none}
 }
 @media (prefers-reduced-motion:no-preference) {
-  #leafvein-print[data-rl09-entry="wait"] .rl09-usage {opacity:0}
-  #leafvein-print[data-rl09-entry="play"] .rl09-usage .rl09-stats {animation:rl09-appear calc(var(--rl09-length) * .32) ease-out calc(var(--rl09-length) * .68) backwards}
+  #leafvein-print:is([data-rl09-entry="wait"],[data-rl09-entry="hold"]) .rl09-usage {opacity:0}
+  #leafvein-print:is([data-rl09-entry="play"],[data-rl09-entry="mark"]) .rl09-usage .rl09-stats {animation:rl09-appear calc(var(--rl09-length) * .32) ease-out calc(var(--rl09-length) * .68) backwards}
   .rl09-usage .rl09-fill {transition:width 550ms cubic-bezier(.27,.1,.32,1)}
 }

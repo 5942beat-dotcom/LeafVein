@@ -125,7 +125,7 @@ function leafArrival(css,modes){
 
 // A short-lived local movie. The browser gets bytes only for the requested
 // cut. Skipping it invalidates pending chunks and immediately frees the player.
-function leafMovie(ui,{watch,finished}){
+function leafMovie(ui,{watch,finished,prepareMark}){
   const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=ui.plate||leafFilmPlate(ui);
   const motion=matchMedia('(prefers-reduced-motion: no-preference)');
   const problem='这次未能播放《晨露》。请检查 cinema 文件夹，或改用双环。';
@@ -141,9 +141,16 @@ function leafMovie(ui,{watch,finished}){
     job.needsGesture=false;
     updateSound();
   }
+  // Transfer the prepared mark to the workspace once, even when the
+  // animation ends before the audio or a resize replaces the water effect.
+  function enterWorkspace(current){
+    current.mark?.start();
+    current.mark=null;
+  }
   function stop(error='',resume=true){
     if(!job)return;
     const prev=job;job=null;
+    prev.mark?.finish();
     clearTimeout(prev.timer);
     clearTimeout(prev.paintTimer);
     cancelAnimationFrame(prev.waterFrame);
@@ -252,6 +259,7 @@ function leafMovie(ui,{watch,finished}){
         if(current!==job||effects!==current.effects||current.handedOff)return;
         current.handedOff=true;
         current.observer.disconnect();
+        enterWorkspace(current);
         screen.close();
         if(current.preview){
           current.preview=false;
@@ -301,6 +309,7 @@ function leafMovie(ui,{watch,finished}){
     const reveal=()=>{
       if(current!==job||current.shown)return;
       current.shown=true;
+      current.mark=prepareMark?.();
       clearTimeout(current.paintTimer);
       unseal(current);
       screen.setAttribute('data-playing','');
@@ -314,7 +323,12 @@ function leafMovie(ui,{watch,finished}){
     };
     v.onwaiting=()=>current.effects?.forEach(effect=>{if(effect.playState!=='finished')effect.pause()});
     v.ontimeupdate=sync;
-    v.onended=()=>{if(current===job)stop()};
+    v.onended=()=>{
+      if(current!==job)return;
+      // Without a live aperture the original film fades to the workspace.
+      enterWorkspace(current);
+      stop();
+    };
     v.onerror=()=>{if(current===job)stop(problem)};
     v.onplaying=()=>{
       if(current!==job)return;
