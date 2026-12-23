@@ -6,7 +6,8 @@ param(
   [ValidateSet('Ask','On','Off')][string]$Meter='Ask',
   [string]$ImageFile,
   [switch]$AcknowledgeLocalDebugging,
-  [switch]$ConfirmClose
+  [switch]$ConfirmClose,
+  [ValidatePattern('^[0-9]+-[0-9]+$')][string]$ExpectedOwner
 )
 $ErrorActionPreference='Stop'
 # Windows PowerShell 5.1 propagates -WhatIf to Get-FileHash. Its internal
@@ -69,8 +70,9 @@ function Read-LeafState {
 }
 function Show-LeafQuestion($text,$buttons){
   Add-Type -AssemblyName System.Windows.Forms
+  $initial=if($buttons -eq 'YesNo'){'Button2'}else{'Button1'}
   return [System.Windows.Forms.MessageBox]::Show($text,'LeafVein',[System.Windows.Forms.MessageBoxButtons]$buttons,
-    [System.Windows.Forms.MessageBoxIcon]::Information)
+    [System.Windows.Forms.MessageBoxIcon]::Information,[System.Windows.Forms.MessageBoxDefaultButton]$initial)
 }
 function Get-LeafIdentity($target){
   $now=Get-ProfileOwner
@@ -79,10 +81,12 @@ function Get-LeafIdentity($target){
 }
 function Open-LeafWindow($target,$argsApp){
   $client=Get-Process -Id $target.ProcessId
-  $inTray=$client.MainWindowHandle -eq [IntPtr]::Zero
   $identity=Get-LeafIdentity $target
   if(!$identity){throw '没有可验证的主题窗口。请运行 Restore.cmd 检查并关闭独立窗口。'}
-  if($inTray){
+  # A tray-hidden window is still alive. Ask its owner to show it before
+  # falling back to app activation for a window actually closed by ChatGPT.
+  Show-LeafTrayWindow $client
+  if($client.MainWindowHandle -eq [IntPtr]::Zero){
     # A closed window can leave its owner in the tray. Wait only for the
     # original process to present a window, not a fixed delay per click.
     $null=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
@@ -122,6 +126,7 @@ function Stop-LeafWindow($target){
   if(!$now -or $p.HasExited -or $now.ProcessId -ne $p.Id -or $now.CreationDate -ne $target.CreationDate){
     throw '窗口已变化，未退出任何实例。'
   }
+  Show-LeafTrayWindow $p
   [void]$p.CloseMainWindow()
   if(!$p.WaitForExit(4500)){
     $force=$ConfirmClose -or (Show-LeafQuestion '主题窗口仍驻留在后台。只结束这个独立窗口来关闭调试端口？该窗口内未保存的内容可能丢失。' 'YesNo') -eq 'Yes'
@@ -155,6 +160,9 @@ try {
   try {$held=$lock.WaitOne(0)} catch [Threading.AbandonedMutexException] {$held=$true}
   if(!$held){throw 'LeafVein 正在处理另一个操作，请稍后重试。'}
   $target=Get-ProfileOwner
+  if($ExpectedOwner -and (!$target -or (Get-LeafOwnerKey (Get-Process -Id $target.ProcessId)) -cne $ExpectedOwner)){
+    throw '原来的叶脉窗口已退出，未操作其他窗口。'
+  }
   if($Action -eq 'Restore'){
     if($target){
       if(!$ConfirmClose -and (Show-LeafQuestion '请先保存工作。只退出 LeafVein 的独立窗口，保留日常 ChatGPT 窗口？' 'YesNo') -ne 'Yes'){return}
@@ -266,6 +274,8 @@ try {
     if(!$fresh -or $fresh.BrowserId -cne $id.BrowserId){throw '主题窗口已改变，请重试。'}
   }
   if(!$id){throw '没有可验证的主题窗口。请运行 Restore.cmd 检查并关闭独立窗口。'}
+  try {Start-LeafTray $target}
+  catch {Write-Warning ("托盘入口未启动。仍可用 Restore.cmd 退出。"+$_.Exception.Message)}
   if($previous -and $previous.browserId -ceq $id.BrowserId -and
      (Get-DreamSkinProcessStartedAt $previous.injectorPid) -ceq $previous.injectorStartedAt){
     if(Test-LeafRender $id){Write-Host 'LeafVein 已生效。';return}

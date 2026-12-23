@@ -32,10 +32,13 @@ node --test tests/*.test.mjs
 node engine/scripts/injector.mjs --self-test --port 9437
 powershell.exe -NoProfile -NonInteractive -File tests/listeners.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/shortcuts.test.ps1
+powershell.exe -NoProfile -NonInteractive -STA -File tests/shell.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -Inspect
 ```
 
 快捷方式测试只操作临时目录，实际调用 Windows Shell 打开一个写入标记的测试脚本。最后一条命令只统计本机可新建、替换、还原、移除及受保护的入口，不列出私人路径。
+
+托盘测试在交互式 Windows 桌面创建独立的临时窗口，检查系统托盘注册、唤回、窗口重建和退出清理，不操作真实聊天。发行包由 `tools/build-tray.ps1` 使用 PowerShell 7 自带的 Roslyn 和 Windows .NET Framework 生成 `engine/LeafVein.Tray.exe`。直接从源码启动时，`engine/Tray.ps1` 用 Windows PowerShell 加载同一组 C# 源文件。
 
 已安装 Python、Playwright 及其 Chromium 浏览器时，可以对刚生成的工坊运行离线测试。
 

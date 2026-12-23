@@ -75,16 +75,24 @@ $support=Join-Path (Split-Path -Parent $ctx.Launcher) 'engine'
 [void][IO.Directory]::CreateDirectory($support)
 $entry=Join-Path $support 'Desktop.ps1'
 [IO.File]::Copy((Join-Path $engine 'Desktop.ps1'),$entry)
-$fake='param([string]$Action)'+[Environment]::NewLine+'[IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "opened.ok"), $Action)'
+$fake=@'
+param([string]$Action,[string]$ExpectedOwner,[switch]$ConfirmClose)
+if($ExpectedOwner){$Action+=" $ExpectedOwner $($ConfirmClose.IsPresent)"}
+[IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "opened.ok"), $Action)
+'@
 [IO.File]::WriteAllText((Join-Path $support 'LeafVein.ps1'),$fake)
 Invoke-LeafShortcut $ctx (Get-LeafShortcut $ctx 'Desktop-LeafVein')
 $quiet=Get-LeafShortcut $ctx 'Desktop-LeafVein'
 $quietLink=(New-Object -ComObject WScript.Shell).CreateShortcut($quiet.Path)
+Assert-Result ($quietLink.IconLocation -match ('^'+[regex]::Escape($ctx.Executable)+',\s*0$')) 'desktop link keeps the original ChatGPT application icon'
 Assert-Result ($quiet.Action -eq 'Remove' -and $quietLink.WindowStyle -eq 7 -and
   $quietLink.TargetPath -ieq (Join-Path $PSHOME 'powershell.exe') -and
   $quietLink.Arguments -ceq ('-NoLogo -NoProfile -STA -WindowStyle Hidden -File "'+$entry+'"')) 'fixed Windows PowerShell host and quoted launcher'
 $proc=Start-Process -FilePath $quiet.Path -WindowStyle Hidden -PassThru -Wait -ErrorAction Stop
 Assert-Result ($proc.ExitCode -eq 0 -and [IO.File]::ReadAllText($marker) -ceq 'Open') 'the desktop wrapper opens the same application in a Chinese path with spaces'
+& $entry -Action Restore -ExpectedOwner '234-567'
+Assert-Result ([IO.File]::ReadAllText($marker) -ceq 'Restore 234-567 False') 'tray quit checks the same owner and never bypasses confirmation'
+Assert-Rejected {& $entry -Action Restore -ExpectedOwner '234-567 -ConfirmClose'} 'invalid owner token rejected'
 $other=Join-Path $root 'foreign.lnk'
 $testLink=(New-Object -ComObject WScript.Shell).CreateShortcut($other)
 $testLink.TargetPath=$quietLink.TargetPath

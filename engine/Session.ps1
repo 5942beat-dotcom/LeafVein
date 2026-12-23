@@ -18,6 +18,47 @@ function Test-ManagedReady($target) {
   if(!$now -or $now.ProcessId -ne $target.ProcessId -or $now.CreationDate -ne $target.CreationDate){return $false}
   return $null -ne (Get-DreamSkinVerifiedCdpIdentity -Port $port -Codex $codex -ExpectedPid $target.ProcessId)
 }
+function Get-LeafOwnerKey($client) {
+  if(!$client -or $client.HasExited){throw '叶脉窗口已退出。'}
+  return "$($client.Id)-$($client.StartTime.ToFileTimeUtc())"
+}
+function Test-LeafTray($client,[switch]$Wake) {
+  $name='Local\LeafVein-Tray-v1-'+(Get-LeafOwnerKey $client)
+  $signal=$null
+  if(![Threading.EventWaitHandle]::TryOpenExisting($name,[ref]$signal)){return $false}
+  try {
+    if($Wake){[void]$signal.Set()}
+    return $true
+  } finally {$signal.Dispose()}
+}
+function Show-LeafTrayWindow($client) {
+  # CloseMainWindow and the desktop launcher both need a visible HWND.
+  $client.Refresh()
+  if($client.MainWindowHandle -ne [IntPtr]::Zero -or !(Test-LeafTray $client -Wake)){return}
+  $wake=[Diagnostics.Stopwatch]::StartNew()
+  do {
+    Start-Sleep -Milliseconds 35
+    $client.Refresh()
+    if($client.HasExited){throw '原来的叶脉窗口已退出。'}
+  } while($client.MainWindowHandle -eq [IntPtr]::Zero -and $wake.ElapsedMilliseconds -lt 500)
+}
+function Start-LeafTray($target) {
+  $client=Get-Process -Id $target.ProcessId -ErrorAction Stop
+  try {
+    if(Test-LeafTray $client){return}
+    $entry=Join-Path $PSScriptRoot 'LeafVein.Tray.exe'
+    Assert-DreamSkinNoReparseComponents $entry
+    $argsTray=@((Get-LeafOwnerKey $client),$client.Path)
+    if(![IO.File]::Exists($entry)){
+      $dev=Join-Path $PSScriptRoot 'Tray.ps1'
+      Assert-DreamSkinNoReparseComponents $dev
+      if(![IO.File]::Exists($dev)){throw '缺少托盘助手，请重新解压完整的叶脉发行包。'}
+      $entry=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
+      $argsTray=@('-NoLogo','-NoProfile','-STA','-WindowStyle','Hidden','-File',$dev)+$argsTray
+    }
+    Start-Process -FilePath $entry -WindowStyle Hidden -ArgumentList (ConvertTo-DreamSkinArgumentLine $argsTray) -ErrorAction Stop
+  } finally {$client.Dispose()}
+}
 function Show-LeafVeinTrialWindow($target) {
   # Use only the verified trial PID. General package activation may select the daily window.
   $handle=(Get-Process -Id $target.ProcessId -ErrorAction Stop).MainWindowHandle
