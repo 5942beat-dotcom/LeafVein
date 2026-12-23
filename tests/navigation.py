@@ -97,12 +97,12 @@ async function swap(){
 </script>"""
 
 
-def load(base, temp, meter=True):
+def load(base, temp, meter=True, theme_dir=None):
     node = base / "runtime/node.exe"
     result = subprocess.run(
         [str(node) if node.exists() else "node", "--input-type=module", "-e",
          "import {loadPayload} from './engine/scripts/injector.mjs';"
-         "process.stdout.write((await loadPayload('./themes')).payload)"],
+         "process.stdout.write((await loadPayload(process.argv[1])).payload)", str(theme_dir or "./themes")],
         cwd=base, check=True, capture_output=True, encoding="utf8",
         env={**os.environ, "NODE_OPTIONS": "", "LOCALAPPDATA": str(temp / "profile"),
              "DREAMSKIN_COMPAT_PROFILE": "0", "LEAFVEIN_USAGE_CLI": "test" if meter else ""})
@@ -157,6 +157,22 @@ def verify_collapsed_sidebar(page, base, fixture, payload):
     page.evaluate("current().querySelector('header').dataset.testid='app-shell-header-context-menu-surface'")
     check(early, "?initialRoute=%2Favatar-overlay")
     assert not page.evaluate("!!window.readyForTheme")
+    # A new-document registration runs for embedded frames too. A DOM that
+    # resembles a workspace is insufficient, even on an app:// URL.
+    for url in ('app://-/viewer.html','app://tools/index.html','https://example.test/'):
+        page.evaluate(f"() => {{const location=new URL({json.dumps(url)});return {early}}}")
+        assert not page.evaluate("!!window.readyForTheme"), url
+    page.evaluate("""()=>{
+        const frame=document.createElement('iframe');
+        document.body.append(frame);
+        frame.contentDocument.body.innerHTML='<aside class="app-shell-left-panel"></aside><main data-app-shell-main-surface></main>';
+    }""")
+    frame = page.frames[-1]
+    assert frame.parent_frame == page.main_frame
+    frame.evaluate(f"() => {{const location=new URL('app://-/index.html');return {early}}}")
+    assert frame.evaluate("""() => !window.readyForTheme &&
+        !Object.hasOwn(window,'__CODEX_DREAM_SKIN_EARLY_GENERATION__')""")
+    page.evaluate("document.querySelector('iframe').remove()")
     check(early)
     assert page.evaluate("!!window.readyForTheme")
     page.evaluate(payload)

@@ -88,10 +88,10 @@ function rhineEntry(artURL, replay=false, reveal) {
     main=el;held=hold;
     main.setAttribute('data-rl09-entry',held?'hold':'wait');
     timer=setTimeout(finish,12000);
-    // The bundled night print can override the day's blob in CSS.
+    // Wait for the print currently painted on the workspace, including dark mode.
     const art=getComputedStyle(main,'::after').backgroundImage;
     const image=new Image();
-    image.src=art.startsWith('url("data:image/png;base64,')&&art.endsWith('")')?art.slice(5,-2):artURL;
+    image.src=art.startsWith('url("blob:')&&art.endsWith('")')?art.slice(5,-2):artURL;
     image.decode().then(()=>{
       if(!done)frame=requestAnimationFrame(paperFrame);
     }).catch(finish);

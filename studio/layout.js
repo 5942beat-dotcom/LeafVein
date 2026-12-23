@@ -108,7 +108,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     }
     return {...areaBox,logo,portrait,meter};
   }
-  function color(){
+  function syncAppearance(){
     const dark=studio?main.closest('.projection')?.dataset.tone==='dark':document.documentElement.dataset.dreamShell==='dark';
     if(host.hasAttribute('data-dark')!==dark)host.toggleAttribute('data-dark',dark);
   }
@@ -206,7 +206,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     present();
   }
   function present(){
-    color();
+    syncAppearance();
     const wasHidden=trigger.hidden;
     trigger.hidden=studio||!geo.w||!geo.h||dialog.open;
     positionControls();
@@ -267,7 +267,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
         geo=last;place(geo);present();
       }else update();
       if(switched)settings?.switched();
-    }else color();
+    }else syncAppearance();
     settings?.start();
   }
   function remember(prev){
@@ -456,7 +456,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     host.remove();main=null;
   }
   return {
-    print,mount,remove,open:enable,refresh:queue,opening:settings?.opening,
+    print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
     serialize:()=>same(saved,model.defaults())?'':JSON.stringify(saved),
     snapshot:()=>model.read(saved),
     load(value){

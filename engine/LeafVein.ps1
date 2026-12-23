@@ -143,6 +143,15 @@ try {
     return
   }
   if($Action -eq 'Check'){
+    foreach($item in Get-LeafTempRoots){
+      if($item.State -eq 'Unavailable'){
+        Write-Warning "$($item.Name) 指向的临时目录不存在或无法访问。依赖该目录的工具可能无法启动。"
+      }elseif($item.State -eq 'Present'){
+        Write-Host "$($item.Name) 临时根目录存在，所在盘可用 $($item.FreeGiB) GiB。未检查各工具的会话子目录。"
+      }else{
+        Write-Host "$($item.Name) 未能在本机固定磁盘上核实，已跳过。"
+      }
+    }
     $id=Get-LeafIdentity $target
     if(!$id){throw '没有检测到 LeafVein 的独立窗口。'}
     $state=Read-LeafState

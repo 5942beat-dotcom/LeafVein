@@ -54,14 +54,20 @@ def check(page, work, infile, sample, pictures):
     page.locator("#close").click()
     page.locator('.tones [data-tone="dark"]').click()
     expect(page.locator("#projection")).to_have_attribute("data-tone", "dark")
-    assert page.evaluate("Array.from(art.getContext('2d').getImageData(1920,1080,1,1).data)") == [16,31,29,255]
+    if not is_print:
+        assert page.evaluate("Array.from(art.getContext('2d').getImageData(1920,1080,1,1).data)") == [24,24,24,255]
+    assert page.locator('#projection').evaluate('e=>getComputedStyle(e).backgroundColor') == 'rgb(24, 24, 24)'
+    assert page.locator('.composer').evaluate('e=>getComputedStyle(e).backgroundColor') == 'rgb(40, 40, 40)'
     if is_print:
         # The night variant is a separately composed image, with no inversion.
         assert page.evaluate("""()=>{
           const test=makeCanvas(3840,2160), c=test.getContext('2d');
           c.drawImage(nightPlate,0,0);
-          return c.getImageData(3400,735,120,150).data.every(
-            (n,i,a)=>i>0 || a.join(',')===art.getContext('2d').getImageData(3400,735,120,150).data.join(','));
+          const out=art.getContext('2d');
+          return [[1920,1080,1,1],[3400,735,120,150]].every(rect=>{
+            const actual=out.getImageData(...rect).data;
+            return c.getImageData(...rect).data.every((n,i)=>n===actual[i]);
+          });
         }""")
     if pictures:
         page.screenshot(path=pictures / "night.png")
@@ -79,7 +85,11 @@ def check(page, work, infile, sample, pictures):
     assert len(png) <= 10485760
     color = (work/"palette.txt").read_text("utf-8")
     assert color.startswith("codex-theme-v1:")
-    assert json.loads(color.split(":",1)[1])["variant"] == "dark"
+    palette = json.loads(color.split(":",1)[1])
+    assert palette["variant"] == "dark"
+    assert palette["theme"]["surface"] == "#181818" and palette["theme"]["accentSource"] == "chatgpt"
+    assert palette["theme"]["semanticColors"] == {
+        "diffAdded":"#40C977", "diffRemoved":"#FA423E", "skill":"#AD7BF9"}
     source, stage = work/"source", work/"stage"
     stage.mkdir()
     with ZipFile(work/"theme.zip") as z:

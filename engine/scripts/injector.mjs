@@ -13,7 +13,7 @@ import {
   normalizeThemeText,
 } from "../assets/theme-package-validator.mjs";
 import { decodeAndValidateSafeCss } from "../assets/safe-css-validator.mjs";
-import { loadArrival, loadPrint, paperStyle } from "./print.mjs";
+import { loadArrival, loadPrint, nightLayoutCss, paperStyle, workspaceStyle } from "./print.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
@@ -267,8 +267,11 @@ function browserIdFromVersion(version, port) {
   return match[1];
 }
 
+// Only desktop workspaces receive the theme. Browser tabs, tool viewers and
+// unrelated app:// documents share the process, not the wallpaper contract.
+const workspaceUrl = /^app:\/\/(?:-\/index\.html|codex\/(?:index\.html)?)(?:[?#]|$)/;
 function isValidCdpPageTarget(item, port) {
-  if (item?.type !== "page" || !item.url?.startsWith("app://") || typeof item.id !== "string" ||
+  if (item?.type !== "page" || typeof item.url !== "string" || !workspaceUrl.test(item.url) || typeof item.id !== "string" ||
       !BROWSER_ID_PATTERN.test(item.id) || !item.webSocketDebuggerUrl) return false;
   try {
     const debuggerUrl = new URL(validatedDebuggerUrl(item, port));
@@ -891,9 +894,14 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
   theme.media.size = mediaStat.size;
   fingerprintHash
     .update(JSON.stringify({ userTransparency: theme.userTransparency }))
-    .update("\0")
-    .update(safeCss?.source ?? "");
-  const fingerprint = fingerprintHash.digest("hex");
+    .update("\0");
+  // A palette upgrade must invalidate the rendering cache without orphaning
+  // the saved layout of a user's fixed night print.
+  const layoutCss = theme.id === "leafvein" && nightLayoutCss(safeCss?.source);
+  if (layoutCss && layoutCss !== safeCss.source) {
+    theme.layoutKey = fingerprintHash.copy().update(layoutCss).digest("hex").slice(0, 20);
+  }
+  const fingerprint = fingerprintHash.update(safeCss?.source ?? "").digest("hex");
   return {
     theme,
     themePath,
@@ -926,10 +934,12 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
   // The wallpaper never enters full UI mode. Exclude its inactive selectors
   // before the renderer builds :has() markers or Chromium indexes the rules.
   // Apply the block delimiters to the bundled stylesheet only.
-  const baseCss = loadedTheme.theme.id === "leafvein" && loadedTheme.theme.ui === "wallpaper-only"
+  const workspaceOnly = loadedTheme.theme.id === "leafvein" && loadedTheme.theme.ui === "wallpaper-only";
+  const baseCss = workspaceOnly
     ? css.replace(/\/\* @full-ui \*\/[\s\S]*?\/\* @end-full-ui \*\//g, "")
     : css;
-  const combinedCss = paper ? `${baseCss}\n${paper}\n` : baseCss;
+  const styled = paper.css ? `${baseCss}\n${paper.css}\n` : baseCss;
+  const combinedCss = workspaceOnly ? workspaceStyle(styled) : styled;
   // Static image themes ship their wallpaper as the CSS art layer. Scene
   // stream themes must NOT: the staged poster can be a placeholder (it has
   // shipped as the bundled reference portrait), and painting it on the body
@@ -951,6 +961,7 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
   const revision = createHash("sha256")
     .update(SKIN_VERSION)
     .update(combinedCss)
+    .update(paper.night || "")
     .update(template)
     .update(JSON.stringify(loadedTheme.theme))
     .digest("hex")
@@ -965,6 +976,7 @@ export async function loadPayload(themeDir = path.join(root, "assets"), candidat
   const payload = template
     .replace("__DREAM_SKIN_CSS_JSON__", () => JSON.stringify(combinedCss))
     .replace("__DREAM_SKIN_ART_JSON__", () => JSON.stringify(artDataUrl))
+    .replace("__DREAM_SKIN_NIGHT_JSON__", () => JSON.stringify(paper.night ? "data:image/png;base64," + paper.night.toString("base64") : ""))
     .replace("__DREAM_SKIN_THEME_JSON__", () => JSON.stringify(loadedTheme.theme))
     .replace("__DREAM_SKIN_VERSION_JSON__", () => JSON.stringify(SKIN_VERSION))
     .replace("__DREAM_SKIN_STYLE_REVISION_JSON__", () => JSON.stringify(styleRevision))
@@ -1056,7 +1068,7 @@ function surfaceProbe() {
     return {
       markers,
       excludedPetSurface,
-      codex: !excludedPetSurface && location.protocol === 'app:' &&
+      codex: !excludedPetSurface && window.top === window.self && ${workspaceUrl}.test(location.href) &&
         ((markers.shell && markers.sidebar) || settings || markers.main || markers.thread || markers.generic),
     };
   })()`;
@@ -1352,6 +1364,11 @@ async function applyToSession(session, loadedPayload) {
 
 export function earlyPayloadFor(payload, revision) {
   return `(() => {
+    // New-document scripts also run inside nested frames. Do not install
+    // timers, state or observers in embedded tools even if their DOM matches.
+    if (window.top !== window.self || !${workspaceUrl}.test(location.href)) return;
+    const route = new URLSearchParams(location.search).get("initialRoute") || "";
+    if (route === "/avatar-overlay" || route.startsWith("/avatar-overlay/")) return;
     const generationKey = "__CODEX_DREAM_SKIN_EARLY_GENERATION__";
     const appliedKey = "__CODEX_DREAM_SKIN_EARLY_APPLIED__";
     const generation = ${JSON.stringify(revision)};
@@ -1593,6 +1610,7 @@ async function removeFromSession(session) {
       }
       delete window.__CODEX_DREAM_SKIN_STYLE_SHEETS__;
       try { if (state?.artUrl) URL.revokeObjectURL(state.artUrl); } catch {}
+      try { if (state?.nightArtUrl) URL.revokeObjectURL(state.nightArtUrl); } catch {}
       document.getElementById('codex-dream-skin-style')?.remove();
       document.getElementById('codex-dream-skin-chrome')?.remove();
       document.getElementById('codex-dream-skin-media')?.remove();
@@ -2378,6 +2396,11 @@ if (path.resolve(process.argv[1] || "") === path.resolve(scriptPath)) {
     webSocketDebuggerUrl: `ws://127.0.0.1:${options.port}/devtools/page/page-test`,
   };
   const invalidPageTargets = [
+    { ...validPageTarget, url: "app://-/viewer.html" },
+    { ...validPageTarget, url: "app://tools/index.html" },
+    { ...validPageTarget, url: "https://example.test/index.html" },
+    { ...validPageTarget, url: "app://-/index.html.bak" },
+    { ...validPageTarget, url: 1 },
     { ...validPageTarget, webSocketDebuggerUrl: `ws://127.0.0.1:${options.port}/devtools/browser/page-test` },
     { ...validPageTarget, id: "other-page" },
     { ...validPageTarget, id: 123 },

@@ -75,12 +75,12 @@ function trimAlpha(img) {
     (Math.min(t.height,maxY+3)-y)*img.height/t.height];
 }
 function printField(c,dark){
-  const line=dark?'#9eb8a7':'#395445',ink=dark?'#def0e4':'#1e2d29',gold=dark?'#ffb364':'#d98037';
-  const paper=dark?'#101f1d':'#ffffff';
+  const line=dark?'#bcbcbc':'#395445',ink=dark?'#e3e3e3':'#1e2d29',gold=dark?'#f59c58':'#d98037';
+  const paper=dark?'#181818':'#ffffff';
   c.fillStyle=paper;c.fillRect(0,0,1920,1080);
   for(const x of [320,1536]){
     const wash=c.createRadialGradient(x+196,492,18,x+196,492,478);
-    wash.addColorStop(0,dark?'#213731':'#f1f2ec');wash.addColorStop(1,paper);
+    wash.addColorStop(0,dark?'#252525':'#f1f2ec');wash.addColorStop(1,paper);
     c.fillStyle=wash;c.fillRect(x,100,384,852);
     for(let i=1;i<18;i++)for(let j=0;j<38;j++) {
       c.globalAlpha=.19*Math.min(1,(j+1)/5,(38-j)/5,i/4,(18-i)/4);
@@ -128,7 +128,7 @@ let cachedTone='';
 function drawPrint(dst,s,portrait,reference){
   const dark=s.tone==='dark',c=dst.getContext('2d',{alpha:false});
   c.save();c.setTransform(dst.width/1920,0,0,dst.height/1080,0,0);
-  c.fillStyle=dark?'#101f1d':'#fff';c.fillRect(0,0,1920,1080);
+  c.fillStyle=dark?'#181818':'#fff';c.fillRect(0,0,1920,1080);
   if(s.source==='print' && reference){
     c.globalAlpha=s.opacity/100;
     c.drawImage(reference,0,0,1920,1080);
@@ -140,7 +140,7 @@ function drawPrint(dst,s,portrait,reference){
   }
   c.drawImage(field,0,0,1920,1080);
   c.save();c.globalAlpha=.14;
-  inkText(c,s.title||'ARCHIVE',1718,210,40,dark?'#ddefe4':'#1d3029','center',800,3.6,290);
+  inkText(c,s.title||'ARCHIVE',1718,210,40,dark?'#dfdfdf':'#1d3029','center',800,3.6,290);
   c.restore();
   const g=plate.getContext('2d');
   g.save();g.resetTransform();g.clearRect(0,0,768,1728);

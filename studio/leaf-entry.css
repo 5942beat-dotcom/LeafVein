@@ -1,10 +1,10 @@
-/* The print fades to white before reaching the edges of either strip. */
+/* Keep the reading area aligned with the app's surface, including custom dark themes. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafvein-print) {
   background-color: #fff !important;
   background-image: none !important;
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"] body:has(> #leafvein-print) {
-  background-color:#101f1d !important;
+  background-color:var(--lv-surface,#181818) !important;
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact])::after {
   mask-image:none;

@@ -111,6 +111,30 @@ function Get-DreamSkinRegisteredCodexInstalls {
   return $installs
 }
 
+# Probe only the roots inherited by this invocation of Check.cmd. This must
+# not create missing folders, enumerate tool sessions or affect normal launch.
+function Get-LeafTempRoots {
+  $seen=@{}
+  foreach($name in 'TEMP','TMP'){
+    $path=[Environment]::GetEnvironmentVariable($name,'Process')
+    if([string]::IsNullOrWhiteSpace($path)){continue}
+    $key=$path.TrimEnd('\','/')
+    if($seen.ContainsKey($key)){$seen[$key].Name+="/$name";continue}
+    $entry=[pscustomobject]@{Name=$name;State='Unknown';FreeGiB=$null}
+    $seen.Add($key,$entry)
+    # A network path may be intentional. Do not contact a share or assume
+    # that its free space represents that of the system volume.
+    if($path -notmatch '^[A-Za-z]:[\\/]'){continue}
+    try{
+      $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($path))
+      if($drive.DriveType -ne 'Fixed' -or !$drive.IsReady){continue}
+      $entry.State=if([IO.Directory]::Exists($path)){'Present'}else{'Unavailable'}
+      $entry.FreeGiB=[Math]::Round($drive.AvailableFreeSpace/1GB,2)
+    }catch{continue}
+  }
+  $seen.Values | Sort-Object Name
+}
+
 function Get-DreamSkinCodexInstall {
   $installs = @(Get-DreamSkinRegisteredCodexInstalls)
   if ($installs.Count -eq 0) { throw 'The official OpenAI.Codex Store package is not installed or its identity cannot be validated.' }
@@ -172,7 +196,7 @@ function Test-DreamSkinWebSocketUrl {
 function Test-DreamSkinCdpPageTarget {
   param([AllowNull()][object]$Target, [int]$Port)
   if ($null -eq $Target -or "$($Target.type)" -cne 'page' -or
-    "$($Target.url)" -notlike 'app://*') {
+    $Target.url -isnot [string] -or $Target.url -cnotmatch '^app://(?:-/index\.html|codex/(?:index\.html)?)(?:[?#]|$)') {
     return $false
   }
   if ($Target.id -isnot [string]) { return $false }

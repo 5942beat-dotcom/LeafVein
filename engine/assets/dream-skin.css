@@ -1385,7 +1385,7 @@ html[data-dream-skin="active"]:is([data-dream-task-mode="ambient"], [data-dream-
      on the live 26.924 renderer, all three anchors match nothing on a conversation
      route, which is what leaves Chat and Home untouched. Keep them that way — a
      bare `.bg-surface` reset would also strip dialogs, menus and form cards. */
-html[data-dream-skin="active"] [data-app-shell-focus-area] > .bg-surface {
+html[data-dream-skin="active"][data-dream-ui="full"] [data-app-shell-focus-area] > .bg-surface {
   background: transparent !important;
 }
 
@@ -1399,7 +1399,7 @@ html[data-dream-skin="active"] [data-app-shell-focus-area="main"] > div >
 /* Pull Requests stacks its detail pane: pane frame, then section, then the
    detail container. Clearing only the frame leaves two nested opaque layers. */
 html[data-dream-skin="active"] [data-app-shell-pane-frame],
-html[data-dream-skin="active"] [data-app-shell-pane-frame] .bg-surface {
+html[data-dream-skin="active"][data-dream-ui="full"] [data-app-shell-pane-frame] .bg-surface {
   background: transparent !important;
 }
 
@@ -1775,14 +1775,15 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
    26.1106 splits the composer: ComposerLayoutRoot is a square (radius 0)
    wrapper that would otherwise paint translucent white spikes behind the
    rounded card, so the wrapper clears completely and the ComposerLayoutBody
-   card alone follows the slider. Only the dark override below uses that split.
-   Light conversations can paint the native card on ComposerLayoutRoot itself. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) :is(.composer-surface-chrome, [class*="ComposerLayoutRoot"], [data-composer-surface-variant][data-composer-radius-variant]) {
+   card alone follows the slider. Clear a wrapper only when the split is present.
+   A standalone composer must keep its native paint, shadows and focus states. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"]
+  :is(.composer-surface-chrome, [class*="ComposerLayoutRoot"], [data-composer-surface-variant][data-composer-radius-variant]):has([class*="ComposerLayoutBody"]) {
   background: transparent !important;
 }
 
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) aside[class*="banner-"] {
-  background-color: rgb(from var(--color-surface, #ffffff) r g b / var(--ds-user-surface-alpha, var(--ds-upload-panel-alpha, 0.92))) !important;
+  background-color: rgb(from var(--lv-surface,var(--color-surface, #ffffff)) r g b / var(--ds-user-surface-alpha, var(--ds-upload-panel-alpha, 0.92))) !important;
 }
 
 /* 26.1106 keeps the composer action strip on its own token. Wallpaper-only
@@ -1805,38 +1806,18 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface.absol
   background: transparent !important;
 }
 
-/* 26.1106 paints the composer as a frosted card: ComposerLayoutRoot carries
-   backdrop-filter: blur(12px) plus a 80px-spread soft shadow, and its body
-   repeats the surface fill on top of the shell. Stacked on the shell alpha
-   that composites to roughly double the requested value and the wide shadow
-   reads as a gradient band under the footer. Wallpaper-only keeps a single
-   alpha layer, so the root stops blurring and stops casting, and the body
-   carries the card material itself (--ds-card-alpha) instead of stacking on
-   a shell fill. */
-/* Measured on 26.1111: ComposerLayoutRoot/Body are NOT descendants of the shell
-   main, so any SHELL_MAIN-scoped rule here is dead code. The composer also sits
-   behind a surface rule whose origin is not reachable through document.styleSheets
-   (adopted sheets are opaque to cssRules here), so the selector repeats its own
-   attribute to out-rank it instead of guessing the source rule. Verified live:
-   body alpha drops 0.2 -> 0 and the 80px footer glow disappears.
-   Dark material is only for a dark shell. On light shells let the desktop
-   composer paint its own surface, shadow, corners and focus states. */
+/* The split composer can also be mounted outside main. Only suppress the
+   wrapper's duplicate fill and broad glow. Keep the editor's focus states. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"]
-  [class*="ComposerLayoutRoot"][class*="ComposerLayoutRoot"][class*="ComposerLayoutRoot"] {
+  [class*="ComposerLayoutRoot"]:has([class*="ComposerLayoutBody"]) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
 }
 
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"]
-[class*="ComposerLayoutBody"][class*="ComposerLayoutBody"][class*="ComposerLayoutBody"][class*="ComposerLayoutBody"][class*="ComposerLayoutBody"][class*="ComposerLayoutBody"] {
-  background-color: rgb(26 28 31 / var(--ds-card-alpha)) !important;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.14),
-    0 16px 38px rgb(0 0 0 / 0.32) !important;
-  border-radius: 16px !important;
-  backdrop-filter: blur(20px) saturate(1.05) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.05) !important;
+  :is(.composer-surface-chrome,[class*="ComposerLayoutRoot"],[data-composer-surface-variant][data-composer-radius-variant]) [class*="ComposerLayoutBody"] {
+  background-color: var(--app-color-background-editor-opaque, var(--color-background-composer-action-bar, #282828)) !important;
 }
 
 /* 26.1111 footer-A8ZvKV paints the transcript fade with two pseudo layers:
@@ -1869,23 +1850,6 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] aside[class*="Lef
   background: transparent !important;
 }
 
-
-/* 26.1106 summary panels (the change summary and sub-agent cards that float
-   above the thread) still paint bg-surface-elevated-secondary, a token
-   wallpaper-only never remapped, so they stayed pure white. Cover the whole
-   surface token family plus the sticky-header pseudo fill so the panel body
-   and its header strip resolve to the same slider alpha. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-secondary,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-tertiary,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-elevated,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-elevated-secondary {
-  background-color: transparent !important;
-}
-
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface-elevated-secondary::before {
-  background-color: transparent !important;
-}
 
 /* @full-ui */
 
@@ -2149,21 +2113,6 @@ html[data-dream-skin="active"][data-dream-ui="full"] [role="dialog"]:has([data-t
 }
 /* @end-full-ui */
 
-/* Conversation-card surface tokens stay clear under the shell main: the card
-   material now lives on the leaf cards themselves (composer body, user
-   bubbles, summary / turn-diff / resource cards, banners), never on the
-   containers around them. */
-/* A container that repeated the leaf alpha would stack a second layer on top
-   of the card fill (0.70 over 0.70 reads as 0.91), so every nested token
-   carrier clears instead of re-applying the material. Interactive controls
-   keep their own paint. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
-  main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class*="bg-surface"]:not(button):not(a):not(input):not(textarea):not(select),
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
-  main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class*="bg-token-surface"]:not(button):not(a):not(input):not(textarea):not(select) {
-  background-color: transparent !important;
-}
-
 /* 26.1111 drops the outer shell `main.bg-surface` entirely: the live window is
    #root > aside.app-shell-left-panel + main.MainContentSurface-*. The main
    pane stays clear — the wallpaper is its background and the panel slider has
@@ -2187,7 +2136,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[class*="Main
    native, and the dock is a panel rather than a window background, so its
    pane now carries the card material like the sidebar column does. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="app-shell-panel-background"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(button):not(a):not(input):not(textarea):not(select) {
-  background-color: rgb(from var(--color-surface, #ffffff) r g b / var(--ds-card-alpha)) !important;
+  background-color: rgb(from var(--lv-surface,var(--color-surface, #ffffff)) r g b / var(--ds-card-alpha)) !important;
 }
 
 /* @full-ui */
@@ -2212,7 +2161,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] [class*="app-shell-panel-ba
    without capsule controls never match this rule. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [data-app-shell-titlebar="true"] [data-control-group]::before {
   background-image: none !important;
-  background-color: rgb(from var(--color-surface, #ffffff) r g b / var(--ds-card-alpha)) !important;
+  background-color: rgb(from var(--lv-surface,var(--color-surface, #ffffff)) r g b / var(--ds-card-alpha)) !important;
 }
 /* @full-ui */
 html[data-dream-skin="active"][data-dream-ui="full"] [data-app-shell-titlebar="true"] [data-control-group]::before {
@@ -2237,18 +2186,36 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
    stay clear, overlays stay legible. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
   :is([role="dialog"], [role="menu"], [role="listbox"], [data-ds-part="dialog"]) {
-  background-color: rgb(from var(--color-surface, #ffffff) r g b / 0.98) !important;
+  background-color: rgb(from var(--lv-surface,var(--color-surface, #ffffff)) r g b / 0.98) !important;
 }
 
-/* ds-wallpaper-only-catch-all
-   Tailwind emits alpha modifiers as separate tokens (bg-surface-secondary/50),
-   which `class~="bg-surface-secondary"` can never match, and conversation
-   cards additionally paint their own bg-user-message / turn-diff tint. Both
-   land a second layer on top of the card material, so one card reads part
-   grey and part white. Clear every surface variant and conversation tint at
-   once; interactive controls and popovers keep their own paint. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="bg-surface"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(button):not(a):not(input):not(textarea):not(select) {
-  background-color: transparent !important;
+/* Surface utilities also occur inside tool panes, permission dialogs and
+   composer cards. Stop at the component boundary, including its descendants.
+   Opening a viewer or terminal requires no new JavaScript traversal. */
+@scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
+  dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"],
+  [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
+  button, a, input, textarea, select, [role="button"], [contenteditable="true"],
+  .composer-surface-chrome, [class*="ComposerLayoutRoot"], [class*="ComposerLayoutBody"],
+  [data-composer-surface-variant][data-composer-radius-variant]
+) {
+  :scope [class*="bg-surface"],
+  :scope .bg-surface-elevated-secondary::before,
+  :scope main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class*="bg-token-surface"] {
+    background-color: transparent !important;
+  }
+}
+
+/* The native sidebar and menu have separate elevations. Some older
+   versions provide only the base surface. Keep dark fallbacks neutral. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"] {
+  --lv-surface:var(--app-color-background-surface,var(--codex-base-surface,#181818));
+  & aside.app-shell-left-panel {
+    background-color:var(--app-color-background-surface-under,#141414) !important;
+  }
+  & :is([role="dialog"], [role="menu"], [role="listbox"], [data-ds-part="dialog"]) {
+    background-color:var(--app-color-background-application-menu,#1f1f1f) !important;
+  }
 }
 
 /* Wallpaper-only card material. The two manager sliders split the window:
@@ -2277,7 +2244,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [data-summary-pan
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="bg-user-message"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(button):not(a):not(input):not(textarea):not(select),
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="turn-diff"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(button):not(a):not(input):not(textarea):not(select):not(:is([class*="turn-diff"]) *),
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="resource-card"]:not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(button):not(a):not(input):not(textarea):not(select):not(:is([class*="resource-card"]) *) {
-  background-color: rgb(from var(--color-surface, #ffffff) r g b / var(--ds-card-alpha)) !important;
+  background-color: rgb(from var(--lv-surface,var(--color-surface, #ffffff)) r g b / var(--ds-card-alpha)) !important;
 }
 
 /* Hairline edges keep every card readable against the wallpaper at any

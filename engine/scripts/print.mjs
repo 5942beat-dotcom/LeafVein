@@ -23,13 +23,39 @@ export async function loadArrival(root) {
   })()`;
 }
 
+// Initialize-LeafTheme replaces this template on launch. Both versions
+// identify a night import, with the original bytes as its v1 layout identity.
+export function nightLayoutCss(css) {
+  const original = '[data-ds-part="thread"] { background-color: rgba(19, 27, 26, 0.56); }';
+  const current = '[data-ds-part="thread"] { background-color: rgba(24, 24, 24, 0.30); }';
+  const line = css?.trimEnd();
+  if (line === original) return css;
+  return line === current ? original + css.slice(line.length) : null;
+}
+
+// Stop every wallpaper rule at the native tool boundary. Cards, menus and
+// overlays in those panes can use the exact same classes as the thread.
+export function workspaceStyle(css) {
+  // Inside @scope, "html …" would look for a second html below the root.
+  const rules = css.replaceAll('html[data-dream-skin="active"]', ':scope[data-dream-skin="active"]')
+    .replace(/^:root \{/gm, ':scope {');
+  return `@scope (html) to (
+    [data-viewer-placement], [data-browser-sidebar-browser-tab-id], [data-artifact-generation-boundary],
+    [data-app-block-preview], [data-testid="image-preview-dismiss-area"], [data-right-panel-composer-overlay-content],
+    pre, .xterm, .monaco-editor, .cm-editor
+  ) {
+    ${rules}
+  }`;
+}
+
 // When the active image is the bundled day print, follow the app's native
 // appearance without recoloring the portrait. A custom import stays fixed.
 export async function paperStyle(root, active) {
-  if (active.theme.id !== 'leafvein' || !active.imageBytes) return active.safeCssRuntime;
+  if (active.theme.id !== 'leafvein' || !active.imageBytes) return {css:active.safeCssRuntime};
   const dir = path.resolve(root, '..', 'themes');
   const day = await fs.readFile(path.join(dir,'background.png'));
   const auto = active.imageBytes.equals(day);
+  const nightImport = !auto && nightLayoutCss(active.safeCss) !== null;
   const shell = 'html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]';
   const dark = shell+'[data-dream-shell="dark"]';
   const light = shell+'[data-dream-shell="light"]';
@@ -39,19 +65,22 @@ export async function paperStyle(root, active) {
   const paper = '@layer dreamskin-community {\n'+
     shell+' [data-ds-part="thread"] { background-color: transparent !important; }\n'+
     light+print+' > .lv-paper { background-color: rgba(251, 250, 247, 0.47) !important; }\n'+
-    dark+print+' > .lv-paper { background-color: rgba(19, 27, 26, 0.56) !important; }\n}';
+    dark+print+' > .lv-paper { background-color: rgb(from var(--lv-surface,#181818) r g b / '+
+      (auto || nightImport ? '.30' : '.56')+') !important; }\n}';
   if (auto) {
     const night = await fs.readFile(path.join(dir,'dark','background.png'));
     if (night.length > 10485760 || night.subarray(0,8).toString('hex') !== '89504e470d0a1a0a') {
       throw new Error('Bundled night print is missing or damaged');
     }
-    return dark+print+' { --dream-skin-art:url("data:image/png;base64,'+night.toString('base64')+'") !important; }\n'+paper;
+    // The two 4K prints share the renderer's blob lifecycle. A large data URL
+    // can exceed Chromium's custom property limit and silently inherit the day print.
+    return {css:paper,night};
   }
-  const mismatch = active.safeCss?.includes('rgba(19, 27, 26,') ? light : dark;
+  const mismatch = nightImport ? light : dark;
   // Keep the fixed artwork as a softly inset panel. Apply contrast correction
   // only to the small left logo, never to the face or the rest of the image.
-  return mismatch+print+'::before { filter:invert(1) hue-rotate(180deg); }\n'+
-    mismatch+print+'::after { mask-image:linear-gradient(transparent,black 9%,black 91%,transparent),linear-gradient(to right,transparent,black 9%,black 91%,transparent);mask-composite:intersect; }\n'+paper;
+  return {css:mismatch+print+'::before { filter:invert(1) hue-rotate(180deg); }\n'+
+    mismatch+print+'::after { mask-image:linear-gradient(transparent,black 9%,black 91%,transparent),linear-gradient(to right,transparent,black 9%,black 91%,transparent);mask-composite:intersect; }\n'+paper};
 }
 
 export async function loadPrint(root, meter, image) {

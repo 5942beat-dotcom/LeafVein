@@ -77,7 +77,7 @@
 .wave-light,.film-mist{position:absolute;background-repeat:no-repeat;pointer-events:none}
 .wave-light{transform:scale(0);will-change:transform}
 .film-mist{inset:0;background:#fcf9f22e;opacity:0}
-:host([data-dark]) .film-mist{background:linear-gradient(130deg,#e3e8debf,#9eb9aeb3 55%,#668679b0)}
+:host([data-dark]) .film-mist{background:linear-gradient(130deg,#a6a6a690,#474747a6 55%,#181818ba)}
 .cinema video{position:absolute;object-fit:contain;pointer-events:none}
 .film-paper[data-wing=x] video{mask-image:linear-gradient(to right,transparent,#000 3%,#000 98.9%,transparent)}
 .film-paper[data-wing=y] video{mask-image:linear-gradient(to bottom,transparent,#000 5%,#000 94%,transparent)}

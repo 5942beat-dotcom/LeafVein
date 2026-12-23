@@ -57,10 +57,14 @@ nav,footer,.sectHead,.toggle,.about{justify-content:space-between}
 [data-view=paper] main,[data-view=paper] .side{display:none}
 [data-view=portrait] .device{border-radius:5px}
 [data-view=portrait] .mockTitle,[data-view=portrait] .side{visibility:hidden}
-.projection[data-tone=dark]{background:#101f1d;color:#e6f1e9}
-[data-tone=dark] .side{background:#152523;color:#aabbaf}
-[data-tone=dark] .mockRow,[data-tone=dark] .composer{background:#223431;color:#9aada6}
-[data-tone=dark] .composer b{color:#c0cdc9}
+.projection[data-tone=dark]{color-scheme:dark;background:#181818;color:#dfdfdf}
+[data-tone=dark] .side{background:#141414;color:#dfdfdf}
+[data-tone=dark] .side p{color:#aaa}
+[data-tone=dark] .windowDots i{background:#666}
+[data-tone=dark] .mockRow{background:#ffffff12}
+[data-tone=dark] .composer{background:#282828;color:#bcbcbc;border-color:#ffffff15;box-shadow:0 4px 16px #0002}
+[data-tone=dark] .composer b{color:#dfdfdf}
+[data-tone=dark] .composer span{background:#ededed;color:#181818}
 .dropHint{display:none;pointer-events:none;position:absolute;inset:0;background:#fffef4ed;color:var(--accent);font-weight:600;font-size:19px;border:2px dashed var(--orange);border-radius:6px;place-items:center}
 .drag .dropHint{display:grid}
 footer{background:#f5f4efec;font-size:12px;color:var(--muted);padding:0 3%;gap:8px;box-shadow:0 -10px 15px #f5f4ef80}

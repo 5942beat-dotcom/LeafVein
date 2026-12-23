@@ -1,5 +1,5 @@
 // Canonical cross-platform renderer. Run tools/sync-runtime-assets.mjs after editing.
-((cssText, artDataUrl, themeConfig) => {
+((cssText, artDataUrl, themeConfig, nightDataUrl) => {
   const SELECTOR_CONTRACT = {"schema":"codex-dream-skin-selectors/1","selectors":[{"key":"shell-main","selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"MainContentSurface\"])","tier":"L1","scope":"all","required":true},{"key":"left-panel","selector":"aside.app-shell-left-panel","tier":"L1","scope":"all","required":true},{"key":"header-tint","selector":"header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [class*=\"_Header_\"], .h-toolbar, .draggable)","tier":"L1","scope":"all","required":false},{"key":"main-content-top-fade","selector":":is(.app-shell-main-content-top-fade, [data-app-shell-main-content-top-fade]:not(:has(*)), [class*=\"MainContentTopFade\"])","tier":"L2","scope":"all","required":false},{"key":"home-icon","selector":"[data-testid=\"home-icon\"]","tier":"L1","scope":"home","required":true},{"key":"home-route","selector":"[role=\"main\"]:has([data-testid=\"home-icon\"])","tier":"L1","scope":"home","required":true},{"key":"home-route-css","selector":"[role=\"main\"]","tier":"L1","scope":"home","required":true},{"key":"home-banners","selector":".home-banners","tier":"L2","scope":"home","required":false},{"key":"composer-chrome","selector":":is(.composer-surface-chrome, [class*=\"ComposerLayoutRoot\"], [data-composer-surface-variant][data-composer-radius-variant])","tier":"L2","scope":"home+thread","required":false},{"key":"composer-toolbar","selector":":is(.composer-surface-chrome [class*=\"_footer_\"], [class*=\"ComposerLayoutRoot\"] [class*=\"ComposerLayoutFooter\"], [data-composer-surface-variant][data-composer-radius-variant] :is([data-composer-footer-responsive], [class*=\"ComposerLayoutFooter\"], [class*=\"_footer_\"]))","tier":"L2","scope":"home+thread","required":false},{"key":"home-utility","selector":":is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])","tier":"L2","scope":"home","required":false},{"key":"game-source","selector":"[data-feature=\"game-source\"]","tier":"L2","scope":"home","required":false},{"key":"home-suggestions","selector":".group\\/home-suggestions","tier":"L2","scope":"home","required":false},{"key":"project-selector","selector":".group\\/project-selector","tier":"L2","scope":"home config","required":false},{"key":"markdown","selector":":is([class*=\"_markdown\"], [class*=\"MarkdownRoot\"])","tier":"L2","scope":"thread","required":false},{"key":"thread-surface","selector":".thread-scroll-container","tier":"L2","scope":"thread","required":false},{"key":"floating-dock","selector":"[class*=\"app-shell-panel-background\"]","tier":"L2","scope":"thread","required":false},{"key":"titlebar-capsule","selector":"[data-app-shell-titlebar=\"true\"] [data-control-group]","tier":"L2","scope":"all","required":false},{"key":"message","selector":":is([data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant])","tier":"L2","scope":"thread","required":false},{"key":"settings-panel","selector":"[data-settings-panel-slug=\"general-settings\"]","tier":"L2","scope":"settings","required":false},{"key":"appearance-radio","selector":"input[name=\"appearance-theme\"]","tier":"L2","scope":"settings","required":false},{"key":"overlay-menu","selector":"[role=\"menu\"]","tier":"L2","scope":"overlay","required":false},{"key":"overlay-dialog","selector":"[role=\"dialog\"]","tier":"L2","scope":"overlay","required":false},{"key":"overlay-popper","selector":"[data-radix-popper-content-wrapper]","tier":"L2","scope":"overlay","required":false}],"stableTestids":["app-shell-header-context-menu-surface","home-icon","theme-preview"]};
   // Remote compat-profile selector overrides (dreamskin-compat-profile/1).
   // tools/sync-runtime-assets.mjs substitutes this token with {} (no
@@ -233,16 +233,24 @@
   const existingStyleRegistry = window[STYLE_REGISTRY_KEY];
   const styleRegistry = existingStyleRegistry instanceof Set ? existingStyleRegistry : new Set();
   window[STYLE_REGISTRY_KEY] = styleRegistry;
-  const artUrl = (() => {
-    if (!artDataUrl) return null;
-    const comma = artDataUrl.indexOf(",");
+  const makeArtUrl = (dataUrl) => {
+    if (!dataUrl) return null;
+    const comma = dataUrl.indexOf(",");
     if (comma < 0) return null;
-    const mime = /^data:([^;,]+)/.exec(artDataUrl)?.[1] || "image/png";
-    const binary = atob(artDataUrl.slice(comma + 1));
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const mime = /^data:([^;,]+)/.exec(dataUrl)?.[1] || "image/png";
+    const encoded = dataUrl.slice(comma + 1);
+    let bytes;
+    if (typeof Uint8Array.fromBase64 === "function") {
+      bytes = Uint8Array.fromBase64(encoded);
+    } else {
+      const binary = atob(encoded);
+      bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    }
     return URL.createObjectURL(new Blob([bytes], { type: mime }));
-  })();
+  };
+  const artUrl = makeArtUrl(artDataUrl);
+  let nightArtUrl = null;
 
   const rawMedia = THEME.media && typeof THEME.media === "object" ? THEME.media : {};
   const numberIn = (value, min, max, fallback) => {
@@ -875,7 +883,13 @@
     // layer; "none" keeps the upstream veil gradients translucent over it.
     // Poster transport swaps in one captured frame as static art once the
     // video element has been reclaimed.
-    const effectiveArtUrl = posterArtUrl || artUrl;
+    // Decode the second print once, at first use. A conversation switch
+    // only reuses this URL and never reallocates a 4K print.
+    if (shell === "dark" && nightDataUrl && !nightArtUrl) {
+      nightArtUrl = makeArtUrl(nightDataUrl);
+      nightDataUrl = null;
+    }
+    const effectiveArtUrl = posterArtUrl || (shell === "dark" && nightArtUrl) || artUrl;
     setStyleProperty(root, "--dream-skin-art", effectiveArtUrl ? `url("${effectiveArtUrl}")` : "none");
     // Apply the persisted wallpaper reveal on initial mount too, not only when
     // setWallpaperReveal() is called live, so saved media.opacity < 1 survives
@@ -1773,7 +1787,7 @@
   const resumeMotion = () => { pageSuspended = false; refreshMotion(); };
 
   const leafLayout = rl09Entry ? leafWindowLayout({
-    css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+THEME.artKey,
+    css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+(THEME.layoutKey||THEME.artKey),
     desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter}
   }) : null;
   const rl09Usage = leafLayout && leafVeinMeter ? rhineUsagePanel(false,leafLayout.refresh) : null;
@@ -1786,7 +1800,12 @@
     const root = document.documentElement;
     if (!root) return;
     metrics.ensureCalls += 1;
-    if (rootPass) applyRootState(root);
+    if (rootPass) {
+      applyRootState(root);
+      // Appearance can change without a navigation or resize. Match the
+      // existing controls without measuring the conversation or replaying it.
+      if (!partPass) leafLayout?.syncAppearance();
+    }
     refreshMotion();
     if (partPass) {
       refreshParts();
@@ -1849,6 +1868,7 @@
     if (document.getElementById(STYLE_ID) === styleNode) document.getElementById(STYLE_ID)?.remove();
     if (styleRegistry.size === 0) delete window[STYLE_REGISTRY_KEY];
     if (state?.artUrl) URL.revokeObjectURL(state.artUrl);
+    if (nightArtUrl) URL.revokeObjectURL(nightArtUrl);
     if (state?.visibilityHandler) {
       document.removeEventListener?.("visibilitychange", state.visibilityHandler);
     }
@@ -1958,6 +1978,7 @@
     navigation: navigationApi,
     navigationHandler,
     artUrl,
+    get nightArtUrl() { return nightArtUrl; },
     posterArtUrl,
     installToken,
     styleMode,
@@ -2081,4 +2102,4 @@
     styleMode,
     analysis: artAnalysis,
   };
-})(__DREAM_SKIN_CSS_JSON__, __DREAM_SKIN_ART_JSON__, __DREAM_SKIN_THEME_JSON__)
+})(__DREAM_SKIN_CSS_JSON__, __DREAM_SKIN_ART_JSON__, __DREAM_SKIN_THEME_JSON__, __DREAM_SKIN_NIGHT_JSON__)

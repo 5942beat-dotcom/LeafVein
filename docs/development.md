@@ -12,7 +12,7 @@
 node tools/studio.mjs dist
 ```
 
-用 Edge 或 Chrome 打开 `dist/Studio.html`。单文件已包含排版逻辑、样式和声明，可以离线使用。要在工坊中载入同人版固定预设，可在输出目录后依次传入对应发行包中的暖白、深青 PNG 路径。工坊可预览双环动效和布局，构建时不会把开屏视频嵌入 HTML。
+用 Edge 或 Chrome 打开 `dist/Studio.html`。单文件已包含排版逻辑、样式和声明，可以离线使用。要在工坊中载入同人版固定预设，可在输出目录后依次传入对应发行包中的暖白、石墨 PNG 路径。工坊可预览双环动效和布局，构建时不会把开屏视频嵌入 HTML。
 
 ## 运行桌面版
 
@@ -31,6 +31,7 @@ node tools/studio.mjs dist
 node --test tests/*.test.mjs
 node engine/scripts/injector.mjs --self-test --port 9437
 powershell.exe -NoProfile -NonInteractive -File tests/listeners.test.ps1
+powershell.exe -NoProfile -NonInteractive -File tests/tool-roots.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/shortcuts.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/shell.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -Inspect
@@ -47,9 +48,12 @@ python tests/studio.py dist/Studio.html
 python tests/layout.py dist/Studio.html
 python tests/navigation.py
 python tests/motion.py
+python tests/appearance.py
 ```
 
-前两项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。第三项在离线样页中切换缓存对话、延迟挂载消息区、开关右侧预览，并检查后台页面变宽或变窄后重新显示的布局。第四项用模拟侧栏检查切换反馈、分屏边界、试播、偏好兼容、专注模式和系统减少动态效果。后两项均可在脚本名后传入同版本的解压目录。测试使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
+前两项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。第三项在离线样页中切换缓存对话、延迟挂载消息区、开关右侧预览，并检查后台页面变宽或变窄后重新显示的布局。第四项用模拟侧栏检查切换反馈、分屏边界、试播、偏好兼容、专注模式和系统减少动态效果。后三项均可在脚本名后传入同版本的解压目录。测试使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
+
+`tests/appearance.py` 比对浏览器实际载入的两张 4K 壁纸与原文件，切换系统及应用外观，验证输入框、工具界面和旧版导入布局。`tests/tool-roots.test.ps1` 在测试进程内模拟临时目录缺失、重复路径和网络路径，并检查桌面页面筛选。
 
 桌面版把双环、立绘、阅读底色和额度放在同一个 `#leafvein-print` 背景层，按对话栏的可用宽度裁切。切回保留的页面时，先复用该消息区上次测得的位置，再由 `ResizeObserver` 在绘制前校正。位置和透明度变量只写入背景层。
 
