@@ -1,6 +1,6 @@
 // Both the desktop panel and the isolated preview render only normalized numbers.
 // This view never reads the conversation or opens a network connection.
-function rhineUsagePanel(sample=false){
+function rhineUsagePanel(sample=false,onPaint){
   const node=(name,cls,value)=>{
     const el=document.createElement(name);
     if(cls)el.className=cls;
@@ -54,11 +54,12 @@ function rhineUsagePanel(sample=false){
     }
     stamp.textContent=sample?'示例数据':valid?clock(new Date(snapshot.at))+' 更新':waiting?'':'稍后自动重试';
     last=snapshot?.at||0;
+    if(host.isConnected)onPaint?.();
   }
   function mount(){
-    if(host.isConnected)return;
     const main=document.querySelector('main[data-ds-part="main"]');
-    if(main)main.appendChild(host);
+    // Cached conversations stay connected even while their page is hidden.
+    if(main&&host.parentElement!==main)main.appendChild(host);
   }
   paint(null);
   return {mount,paint,stamp:()=>last,remove:()=>host.remove()};

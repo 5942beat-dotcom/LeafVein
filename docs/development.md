@@ -41,9 +41,10 @@ powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -
 ```powershell
 python tests/studio.py dist/Studio.html
 python tests/layout.py dist/Studio.html
+python tests/navigation.py
 ```
 
-这项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。它使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
+前两项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。第三项在离线样页中切换缓存对话、延迟挂载消息区、开关右侧预览，逐帧检查双环、额度和设置入口。也可以在脚本名后传入解压后的发行包目录。测试使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
 
 ## 构建 Windows 包
 

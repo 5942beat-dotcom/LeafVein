@@ -18,7 +18,6 @@ export async function buildStudio(dir,background,night){
   const css=(await join(['leaf-fit.css','leaf-entry.css','leaf-usage.css']))
     .replace(/html\[data-dream-skin="active"\]\[data-dream-ui="wallpaper-only"\]/g,'.projection')
     .replace(/\.projection[^{}]* body:has\([^{]+\{[^}]*\}/g,'')
-    .replaceAll('1440px','1px').replaceAll('1441px','2px')
     .replace(/([0-9]+)vh/g,(_,n)=>Number(n)*10.8+'px');
   const js='const data='+JSON.stringify(data).replaceAll('<','\\u003c')+';\n'+await join([
     'leaf-intro.js','leaf-usage.js','layout-png.cjs','layout-model.js','layout-ui.js','layout.js',

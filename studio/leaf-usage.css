@@ -10,10 +10,10 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
   z-index:0;
   pointer-events:none;
   user-select:none;
-  left:15px;
+  left:calc(var(--lv-pane-left,0px) + 15px);
   top:calc(50% + 23px);
   transform:translateY(-50%);
-  width:clamp(0px,calc(50% - 402px),min(38vh,570px));
+  width:clamp(0px,calc(var(--lv-pane-half,50%) - 402px),min(38vh,570px));
   aspect-ratio:384/864;
   container:rhine-meter / inline-size;
   color:#46463f;
@@ -58,16 +58,16 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part
 :is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage [data-tone="low"] .rl09-number {color:#ffac72}
 :is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage .rl09-track {background-color:#40524b}
 :is(html[data-dream-shell="dark"][data-dream-skin][data-dream-ui],.projection[data-tone="dark"]) main[data-ds-part="main"]>.rl09-usage :is(.rl09-reset,.rl09-time){color:#a6bdb1}
-@media (max-width:1440px) {
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"]::before,
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
-    margin-top:clamp(-28px,60px - 12vh,0px);
-  }
-  html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"] > .rl09-usage {
-    top:max(15%,92px);transform:none;aspect-ratio:auto;
-    width:clamp(0px,calc(50% - 400px),180px);
-  }
-  .rl09-usage .rl09-stats {top:54px;width:min(calc(100% - 12px),84cqw);left:6px}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact]::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact] > .rl09-usage {
+  margin-top:clamp(-28px,60px - 12vh,0px);
+}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main[data-ds-part="main"][data-lv-compact] > .rl09-usage {
+  top:max(15%,92px);transform:none;aspect-ratio:auto;
+  width:clamp(0px,calc(var(--lv-pane-half,50%) - 400px),180px);
+}
+main[data-lv-compact] > .rl09-usage .rl09-stats {
+  top:36px;width:min(calc(100% - 12px),84cqw);left:6px
 }
 @container rhine-meter (width < 148px) {
   .rl09-usage .rl09-caption,.rl09-usage .rl09-reset,.rl09-usage .rl09-time {display:none}

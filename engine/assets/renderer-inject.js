@@ -1592,18 +1592,38 @@
       '[class*="max-w-"][class*="rounded-2xl"][class*="text-start"]',
     ) ?? node;
   });
+  const pageParts = new Set(["home", "main", "thread"]);
+  const collectPage = (desired) => {
+    // Route-specific parts win when a generic shell collapses home and main
+    // onto the same element.
+    addPart(desired, "home", selectorNodes("home-route"));
+    addPart(desired, "main", [...selectorNodes("shell-main"), ...fallbackMainNodes()]);
+    addPart(desired, "thread", selectorNodes("thread-surface"));
+  };
+  const applyParts = (desired, subset) => {
+    for (const node of partNodes) {
+      if (!desired.has(node) && (!subset || subset.has(node.getAttribute(PART_ATTR)))) {
+        node.removeAttribute?.(PART_ATTR);
+        partNodes.delete(node);
+        metrics.partWrites += 1;
+      }
+    }
+    for (const [node, part] of desired) {
+      if (node.getAttribute?.(PART_ATTR) !== part) {
+        node.setAttribute(PART_ATTR, part);
+        metrics.partWrites += 1;
+      }
+      partNodes.add(node);
+    }
+  };
   const refreshParts = () => {
     metrics.partPasses += 1;
     const desired = new Map();
     addPart(desired, "root", [document.documentElement]);
     addPart(desired, "sidebar", [...selectorNodes("left-panel"), ...fallbackSidebarNodes()]);
     addPart(desired, "header", selectorNodes("header-tint"));
-    // Route-specific parts win when a generic shell collapses home and main
-    // onto the same element.
-    addPart(desired, "home", selectorNodes("home-route"));
-    addPart(desired, "main", [...selectorNodes("shell-main"), ...fallbackMainNodes()]);
+    collectPage(desired);
     addPart(desired, "project-list", selectorNodes("project-selector"));
-    addPart(desired, "thread", selectorNodes("thread-surface"));
     addPart(desired, "message", resolvedMessageNodes());
     const composerNodes = [...selectorNodes("composer-chrome"), ...fallbackComposerNodes()];
     addPart(desired, "composer", composerNodes);
@@ -1615,20 +1635,7 @@
       selectorNodes("home-icon")[0]?.parentElement;
     addPart(desired, "home-hero", homeHero ? [homeHero] : []);
 
-    for (const node of partNodes) {
-      if (!desired.has(node)) {
-        node.removeAttribute?.(PART_ATTR);
-        metrics.partWrites += 1;
-      }
-    }
-    partNodes.clear();
-    for (const [node, part] of desired) {
-      if (node.getAttribute?.(PART_ATTR) !== part) {
-        node.setAttribute(PART_ATTR, part);
-        metrics.partWrites += 1;
-      }
-      partNodes.add(node);
-    }
+    applyParts(desired);
     refreshComposerBorders(composerNodes);
   };
 
@@ -1758,11 +1765,15 @@
   const suspendMotion = () => { pageSuspended = true; refreshMotion(); };
   const resumeMotion = () => { pageSuspended = false; refreshMotion(); };
 
-  const rl09Usage = rl09Entry && leafVeinMeter ? rhineUsagePanel() : null;
   const leafLayout = rl09Entry ? leafWindowLayout({
     css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+THEME.artKey,
     desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter}
   }) : null;
+  const rl09Usage = leafLayout && leafVeinMeter ? rhineUsagePanel(false,leafLayout.refresh) : null;
+  const mountPrint = () => {
+    rl09Usage?.mount();
+    leafLayout?.mount();
+  };
   const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {
     if (window[DISABLED_KEY]) return;
     const root = document.documentElement;
@@ -1773,8 +1784,7 @@
     if (partPass) {
       refreshParts();
       refreshPredicates();
-      rl09Usage?.mount();
-      leafLayout?.mount();
+      mountPrint();
     }
     if (scopePass) refreshScope();
   };
@@ -1865,7 +1875,26 @@
     // SPA route changes are observable as DOM mutations even when Chromium's
     // Navigation API emits no event. Keep verification scope and public parts
     // derived from the same post-mutation tree.
-    const predicateClass = /main-surface|MainContentSurface|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    const predicateClass = /main-surface|MainContentSurface|thread-scroll-container|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    // A cached page can become visible without inserting even one DOM node.
+    // Transfer the printed layers before the first paint of the new page.
+    // Keep normal message and toolbar edits on the existing delayed path.
+    const leafSurface = ["shell-main", "thread-surface"].map(key => selectorByKey.get(key)?.selector).filter(Boolean).join(",");
+    const changedPage = (record) => {
+      if (record.type === "attributes") {
+        if (record.attributeName === "class") {
+          return record.target.matches(leafSurface) && record.oldValue !== record.target.getAttribute("class");
+        }
+        return (record.attributeName === "data-app-shell-active-page" ||
+          record.attributeName === "data-app-shell-main-surface") &&
+          record.oldValue !== record.target.getAttribute(record.attributeName);
+      }
+      for (const node of record.addedNodes) {
+        if (node.nodeType === 1 && (node.matches(leafSurface) ||
+          (node.firstElementChild && node.querySelector(leafSurface)))) return true;
+      }
+      return false;
+    };
     partObserver = new MutationObserver((records) => {
       const changed = records.some((record) => {
         if (record.type !== "attributes") return true;
@@ -1876,7 +1905,14 @@
           .filter((token) => predicateClass.test(token)).sort().join(" ");
         return structuralClasses(record.oldValue) !== structuralClasses(current);
       });
-      if (changed) scheduleEnsure({ scope: true, parts: true }, 80);
+      if (!changed) return;
+      if (leafLayout && !window[DISABLED_KEY] && records.some(changedPage)) {
+        const desired = new Map();
+        collectPage(desired);
+        applyParts(desired, pageParts);
+        mountPrint();
+      }
+      scheduleEnsure({ scope: true, parts: true }, 80);
     });
   }
 

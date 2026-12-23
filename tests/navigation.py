@@ -1,0 +1,193 @@
+"""Offline renderer regression for cached conversations and the preview splitter.
+
+Run python tests/navigation.py [package-directory]. No desktop connection.
+"""
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import sync_playwright
+
+
+SHELL = """<!doctype html><meta charset=utf-8>
+<style>
+body {margin:0;font:14px/1.6 system-ui}
+aside {position:fixed;inset:36px auto 0 0;width:320px}
+[data-app-shell-active-page=false] {display:none}
+main {position:fixed;inset:36px 0 0 320px;isolation:isolate;overflow:hidden}
+header {height:46px;border-bottom:1px solid #ddd}
+.lane {position:absolute;inset:46px var(--preview,0px) 0 0}
+.thread-scroll-container {position:absolute;inset:0;overflow:auto}
+article,.composer-surface-chrome {width:min(736px,100% - 32px);margin:auto}
+article {margin-top:44px}
+.composer-surface-chrome {position:absolute;inset:auto 0 16px;height:96px;background:white;
+ border:1px solid #ddd;border-radius:18px;box-sizing:border-box}
+.preview {position:absolute;inset:0 0 0 auto;width:var(--preview,0px);background:#edf2ef}
+</style>
+<aside class=app-shell-left-panel></aside>
+<template><section data-app-shell-active-page=false>
+<main data-app-shell-main-surface><header class=app-header-tint></header><div class=lane>
+<div class=thread-scroll-container><article data-message-author-role=assistant>Conversation</article></div>
+<div class=composer-surface-chrome></div></div><div class=preview></div></main>
+</section></template>
+<script>
+window.renderErrors=[];
+window.addEventListener('error',e=>renderErrors.push(e.message));
+const route=()=>document.querySelector('template').content.firstElementChild.cloneNode(true);
+const pages=[route(),route(),route()];
+document.body.append(...pages);
+pages[0].dataset.appShellActivePage='true';
+const current=()=>document.querySelector('[data-app-shell-active-page=true] main');
+function select(i){
+  current().parentElement.dataset.appShellActivePage='false';
+  pages[i].dataset.appShellActivePage='true';
+}
+function sample(){
+  const main=current(), logo=getComputedStyle(main,'::before'), print=getComputedStyle(main,'::after');
+  const paper=main.querySelector('.lv-paper');
+  const meter=main.querySelector('.rl09-stats');
+  const rect=node=>{const b=node?.getBoundingClientRect();return b?[b.left,b.right,b.width]:null};
+  const root=document.getElementById('leafvein-layout').shadowRoot;
+  const ink=s=>s.content!=='none'&&s.backgroundImage!=='none'&&+s.opacity>0;
+  return {
+    logo:ink(logo),width:parseFloat(logo.width)||0,position:logo.transform,alpha:logo.opacity,
+    entry:main.hasAttribute('data-rl09-entry')||logo.animationName!=='none',
+    paper:paper&&getComputedStyle(paper).backgroundColor,
+    meter:rect(meter),count:document.querySelectorAll('.rl09-usage').length,
+    trigger:rect(root.getElementById('lv-trigger')),lane:rect(main.querySelector('.lane')),
+    text:rect(main.querySelector('.composer-surface-chrome')),
+    right:parseFloat(print.right),portrait:ink(print)?parseFloat(print.width):0,
+    left:main.getBoundingClientRect().left+parseFloat(logo.left)
+  };
+}
+const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve(sample())));
+async function switches(){
+  const frames=[];
+  for(const i of [1,0,2,1,2,0]){
+    select(i);
+    for(let j=0;j<3;j++)frames.push(await tick());
+  }
+  return frames;
+}
+async function swap(){
+  const frames=[],main=current(),lane=main.querySelector('.lane');
+  const old=lane.querySelector('.thread-scroll-container');
+  old.remove();
+  for(let i=0;i<8;i++)frames.push(await tick());
+  lane.prepend(old.cloneNode(true));
+  frames.push(await tick());
+  const fresh=route().querySelector('main');
+  fresh.style.setProperty('--preview',main.style.getPropertyValue('--preview'));
+  const thread=fresh.querySelector('.thread-scroll-container');
+  thread.remove();
+  main.replaceWith(fresh);
+  frames.push(await tick());
+  fresh.querySelector('.lane').prepend(thread);
+  frames.push(await tick());
+  return frames;
+}
+</script>"""
+
+
+def load(base, temp, meter=True):
+    node = base / "runtime/node.exe"
+    result = subprocess.run(
+        [str(node) if node.exists() else "node", "--input-type=module", "-e",
+         "import {loadPayload} from './engine/scripts/injector.mjs';"
+         "process.stdout.write((await loadPayload('./themes')).payload)"],
+        cwd=base, check=True, capture_output=True, encoding="utf8",
+        env={**os.environ, "NODE_OPTIONS": "", "LOCALAPPDATA": str(temp / "profile"),
+             "DREAMSKIN_COMPAT_PROFILE": "0", "LEAFVEIN_USAGE_CLI": "test" if meter else ""})
+    return result.stdout
+
+
+def install(page, fixture, payload, mode="off"):
+    page.goto(fixture.resolve().as_uri())
+    page.evaluate("""mode => localStorage.setItem('leafvein.startup.v1',
+        JSON.stringify({mode,sound:false,volume:45}))""", mode)
+    page.evaluate(payload)
+    if mode == "trace":
+        page.wait_for_function("current().dataset.rl09Entry==='play'")
+        page.wait_for_function("!current().hasAttribute('data-rl09-entry')")
+    page.wait_for_function("!!document.getElementById('leafvein-layout') && sample().logo")
+    page.evaluate("""() => window.__CODEX_DREAM_SKIN_STATE__.rl09Usage?.paint({
+        status:'ready',at:Date.now(),week:{remaining:7}})""")
+    page.wait_for_timeout(200)
+
+
+def validate(page, meter=True):
+    first = page.evaluate("sample()")
+    assert first["logo"] and first["width"] > 400 and not first["entry"], first
+    assert first["paper"] and first["paper"] != "rgba(0, 0, 0, 0)", first
+    assert first["count"] == int(meter), first
+    if meter:
+        assert first["meter"][2] > 150, first
+    frames = page.evaluate("switches()") + page.evaluate("swap()")
+    for frame in frames:
+        assert frame == first, frame
+    page.evaluate("current().style.setProperty('--preview','885px')")
+    page.wait_for_timeout(180)
+    split = page.evaluate("sample()")
+    assert split["logo"] and 40 < split["width"] <= 64, split
+    assert split["left"] + split["width"] < split["text"][0], split
+    if meter:
+        assert 40 < split["meter"][2] and split["meter"][1] < split["text"][0], split
+    assert split["text"][1] < split["trigger"][0] < split["trigger"][1] <= split["lane"][1], split
+    art_right = first["lane"][1] - split["right"]
+    assert split["portrait"] > 0 and split["text"][1] <= art_right - split["portrait"], split
+    assert art_right <= split["lane"][1], split
+    compact = page.evaluate("swap()")
+    for frame in compact:
+        assert frame == split, frame
+    # A different conversation can have a different preview width. Check
+    # the actual first frame in both directions, including the settings dock.
+    assert page.evaluate("async()=>{select(1);return await tick()}") == first
+    assert page.evaluate("async()=>{select(0);return await tick()}") == split
+    page.locator('#lv-trigger').click()
+    dock = page.locator('#lv-settings .dock').bounding_box()
+    assert dock and dock["x"] + dock["width"] <= split["lane"][1]
+    page.keyboard.press("Escape")
+    page.evaluate("current().style.setProperty('--preview','1130px')")
+    page.wait_for_timeout(150)
+    tiny = page.evaluate("sample()")
+    assert not tiny["logo"] and not tiny["portrait"], tiny
+    assert not tiny["meter"] or tiny["meter"][2] == 0, tiny
+    assert tiny["trigger"][1] <= tiny["lane"][1], tiny
+    page.evaluate("current().style.removeProperty('--preview')")
+    page.wait_for_timeout(180)
+    assert page.evaluate("sample()") == first
+    page.evaluate("""()=>{const m=route().querySelector('main');
+      m.querySelector('.thread-scroll-container').outerHTML=
+      '<div style="position:absolute;inset:0" role="main"><i data-testid="home-icon"></i></div>';
+      current().replaceWith(m)}""")
+    assert page.evaluate("tick()")["paper"] is None
+    assert page.evaluate("renderErrors") == []
+    page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
+    assert page.locator('.rl09-usage,.lv-paper,#leafvein-layout,[data-lv-compact],[data-ds-part],'
+                        'main[style*="--lv-"]').count() == 0
+    return len(frames) + len(compact) + 2
+
+
+if __name__ == "__main__":
+    base = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
+    with TemporaryDirectory() as tmp, sync_playwright() as pw:
+        fixture = Path(tmp) / "sample.html"
+        fixture.write_text(SHELL, encoding="utf8")
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 2195, "height": 1187},
+                                device_scale_factor=1.75, reduced_motion="no-preference")
+        page.set_default_timeout(6000)
+        page.context.set_offline(True)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)[:180]))
+        n = 0
+        for meter, scheme in [(True, "light"), (False, "dark")]:
+            page.emulate_media(color_scheme=scheme)
+            install(page, fixture, load(base, Path(tmp), meter), "trace" if meter else "off")
+            assert page.evaluate("document.documentElement.dataset.dreamShell") == scheme
+            n += validate(page, meter)
+        assert not errors, errors
+        browser.close()
+        print(f"Cached and replaced conversations, {n} frames, split, settings and cleanup passed.")

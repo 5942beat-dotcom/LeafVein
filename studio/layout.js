@@ -25,16 +25,56 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   }
   if(storageKey)saved=readSaved();
   live=saved;
+  const paper=document.createElement('div');
+  paper.className='lv-paper';
+  paper.setAttribute('aria-hidden','true');
+  let reading=false;
+  // The shell also owns preview tabs. Keep the print, settings and editor in
+  // the same coordinates as the conversation rather than the full workspace.
+  function conversation(root){
+    if(studio)return root;
+    const surfaces=root.querySelectorAll('[data-ds-part="thread"],[data-ds-part="home"]');
+    for(const node of surfaces){
+      if(node.clientWidth&&node.clientHeight)return node;
+    }
+    if(surfaces.length)return surfaces[0]; // Observe a page that is still being laid out.
+    // The composer can mount before the scroll area. Its first full-width
+    // ancestor on the left is a better boundary than the input itself.
+    const edge=root.getBoundingClientRect().left+root.clientLeft;
+    for(let n=root.querySelector('[data-ds-part="composer"]')?.parentElement;n&&n!==root;n=n.parentElement){
+      if(n.clientWidth&&Math.abs(n.getBoundingClientRect().left-edge)<2)return n;
+    }
+    return null;
+  }
   function measure(){
-    const w=main.clientWidth,h=main.clientHeight,rect=main.getBoundingClientRect();
+    const width=main.clientWidth,h=main.clientHeight,rect=main.getBoundingClientRect();
     const scale=main.offsetWidth?rect.width/main.offsetWidth:1;
-    const left=rect.left+main.clientLeft*scale,top=rect.top+main.clientTop*scale;
-    const compact=!studio&&matchMedia('(max-width:1440px)').matches;
+    const origin=rect.left+main.clientLeft*scale,top=rect.top+main.clientTop*scale;
+    const area=pane?.getBoundingClientRect();
+    const inset=n=>n<2?0:Math.min(width,Math.round(n));
+    // A detached or hidden scroll area reports a zero rectangle between
+    // routes. Keep the last valid gutters until its replacement lays out.
+    const valid=!studio&&area?.width&&scale;
+    const start=valid?inset((area.left-origin)/scale):geo?.start??0;
+    const end=valid?inset(width-(area.right-origin)/scale):geo?.end??0;
+    const w=Math.max(0,width-start-end),left=origin+start*scale;
+    const compact=!studio&&(w<=1120||matchMedia('(max-width:1440px)').matches);
+    if(!studio){
+      put(main,'--lv-pane-left',px(start));put(main,'--lv-pane-right',px(end));
+      put(main,'--lv-pane-half',start||end?px(w/2):'50%');
+      main.toggleAttribute('data-lv-compact',compact);
+      if(pane?.dataset.dsPart==='thread'){
+        reading=true;
+        if(valid)put(paper,'top',px(Math.max(0,(area.top-top)/scale)));
+      }else if(pane?.dataset.dsPart==='home')reading=false;
+      if(!reading)paper.remove();
+      else if(paper.parentElement!==main)main.append(paper);
+    }
     const num=n=>parseFloat(n)||0;
     function strip(name){
       const style=getComputedStyle(main,name);
       const width=num(style.width),height=num(style.height);
-      return {width,height,x:name==='::before'?num(style.left):w-width-num(style.right),
+      return {width,height,x:name==='::before'?num(style.left)-start:w-width-num(style.right)+end,
         y:num(style.top)+num(style.marginTop)-height/2};
     }
     const a=strip('::before'),b=strip('::after');
@@ -48,10 +88,10 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(stats&&stats.offsetWidth&&node.offsetWidth){
       const s=getComputedStyle(node),pad=getComputedStyle(stats);
       meter.width=num(pad.width);meter.height=num(pad.height);
-      meter.cx=num(s.left)+num(pad.left)+meter.width/2;
+      meter.cx=num(s.left)-start+num(pad.left)+meter.width/2;
       meter.cy=num(s.top)+num(s.marginTop)-(compact?0:num(s.height)/2)+num(pad.top)+meter.height/2;
     }
-    return {left,top,w,h,scale,logo,portrait,meter};
+    return {left,top,w,h,scale,logo,portrait,meter,start,end};
   }
   function color(){
     const dark=studio?main.closest('.projection')?.dataset.tone==='dark':document.documentElement.dataset.dreamShell==='dark';
@@ -59,6 +99,9 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   }
   function clearPrint(){
     if(!main)return;
+    paper.remove();
+    main.removeAttribute('data-lv-compact');
+    for(const key of ['left','right','half'])main.style.removeProperty('--lv-pane-'+key);
     for(const k of model.layers)for(const v of ['x','y','s','a'])main.style.removeProperty('--lv-'+k+'-'+v);
   }
   function positionPanel(){
@@ -158,19 +201,28 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   function queue(){
     if(!frame&&!disposed)frame=requestAnimationFrame(()=>{frame=0;update()});
   }
-  const sizeWatcher=new ResizeObserver(queue);
-  let watchedStats=null;
+  // ResizeObserver already runs before paint. Deferring this by a frame leaves
+  // the old decorations on top of the text while dragging the splitter.
+  const sizeWatcher=new ResizeObserver(studio?queue:update);
+  let watchedStats=null,pane=null;
   function mount(){
     if(disposed||!document.body)return;
     const next=document.querySelector('main[data-ds-part="main"]');
-    if(!next){trigger.hidden=true;settings?.suspend();return}
+    if(!next){
+      sizeWatcher.disconnect();clearPrint();main=pane=watchedStats=null;
+      trigger.hidden=true;settings?.suspend();return;
+    }
+    const lane=conversation(next);
     const stats=next.querySelector(':scope > .rl09-usage > .rl09-stats');
-    const changed=next!==main||watchedStats!==stats||!host.isConnected;
+    const changed=next!==main||pane!==lane||watchedStats!==stats||!host.isConnected;
     if(!host.isConnected)document.body.append(host);
     if(changed){
       if(main!==next)clearPrint();
-      main=next;watchedStats=stats;sizeWatcher.disconnect();sizeWatcher.observe(main);
-      if(stats)sizeWatcher.observe(stats);
+      main=next;pane=lane;watchedStats=stats;sizeWatcher.disconnect();sizeWatcher.observe(main);
+      if(pane&&pane!==main)sizeWatcher.observe(pane);
+      // Changing pane width resizes the meter itself. Its live data updates
+      // request a refresh directly, so it need not feed back into this observer.
+      if(studio&&stats)sizeWatcher.observe(stats);
       update();
     }else color();
     settings?.start();

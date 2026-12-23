@@ -15,10 +15,12 @@ export async function paperStyle(root, active) {
   const dark = shell+'[data-dream-shell="dark"]';
   const light = shell+'[data-dream-shell="light"]';
   const main = ' main[data-ds-part="main"]';
+  // Keep the reading tint on the print while the app swaps scroll containers.
   // The host controls its own text colors, even with an imported print.
   const paper = '@layer dreamskin-community {\n'+
-    light+' [data-ds-part="thread"] {\n  background-color: rgba(251, 250, 247, 0.47) !important;\n}\n'+
-    dark+' [data-ds-part="thread"] {\n  background-color: rgba(19, 27, 26, 0.56) !important;\n}\n}';
+    shell+' [data-ds-part="thread"] { background-color: transparent !important; }\n'+
+    light+main+' > .lv-paper { background-color: rgba(251, 250, 247, 0.47) !important; }\n'+
+    dark+main+' > .lv-paper { background-color: rgba(19, 27, 26, 0.56) !important; }\n}';
   if (auto) {
     const night = await fs.readFile(path.join(dir,'dark','background.png'));
     if (night.length > 10485760 || night.subarray(0,8).toString('hex') !== '89504e470d0a1a0a') {
