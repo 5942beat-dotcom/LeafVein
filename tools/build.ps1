@@ -17,7 +17,7 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
    $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=OpenJS Foundation'){
   throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
 }
-$buildName='LeafVein-0.2.0-beta.1-win-x64'
+$buildName='LeafVein-0.3.0-beta.1-win-x64'
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
 $dir=Join-Path $target $buildName
 $zip=$dir+'.zip'
@@ -57,17 +57,18 @@ $manifest=@(
   'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
   'docs/development.md','docs/guide.md','docs/download.svg','docs/workbench.svg',
   'docs/cover-light.png','docs/cover-dark.png','docs/layout.png','docs/studio.png','docs/settings.png',
-  'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd',
+  'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
+  'engine/Shortcuts.ps1','engine/ShortcutDialog.ps1',
   'engine/assets/dream-skin.css','engine/assets/renderer-inject.js',
   'engine/assets/safe-css-policy.json','engine/assets/safe-css-validator.mjs',
   'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',
   'engine/scripts/image-metadata.mjs','engine/scripts/injector.mjs','engine/scripts/print.mjs','engine/scripts/rl09-limits.mjs',
-  'engine/scripts/opening.mjs',
+  'engine/scripts/opening.mjs','engine/scripts/shortcuts.mjs',
   'studio/leaf-fit.css','studio/leaf-entry.css','studio/leaf-usage.css','studio/leaf-intro.js','studio/leaf-usage.js',
   'studio/layout-ui.js','studio/layout-model.js','studio/layout-png.cjs','studio/layout.js','studio/layout.css',
-  'studio/settings.js','studio/settings.css','studio/movie.js',
+  'studio/settings.js','studio/settings.css','studio/framing.js','studio/movie.js',
   'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
   'themes/dark/theme.css','themes/dark/codex-theme.txt'
 )

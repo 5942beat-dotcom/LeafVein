@@ -1,0 +1,140 @@
+﻿# Windows PowerShell 5.1. All .lnk writes stay inside a fresh test directory.
+param([string]$Scratch=[IO.Path]::GetTempPath(),[switch]$Keep)
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+$engine=Join-Path (Split-Path -Parent $PSScriptRoot) 'engine'
+. (Join-Path $engine 'Windows.ps1')
+. (Join-Path $engine 'Shortcuts.ps1')
+
+$script:passed=0
+function Assert-Result($Ok,$Name){
+  if(!$Ok){throw "FAILED $Name"}
+  $script:passed++
+  "PASS $Name"
+}
+function Assert-Rejected($Operation,$Name){
+  $rejected=$false
+  try {& $Operation} catch {$rejected=$true}
+  Assert-Result $rejected $Name
+}
+function New-TestLink($Path,$Target,$Arguments=''){
+  $link=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+  $link.TargetPath=$Target
+  $link.Arguments=$Arguments
+  $link.Save()
+}
+
+$scratchRoot=[IO.Path]::GetFullPath($Scratch)
+$caseName='LeafVein 测试 '+[Guid]::NewGuid().ToString('N')
+$root=Join-Path $scratchRoot $caseName
+if(Test-Path -LiteralPath $root){throw 'Test directory already exists.'}
+$explorer=Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe'
+$app='shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App'
+$realExe=(Get-LeafShortcutContext).Executable
+$ctx=[pscustomobject]@{
+  Desktop=Join-Path $root '桌 面'; Programs=Join-Path $root '用户 Programs'
+  Startup=Join-Path $root '用户 Programs\Startup'; Store=Join-Path $root '用户 数据\shortcuts-v1'
+  Launcher=Join-Path $root '叶脉 发行\Start.cmd'
+  Executable=if($realExe){$realExe}else{Join-Path $root 'app\ChatGPT.exe'}
+}
+foreach($dir in $ctx.Desktop,$ctx.Startup,([IO.Path]::GetDirectoryName($ctx.Launcher))){
+  [void][IO.Directory]::CreateDirectory($dir)
+}
+$marker=Join-Path ([IO.Path]::GetDirectoryName($ctx.Launcher)) 'opened.ok'
+$fixture=@('@echo off','if /I not "%CD%\"=="%~dp0" exit /b 91','echo LeafVein>"%~dp0opened.ok"','exit /b 0')
+[IO.File]::WriteAllLines($ctx.Launcher,$fixture,[Text.Encoding]::ASCII)
+if(!$realExe){
+  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($ctx.Executable))
+  [IO.File]::WriteAllText($ctx.Executable,'Test fixture only')
+}
+$entries=@(Get-LeafShortcuts $ctx)
+Assert-Result ($entries.Count -eq 1 -and $entries[0].Action -eq 'Create' -and !(Test-Path -LiteralPath $ctx.Store)) 'inspection is read only'
+$create=$entries[0]
+Invoke-LeafShortcut $ctx $create
+$remove=Get-LeafShortcut $ctx $create.Key
+Assert-Result ($remove.Action -eq 'Remove' -and (Get-LeafLinkType $ctx $remove.Path) -eq 'LeafVein') 'dedicated link points at local Start.cmd'
+# Exercise ShellExecute on the newly created link. Its target is the marker-only fixture above.
+Start-Process -FilePath $remove.Path -WindowStyle Hidden -Wait -ErrorAction Stop
+Assert-Result ([IO.File]::Exists($marker) -and [IO.File]::ReadAllText($marker).Trim() -ceq 'LeafVein') 'the Windows shell opens Start.cmd with its own Chinese and space-containing working directory'
+Assert-Rejected {Invoke-LeafShortcut $ctx $create} 'stale create cannot overwrite an occupied slot'
+$launcher=$ctx.Launcher
+$ctx.Launcher=Join-Path $root 'moved\Start.cmd'
+Assert-Rejected {Invoke-LeafShortcut $ctx $remove} 'a different release folder cannot remove the link'
+$ctx.Launcher=$launcher
+[IO.File]::Move($remove.Path,"$($remove.Path).moved")
+Assert-Rejected {Invoke-LeafShortcut $ctx $remove} 'a missing link cannot be silently removed'
+[IO.File]::Move("$($remove.Path).moved",$remove.Path)
+$bytes=[IO.File]::ReadAllBytes($remove.Path)
+New-TestLink $remove.Path $explorer '--custom'
+Assert-Rejected {Invoke-LeafShortcut $ctx $remove} 'edited dedicated link cannot be deleted'
+Assert-Result ((Get-LeafShortcut $ctx $create.Key).Action -eq 'Blocked') 'changed ownership is visible'
+[IO.File]::WriteAllBytes($remove.Path,$bytes)
+Invoke-LeafShortcut $ctx $remove
+Assert-Result (!(Test-Path -LiteralPath $remove.Path) -and !(Test-Path -LiteralPath $remove.Record)) 'dedicated entry and record removed together'
+New-TestLink $create.Path $explorer $app
+Assert-Rejected {Invoke-LeafShortcut $ctx $create} 'a foreign same-name file cannot be replaced'
+
+$menu=Join-Path $ctx.Programs 'Codex.lnk'
+$desk=Join-Path $ctx.Desktop 'ChatGPT.lnk'
+$auto=Join-Path $ctx.Startup 'ChatGPT.lnk'
+New-TestLink $menu $explorer $app
+New-TestLink $desk $ctx.Executable
+New-TestLink $auto $explorer $app
+$replace=Get-LeafShortcut $ctx 'Programs-Codex'
+Assert-Result ($replace.Action -eq 'Replace' -and (Get-LeafShortcut $ctx 'Desktop-ChatGPT').Action -eq 'Replace') 'explicit Store and explorer shortcuts detected'
+Assert-Result (@(Get-LeafShortcuts $ctx | Where-Object {$_.Path -eq $auto}).Count -eq 0) 'no Startup traversal'
+Assert-Rejected {Get-LeafShortcut $ctx 'Programs-Startup\ChatGPT'} 'arbitrary or nested keys refused'
+$programs=$ctx.Programs
+$ctx.Programs=$ctx.Startup
+Assert-Result ((Get-LeafShortcut $ctx 'Programs-ChatGPT').Action -eq 'Blocked') 'redirected Programs folder cannot target Startup'
+$ctx.Programs=$programs
+New-TestLink $menu $explorer ('"'+$app+'"')
+Assert-Rejected {Invoke-LeafShortcut $ctx $replace} 'valid replacement changed since confirmation'
+$replace=Get-LeafShortcut $ctx 'Programs-Codex'
+$original=[IO.File]::ReadAllBytes($menu)
+$lock=[IO.File]::Open($menu,'Open','Read','Read')
+try {Assert-Rejected {Invoke-LeafShortcut $ctx $replace} 'locked original cannot be replaced'}
+finally {$lock.Dispose()}
+Assert-Result (![IO.File]::Exists($replace.Record) -and (Get-LeafLinkDigest ([IO.File]::ReadAllBytes($menu))) -ceq $replace.Digest) 'failed replacement leaves the original and releases the slot'
+Invoke-LeafShortcut $ctx $replace
+$restore=Get-LeafShortcut $ctx $replace.Key
+Assert-Result ($restore.Action -eq 'Restore' -and [IO.File]::Exists($restore.Record)) 'record created before handoff'
+$backup=[IO.File]::ReadAllBytes($restore.Record)
+[IO.File]::WriteAllText($restore.Record,'{"Version":1}')
+Assert-Rejected {Invoke-LeafShortcut $ctx $restore} 'invalid backup refused'
+[IO.File]::WriteAllBytes($restore.Record,$backup)
+$managed=[IO.File]::ReadAllBytes($menu)
+New-TestLink $menu $ctx.Executable '--extra'
+Assert-Rejected {Invoke-LeafShortcut $ctx $restore} 'user edit after replacement survives restore request'
+Assert-Result ([IO.File]::Exists($restore.Record) -and !(Get-LeafLinkType $ctx $menu)) 'edited file and original backup retained'
+[IO.File]::WriteAllBytes($menu,$managed)
+Invoke-LeafShortcut $ctx $restore
+Assert-Result ([Convert]::ToBase64String([IO.File]::ReadAllBytes($menu)) -ceq [Convert]::ToBase64String($original)) 'restored original is byte-for-byte identical'
+Assert-Result (![IO.File]::Exists($restore.Record)) 'completed restore releases its slot'
+foreach($argsText in ($app+' --extra'),($app.Replace('!App','!Skydive')),''){
+  New-TestLink $menu $explorer $argsText
+  Assert-Result ((Get-LeafShortcut $ctx 'Programs-Codex').Action -eq 'Blocked') 'additional arguments and unrelated Explorer targets refused'
+}
+New-TestLink $desk $ctx.Executable '--profile'
+Assert-Result ((Get-LeafShortcut $ctx 'Desktop-ChatGPT').Action -eq 'Blocked') 'extra arguments on executable refused'
+New-TestLink $desk $ctx.Launcher
+Assert-Result ((Get-LeafShortcut $ctx 'Desktop-ChatGPT').Action -eq 'Blocked') 'proxy launcher not mistaken for Store shortcut'
+if($realExe){
+  $native=Join-Path $ctx.Desktop 'Codex.lnk'
+  New-TestLink $native $app
+  Assert-Result ((Get-LeafShortcut $ctx 'Desktop-Codex').Action -eq 'Replace') 'native AppsFolder PIDL is recognized'
+  $nativeSky=Join-Path $ctx.Programs 'ChatGPT.lnk'
+  New-TestLink $nativeSky ($app.Replace('!App','!Skydive'))
+  Assert-Result ((Get-LeafShortcut $ctx 'Programs-ChatGPT').Action -eq 'Blocked') 'native Skydive PIDL refused'
+}
+$ctx.Executable=$null
+New-TestLink $menu $explorer $app
+Assert-Result ((Get-LeafShortcut $ctx 'Programs-Codex').Action -eq 'Blocked') 'missing verified Store installation prevents replacement'
+Assert-Result (@(Get-ChildItem -LiteralPath $ctx.Desktop,$ctx.Programs -File -Filter 'LeafVein-*.lnk*').Count -eq 0) 'no staging files left behind'
+if(!$Keep){
+  $actual=(Get-Item -LiteralPath $root -Force).FullName
+  if($actual -ine [IO.Path]::GetFullPath((Join-Path $scratchRoot $caseName))){throw 'Unexpected scratch directory.'}
+  Assert-DreamSkinNoReparseComponents $actual
+  Remove-Item -LiteralPath $actual -Recurse -Force -ErrorAction Stop
+}
+"Passed $script:passed shortcut checks."

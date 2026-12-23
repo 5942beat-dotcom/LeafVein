@@ -1,7 +1,8 @@
-// Only the two files shipped beside the verified LeafVein runtime can be
-// requested. The UI has no filesystem, URL, shell, or arbitrary IPC operation.
+// Only fixed movie selections and the native, interactive shortcut chooser
+// are available. The signal does not accept paths, shell commands or URLs.
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {shortcutRequest} from './shortcuts.mjs';
 
 const signalName='__leafVeinOpeningReady';
 const bridge='window.__CODEX_DREAM_SKIN_STATE__?.opening';
@@ -53,8 +54,11 @@ export async function attachOpening(session, root, transfer) {
       if (queued&&!session.closed) {queued=false;void send();}
     }
   };
+  const chooseShortcut=shortcutRequest(session,root);
   session.on('Runtime.bindingCalled',event=>{
-    if (event.name===signalName&&event.payload==='') void send();
+    if (event.name!==signalName) return;
+    if (event.payload==='') void send();
+    if (event.payload==='shortcuts') void chooseShortcut();
   });
   await session.send('Runtime.addBinding',{name:signalName});
   // A provisional renderer can be replaced before the verified session owns

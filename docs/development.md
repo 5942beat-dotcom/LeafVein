@@ -2,7 +2,7 @@
 
 # 从源码运行叶脉
 
-源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.2.0-beta.1)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
 
 ## 构建离线工坊
 
@@ -30,7 +30,11 @@ node tools/studio.mjs dist
 ```powershell
 node --test tests/*.test.mjs
 node engine/scripts/injector.mjs --self-test --port 9437
+powershell.exe -NoProfile -NonInteractive -STA -File tests/shortcuts.test.ps1
+powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -Inspect
 ```
+
+快捷方式测试只操作临时目录，实际调用 Windows Shell 打开一个写入标记的测试脚本。最后一条命令只统计本机可新建、替换、还原、移除及受保护的入口，不列出私人路径。
 
 已安装 Python、Playwright 及其 Chromium 浏览器时，可以对刚生成的工坊运行离线测试。
 
@@ -70,7 +74,13 @@ $edition = './edition'
 
 完成后，在桌面窗口的 **叶脉设置** 中分别预览两段短片，检查音量、静音和跳过，再切换对话，确认开屏没有重播。请将视频文件留在本机，不要提交到 Git。分享构建产物前请先核对[素材使用范围](../THIRD_PARTY_NOTICES.md)。
 
+画幅与水波的坐标在 [framing.js](../studio/framing.js) 里统一计算。预设按《晨露》两段母片标定，使用同一等比变换定位影片、流形中心和涟漪。若换用自己的片子，请同步校准起止时间、焦点和安全边界，或关闭 **水波展开当前工作区**。测试时覆盖窄分屏、16∶10、最大化窗口和超宽屏，播放中改变窗口大小，确认水波散开时输入区已可用。
+
+装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 离线验证两段开屏、窗口缩放、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
+
 ## 参考与许可
+
+画幅实现查阅了 [MDN 的 object-fit 说明](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/object-fit) 和 [Plyr 的样式](https://github.com/sampotts/plyr/blob/master/src/sass/plyr.scss)（[MIT](https://github.com/sampotts/plyr/blob/master/LICENSE.md)）。播放使用浏览器原生视频和动画接口，未引入 Plyr 代码或依赖。快捷方式管理采用 Windows [Shell Links](https://learn.microsoft.com/en-us/windows/win32/shell/links)。
 
 布局交互参考了 [Penpot 的图层分组](https://help.penpot.app/user-guide/designing/layers/)、[Moveable 的拖动与缩放](https://github.com/daybrush/moveable)和 [W3C 的拖动替代操作指引](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)。窗口使用原生控件实现，未引入这些项目的代码。调研中核对了 [Penpot 的 MPL 2.0](https://github.com/penpot/penpot/blob/develop/LICENSE)、[Moveable 的 MIT](https://github.com/daybrush/moveable/blob/master/LICENSE) 和 [react-rnd 的 MIT](https://github.com/bokuweb/react-rnd/blob/master/LICENSE)。
 

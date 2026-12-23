@@ -2,7 +2,7 @@
 
 # 从预览到桌面
 
-想先试排版，可以只下载 [Studio.html](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.2.0-beta.1/Studio.html)，用 Edge 或 Chrome 打开，直接跳到[制作自己的主题](#制作自己的主题)。离线工坊可以预览双环动效和布局，不连接桌面窗口，也不需要登录。想看《晨露》的两段开屏，请使用 Windows 同人版。
+想先试排版，可以只下载 [Studio.html](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/Studio.html)，用 Edge 或 Chrome 打开，直接跳到[制作自己的主题](#制作自己的主题)。离线工坊可以预览双环动效和布局，不连接桌面窗口，也不需要登录。想看《晨露》的两段开屏，请使用 Windows 同人版。
 
 ## 开始之前
 
@@ -19,16 +19,30 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 ### 第一次启动
 
-1. 下载 [Windows x64 免安装包](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.2.0-beta.1/LeafVein-0.2.0-beta.1-win-x64.zip)，核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
+1. 下载 [Windows x64 免安装包](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip)，核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
 2. 双击 `Start.cmd`。首次弹窗中，选 **是** 显示本机 Codex CLI 的剩余额度，选 **否** 只启用主题，选 **取消** 退出。独立窗口可能需要重新登录。
 3. 内置主题随客户端明暗切换。点窗口右下角的叶片，打开 **叶脉设置**。在窄窗口中，叶片会贴到右侧，为输入框留出空间。
 4. 使用结束后，先保存工作，再双击 `Restore.cmd`。只点右上角的关闭按钮，应用可能留在后台。退出主题窗口会保留本机设置和登录状态。
 
-从旧版升级时，请先在**旧目录**运行 `Restore.cmd`，再将新包解压到单独的目录。原有的日常快捷方式仍可使用。
+升级前，先从旧目录的 **启动快捷方式** 还原或移除叶脉管理的入口，再保存工作，用**旧目录**的 `Restore.cmd` 退出。将新包解压到单独的目录，按需重新选择入口。开屏偏好、布局和账号状态保存在本机，升级时继续沿用。
+
+## 管理启动快捷方式
+
+默认保留现有入口。点右下角 **小叶子 → 启动快捷方式 → 管理**，或双击发行目录的 `Shortcut.cmd`。打开窗口只会检查可用入口。选好后，请核对位置和目标，再在 Windows 弹窗中确认。
+
+| 你的情况 | 选择 |
+| --- | --- |
+| 想保留原版，或只有商店注册项、任务栏图标 | **新建独立入口**，桌面会出现 **ChatGPT · 叶脉** |
+| 已有指向兼容商店客户端的普通链接 | 在下拉列表选中该链接，点 **替换此入口**。先备份原文件，再让这个图标打开当前目录的 `Start.cmd` |
+| 想回到原来的启动方式 | 再次打开管理窗口，选 **还原快捷方式** 或 **移除独立入口**。退出主题窗口要另用 `Restore.cmd` |
+
+只检查当前用户桌面和开始菜单 Programs 顶层的 `ChatGPT.lnk` 与 `Codex.lnk`。商店注册项、任务栏固定项、登录启动项、代理脚本、Skydive 及其他自定义入口都保持原样。Windows 的[应用标识](https://learn.microsoft.com/en-us/windows/configuration/store/find-aumid)和[快捷方式文件](https://learn.microsoft.com/en-us/windows/win32/shell/links)是两种不同的入口。
+
+移动或删除叶脉文件夹前，先还原入口。如果快捷方式已经被改动、移走，或备份不完整，管理窗口会停止写入。请保留旧目录及 `%LOCALAPPDATA%\LeafVein\shortcuts-v1`，核对原路径和文件。不要把备份上传到公开问题区。
 
 ## 选择开屏动效
 
-在 **叶脉设置** 中选好 **开屏动效**，点 **预览** 就能看一遍，无需重启。开屏和声音设置会自动保存在本机。
+在 **叶脉设置** 中选好 **开屏动效**，点 **预览** 就能看一遍，无需重启。开屏、画幅、转场和声音设置会自动保存在本机。
 
 | 选项 | 打开主题窗口时会看到什么 |
 | --- | --- |
@@ -37,7 +51,17 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 | 6 秒 | 《晨露》短版，从缪尔赛思眨眼敬礼开始 |
 | 14 秒 | 《晨露》完整版，从回眸到拨动流形，水波中浮出工作区 |
 
-两段短片使用原创水声和玻璃声效，不含游戏原声。片中工作区是示意画面。**声音默认关闭**，可以在菜单中开启并调节音量。播放短片时，按 <kbd>M</kbd> 只切换本次播放的静音状态，按 <kbd>Esc</kbd> 立即跳过。
+选 **6 秒** 或 **14 秒** 后，可以调整画幅。三种方式都保持原片比例，播放中改变窗口大小会重新适配。
+
+| 画幅 | 效果 |
+| --- | --- |
+| 自适应 · 默认 | 普通宽屏轻裁边缘，保留标志、人物和道具。超宽屏或分屏用浅色档案纹理延展 |
+| 完整 | 看见整幅原片，保留四周构图 |
+| 铺满 | 等比放大到整个窗口。极窄或极宽时，可能裁掉角色或文字 |
+
+**水波展开当前工作区** 默认开启。短版从左侧流形展开，长版从掌上的水珠展开。水纹经过时直接露出当前窗口，侧栏和输入框跟随实际位置。动画让出窗口后就能操作，声音会自然结束。关闭这项可观看原片中示意工作区的完整结尾。
+
+两段短片使用原创水声和玻璃声效，不含游戏原声。**声音默认关闭**，可以在菜单中开启并调节音量。播放短片时，按 <kbd>M</kbd> 只切换本次播放的静音状态，按 <kbd>Esc</kbd> 立即跳过。
 
 动效在独立窗口加载主题后开始。切换对话、切回已开的窗口不会重复播放。系统开启“减少动态效果”时跳过自动播放，仍可手动预览两段短片。若客户端限制自动出声，按 <kbd>M</kbd> 可以在播放时打开声音。
 
@@ -104,10 +128,10 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 在 ZIP 所在文件夹打开 PowerShell，运行以下命令。
 
 ```powershell
-Get-FileHash .\LeafVein-0.2.0-beta.1-win-x64.zip -Algorithm SHA256
+Get-FileHash .\LeafVein-0.3.0-beta.1-win-x64.zip -Algorithm SHA256
 ```
 
-将结果与[发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.2.0-beta.1)或 [SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.2.0-beta.1/SHA256SUMS) 中同名文件的值逐位核对，大小写无关。若不一致，请停止运行并重新核对来源。
+将结果与[发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1)或 [SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/SHA256SUMS) 中同名文件的值逐位核对，大小写无关。若不一致，请停止运行并重新核对来源。
 
 若系统阻止脚本运行，请先确认下载可信、校验一致且设备策略允许。若 ZIP 属性里有“解除锁定”，可以仅对此文件操作后重新解压。无需管理员权限，请勿降低系统执行策略。
 

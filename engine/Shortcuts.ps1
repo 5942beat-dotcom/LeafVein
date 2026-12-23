@@ -1,0 +1,190 @@
+﻿# Loaded only by ShortcutDialog.ps1. Never inspect or change links on ordinary startup.
+function Get-LeafShortcutContext {
+  $exe=$null
+  try {
+    $app=Get-DreamSkinCodexInstall
+    Assert-DreamSkinCodexDirectLaunchTarget $app
+    if($app.AppUserModelId -ceq 'OpenAI.Codex_2p2nqsd0c76g0!App' -and
+       (Get-AuthenticodeSignature -LiteralPath $app.Executable).Status -eq 'Valid'){
+      $exe=$app.Executable
+    }
+  } catch { } # An existing LeafVein link can still be removed without the app.
+  [pscustomobject]@{
+    Desktop=[Environment]::GetFolderPath('DesktopDirectory')
+    Programs=[Environment]::GetFolderPath('Programs')
+    Startup=[Environment]::GetFolderPath('Startup','DoNotVerify')
+    Store=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'LeafVein\shortcuts-v1'
+    Launcher=Join-Path (Split-Path -Parent $PSScriptRoot) 'Start.cmd'
+    Executable=$exe
+  }
+}
+
+function Get-LeafLinkDigest([byte[]]$Bytes){
+  $sha=[Security.Cryptography.SHA256]::Create()
+  try { [BitConverter]::ToString($sha.ComputeHash($Bytes)).Replace('-','') }
+  finally { $sha.Dispose() }
+}
+
+function Read-LeafLinkFile($Path,$Limit=1048576){
+  Assert-DreamSkinNoReparseComponents $Path
+  $file=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+  if($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]'System,Hidden,Offline,ReadOnly') -or
+     $file.Length -lt 1 -or $file.Length -gt $Limit){throw '文件不属于可管理的普通快捷方式或备份。'}
+  return ,([IO.File]::ReadAllBytes($Path))
+}
+
+function Get-LeafLinkType($Context,$Path){
+  $link=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)
+  $target=[string]$link.TargetPath
+  $arg=[string]$link.Arguments
+  if($target -ieq $Context.Launcher -and !$arg -and $link.Description -ceq 'LeafVein · 叶脉独立主题窗口'){
+    return 'LeafVein'
+  }
+  $appId='OpenAI.Codex_2p2nqsd0c76g0!App'
+  $shellTarget="shell:AppsFolder\$appId"
+  $shell=New-Object -ComObject Shell.Application
+  $item=$shell.Namespace([IO.Path]::GetDirectoryName($Path)).ParseName([IO.Path]::GetFileName($Path))
+  $identity=$item.ExtendedProperty('System.AppUserModel.ID')
+  if($identity -and $identity -cne $appId){return}
+  if(!$target -and !$arg){
+    # Native AppsFolder links use a PIDL. WScript reports an empty TargetPath.
+    $parsed=$item.ExtendedProperty('System.Link.TargetParsingPath')
+    if($parsed -ceq $appId -or $parsed -ceq $shellTarget){return 'AppsFolder'}
+  } elseif($target -ieq (Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe') -and
+           ($arg -ceq $shellTarget -or $arg -ceq ('"'+$shellTarget+'"'))){
+    return 'AppsFolder'
+  } elseif($Context.Executable -and $target -ieq $Context.Executable -and !$arg){
+    return 'Store'
+  }
+}
+
+function Get-LeafShortcut($Context,[string]$Key){
+  # Do not take a path from the renderer, dialog, or backup. No recursive search.
+  if($Key -cnotmatch '^(Desktop|Programs)-(ChatGPT|Codex)$' -and $Key -cne 'Desktop-LeafVein'){
+    throw '仅支持桌面和开始菜单顶层的指定入口。'
+  }
+  $area,$name=$Key.Split('-')
+  $dedicated=$Key -ceq 'Desktop-LeafVein'
+  if($dedicated){$name='ChatGPT · 叶脉'}
+  $folder=$Context.$area
+  $location=if($area -eq 'Desktop'){'桌面'}else{'开始菜单'}
+  $record=Join-Path $Context.Store "$Key.json"
+  $row=[pscustomobject]@{
+    Key=$Key; Label="$location  /  $name"; Action='Blocked'; Reason=''
+    Path=''; Record=$record; Digest=''; RecordDigest=''; Original=$null
+  }
+  try {
+    if(!$folder -or ![IO.Directory]::Exists($folder) -or !$Context.Startup -or
+       ($folder.TrimEnd('\')+'\').StartsWith($Context.Startup.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
+      throw '系统目录不可用，或指向登录启动目录。'
+    }
+    $row.Path=Join-Path $folder "$name.lnk"
+    Assert-DreamSkinNoReparseComponents $row.Path
+    Assert-DreamSkinNoReparseComponents $record
+    if(Test-Path -LiteralPath $record){
+      $data=Read-LeafLinkFile $record 2097152
+      $row.RecordDigest=Get-LeafLinkDigest $data
+      $saved=[Text.Encoding]::UTF8.GetString($data) | ConvertFrom-Json -ErrorAction Stop
+      if($saved.Version -ne 1 -or $saved.Path -ine $row.Path -or $saved.Launcher -ine $Context.Launcher){
+        throw '入口位置或叶脉目录已改变。请在原位置还原。'
+      }
+      if(![IO.File]::Exists($row.Path)){throw '入口已被移走或删除，原备份已保留。'}
+      $row.Digest=Get-LeafLinkDigest (Read-LeafLinkFile $row.Path)
+      if($row.Digest -cne $saved.Digest -or (Get-LeafLinkType $Context $row.Path) -cne 'LeafVein'){
+        throw '入口已被改动，叶脉不会覆盖或删除它。'
+      }
+      if($dedicated){
+        $row.Action='Remove'
+      } else {
+        $row.Original=[Convert]::FromBase64String($saved.Original)
+        if(!$row.Original.Length -or (Get-LeafLinkDigest $row.Original) -cne $saved.OriginalDigest){
+          throw '原快捷方式备份校验失败，已保留现场。'
+        }
+        $row.Action='Restore'
+      }
+      return $row
+    }
+    if(Test-Path -LiteralPath $row.Path){
+      if($dedicated){throw '已有同名文件，无法确认归属，叶脉不会覆盖它。'}
+      $row.Original=Read-LeafLinkFile $row.Path
+      $row.Digest=Get-LeafLinkDigest $row.Original
+      if((Get-LeafLinkType $Context $row.Path) -notin 'Store','AppsFolder'){
+        throw '此入口的目标或参数不符合要求，已跳过。'
+      }
+    } elseif(!$dedicated){return}
+    if(!$Context.Executable){throw '无法验证商店版 ChatGPT 的安装与签名。'}
+    Assert-DreamSkinNoReparseComponents $Context.Launcher
+    if(![IO.File]::Exists($Context.Launcher)){throw '找不到叶脉发行目录中的 Start.cmd。'}
+    $row.Action=if($dedicated){'Create'}else{'Replace'}
+  } catch {
+    $row.Reason=$_.Exception.Message
+  }
+  return $row
+}
+
+function Get-LeafShortcuts($Context){
+  foreach($key in 'Desktop-ChatGPT','Desktop-Codex','Programs-ChatGPT','Programs-Codex','Desktop-LeafVein'){
+    Get-LeafShortcut $Context $key
+  }
+}
+
+function Invoke-LeafShortcut($Context,$Selection){
+  # Re-read the fixed slot after confirmation, even if the dialog has stayed open.
+  $row=Get-LeafShortcut $Context $Selection.Key
+  if(!$row -or $row.Action -notin 'Create','Replace','Remove','Restore' -or $row.Action -cne $Selection.Action -or
+     $row.Path -ine $Selection.Path -or $row.Digest -cne $Selection.Digest -or $row.RecordDigest -cne $Selection.RecordDigest){
+    throw '入口或备份已改变。请重新打开快捷方式设置。'
+  }
+  $install=$row.Action -in 'Create','Replace'
+  $temp=Join-Path ([IO.Path]::GetDirectoryName($row.Path)) ("LeafVein-"+[Guid]::NewGuid().ToString('N')+".lnk")
+  $hold="$temp.held"
+  $staged=$committed=$ownRecord=$false
+  try {
+    if($install){
+      $link=(New-Object -ComObject WScript.Shell).CreateShortcut($temp)
+      $link.TargetPath=$Context.Launcher
+      $link.WorkingDirectory=[IO.Path]::GetDirectoryName($Context.Launcher)
+      $link.IconLocation="$($Context.Executable),0"
+      $link.Description='LeafVein · 叶脉独立主题窗口'
+      $link.Save()
+      if((Get-LeafLinkType $Context $temp) -cne 'LeafVein'){throw '无法校验新快捷方式。'}
+      $saved=@{
+        Version=1; Path=$row.Path; Launcher=$Context.Launcher; Digest=Get-LeafLinkDigest (Read-LeafLinkFile $temp)
+        OriginalDigest=$row.Digest; Original=if($row.Original){[Convert]::ToBase64String($row.Original)}else{''}
+      }
+      $bytes=[Text.Encoding]::UTF8.GetBytes(($saved | ConvertTo-Json -Compress))
+      [void][IO.Directory]::CreateDirectory($Context.Store)
+      Assert-DreamSkinNoReparseComponents $row.Record
+      $stream=[IO.File]::Open($row.Record,'CreateNew','Write','None')
+      $ownRecord=$true
+      try {$stream.Write($bytes,0,$bytes.Length); $stream.Flush($true)} finally {$stream.Dispose()}
+    } elseif($row.Action -eq 'Restore'){
+      [IO.File]::WriteAllBytes($temp,$row.Original)
+      if((Get-LeafLinkType $Context $temp) -notin 'Store','AppsFolder'){throw '无法核实备份中的原入口，已停止还原。'}
+    }
+    if($row.Action -ne 'Create'){
+      # Stage on the same volume. Never overwrite a file that appeared after confirmation.
+      [IO.File]::Move($row.Path,$hold)
+      $staged=$true
+      if((Get-LeafLinkDigest (Read-LeafLinkFile $hold)) -cne $row.Digest){throw '操作期间快捷方式已改变，已停止操作。'}
+    }
+    if($row.Action -ne 'Remove'){[IO.File]::Move($temp,$row.Path)}
+    $committed=$true
+    if($staged){[IO.File]::Delete($hold)}
+    if(!$install){
+      if((Get-LeafLinkDigest (Read-LeafLinkFile $row.Record 2097152)) -cne $row.RecordDigest){
+        throw '操作期间管理记录已改变，已保留该记录。'
+      }
+      [IO.File]::Delete($row.Record)
+    }
+  } finally {
+    if(!$committed){
+      if($staged){
+        try {[IO.File]::Move($hold,$row.Path)}
+        catch {throw "原位置已被占用，文件保留在 $hold"}
+      }
+      if($ownRecord){[IO.File]::Delete($row.Record)}
+      if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}
+    }
+  }
+}

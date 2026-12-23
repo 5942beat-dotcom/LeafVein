@@ -5,10 +5,15 @@ function leafMovie(ui,{watch,finished}){
   const screen=el('dialog',root,'cinema');
   screen.id='lv-cinema';
   screen.setAttribute('aria-label','晨露 · 开屏动画');
-  const loading=el('div',screen,'waiting');
-  icon(loading,'leaf');
-  const status=el('span',loading,'','正在准备晨露');
+  const mist=el('div',screen,'film-mist');
+  const paper=el('div',screen,'film-paper');
+  const glint=el('div',screen,'wave-light');
+  const loading=el('div',paper,'waiting');
+  const wordmark=el('div',loading,'film-mark');
+  icon(wordmark,'leaf');
+  const status=el('span',wordmark,'','正在准备《晨露》');
   status.setAttribute('role','status');
+  const buffer=el('div',el('div',loading,'buffer'));
   const tools=el('div',screen,'projection-tools');
   const sound=button(tools,'toggle-sound','切换本次声音 · M','silent');
   const skip=button(tools,'skip','跳过');
@@ -34,59 +39,136 @@ function leafMovie(ui,{watch,finished}){
     if(!job)return;
     const prev=job;job=null;
     clearTimeout(prev.timer);
+    prev.observer?.disconnect();
     for(const effect of prev.effects||[])effect.cancel();
     const v=prev.video;
     v.onended=v.onerror=v.onplaying=v.onwaiting=v.ontimeupdate=null;
     v.pause();v.removeAttribute('src');v.load();v.remove();
     if(prev.url)URL.revokeObjectURL(prev.url);
     prev.bytes=null;
-    screen.close();screen.removeAttribute('data-playing');
+    screen.close();screen.removeAttribute('data-playing');delete paper.dataset.wing;
     if(resume)finished(prev.preview,error);
   }
   function play(mode,prefs,preview){
+    if(job?.handedOff)stop('',false);
     if(job||screen.open)return;
     const video=document.createElement('video');
     video.disablePictureInPicture=true;video.playsInline=true;
     video.disableRemotePlayback=true;video.muted=!prefs.sound;video.volume=prefs.volume/100;
     video.setAttribute('aria-label',mode==='short'?'晨露 · 眨眼敬礼':'晨露 · 回眸与流形');
-    screen.prepend(video);
+    buffer.style.transform='scaleX(0)';
+    paper.prepend(video);
     const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
-    const current=job={id,mode,video,preview,taken:false,offset:0};
+    const current=job={id,mode,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
     updateSound();
     screen.showModal();skip.focus({preventScroll:true});
     current.timer=setTimeout(()=>{if(current===job)stop(problem)},8000);
     try{window.__leafVeinOpeningReady?.('')}catch{stop(problem)}
   }
+  // A soft expanding hole reveals the real surface under the film. Set
+  // up the layers on first paint, before the first visible ripple.
+  function aperture(frame,effects){
+    const ring='linear-gradient(black,black),radial-gradient(circle closest-side,black '+frame.core*100+'%,transparent 100%)';
+    const diameters=[.1,frame.diameter];
+    const timing={
+      delay:frame.start*1000,duration:(frame.end-frame.start)*1000,
+      easing:'cubic-bezier(.333333,0,.666667,1)',fill:'both'
+    };
+    const wave=paper.animate(diameters.map(d=>({maskImage:ring,maskSize:'100% 100%,'+d+'px '+d+'px',
+      maskPosition:'0 0,'+(frame.x-d/2)+'px '+(frame.y-d/2)+'px'})),timing);
+    effects.push(wave);
+    // Fine lines on the moving waterline. One set of keyframes keeps the
+    // reflected light and the aperture concentric during a live resize.
+    const edge=frame.core*100;
+    const light='radial-gradient(circle closest-side,transparent '+(edge-3)+'%,#fff8e91c '+(edge-.55)+
+      '%,#fffcf3a6 '+edge+'%,#d4bc893b '+(edge+.36)+'%,transparent '+(edge+.8)+
+      '%,#fffcf082 '+(edge+1.55)+'%,transparent '+(edge+1.92)+'%)';
+    // Raster one small reflection. Resizing a screen-sized gradient every
+    // frame is especially costly on a high-DPI cold start.
+    const tile=1024;
+    Object.assign(glint.style,{width:tile+'px',height:tile+'px',left:frame.x-tile/2+'px',
+      top:frame.y-tile/2+'px',backgroundImage:light});
+    effects.push(glint.animate(diameters.map(d=>({transform:'scale('+d/tile+')'})),timing));
+    effects.push(mist.animate([{opacity:1},{opacity:.8,offset:.36},{opacity:0}],timing));
+    return wave;
+  }
+  function compose(current){
+    const v=current.video;
+    const w=screen.clientWidth,h=screen.clientHeight;
+    if(!w||!h||current!==job||current.handedOff)return;
+    if(w===current.w&&h===current.h)return;
+    current.w=w;current.h=h;
+    const f=leafFrame(w,h,current.frame,current.mode,v.videoWidth,v.videoHeight);
+    Object.assign(v.style,{width:f.width+'px',height:f.height+'px',left:f.left+'px',top:f.top+'px'});
+    paper.dataset.wing=f.wing;
+    const time=v.currentTime*1000;
+    const duration=v.duration*1000;
+    for(const effect of current.effects||[])effect.cancel();
+    if(!Number.isFinite(duration)||!duration||!screen.animate)return;
+    const live=current.live&&CSS.supports('mask-composite','exclude')&&v.duration>=f.end;
+    const effects=current.effects=[
+      fill.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration,fill:'both'})
+    ];
+    if(live){
+      // Continue the cut's audio tail without keeping a transparent modal
+      // in front of a working composer. A manual preview returns to settings.
+      const wave=aperture(f,effects);
+      if(current.mode==='full'){
+        // The miniature is part of the footage. Pull it out of focus as
+        // the bead leaves her hand, before its tiny chrome can double up
+        // with the user's real title bar, side rail or composer.
+        const blur=Math.max(3,Math.min(10,f.width/190));
+        effects.push(v.animate([{filter:'blur(0px)'},{filter:'blur('+blur+'px)'}],{
+          delay:(f.start+.035)*1000,duration:655,easing:'ease-in-out',fill:'forwards'
+        }));
+      }
+      wave.onfinish=()=>{
+        if(current!==job||effects!==current.effects||current.handedOff)return;
+        current.handedOff=true;
+        current.observer.disconnect();
+        screen.close();
+        if(current.preview){
+          current.preview=false;
+          finished(true,'');
+        }
+      };
+      for(const bar of [tools,track])effects.push(bar.animate([{opacity:1},{opacity:0}],{
+        delay:(f.end-.85)*1000,duration:340,fill:'forwards'
+      }));
+    }else{
+      const fade=Math.min(duration,current.mode==='short'?580:980);
+      effects.push(screen.animate([{opacity:1},{opacity:0}],{
+        delay:duration-fade,duration:fade,fill:'forwards',easing:'ease-in-out'
+      }));
+    }
+    for(const effect of effects){
+      if(v.paused||v.readyState<3)effect.pause();
+      effect.currentTime=time;
+    }
+  }
   async function run(current){
     const v=current.video;
-    // Let the compositor run the progress bar and the final crossfade. Keep
-    // them tied to media time even if decoding stalls during a cold launch.
+    // All animations use the same absolute clock, including delayed ones.
     const sync=()=>{
-      if(current!==job||!current.effects)return;
+      if(current!==job||current.handedOff||!current.effects)return;
       for(const effect of current.effects){
         if(Math.abs(effect.currentTime-v.currentTime*1000)>65)effect.currentTime=v.currentTime*1000;
       }
     };
-    v.onwaiting=()=>current.effects?.forEach(effect=>effect.pause());
+    v.onwaiting=()=>current.effects?.forEach(effect=>{if(effect.playState!=='finished')effect.pause()});
     v.ontimeupdate=sync;
     v.onended=()=>{if(current===job)stop()};
     v.onerror=()=>{if(current===job)stop(problem)};
     v.onplaying=()=>{
       if(current!==job)return;
-      if(current.playing){current.effects?.forEach(effect=>effect.play());sync();return}
+      if(current.playing){current.effects?.forEach(effect=>{if(effect.playState==='paused')effect.play()});sync();return}
       current.playing=true;
       screen.setAttribute('data-playing','');
       clearTimeout(current.timer);
       current.timer=setTimeout(()=>{if(current===job)stop(problem)},current.mode==='full'?18500:10500);
-      if(Number.isFinite(v.duration)&&v.duration>0&&screen.animate){
-        const timing={duration:v.duration*1000,fill:'both'};
-        const offset=Math.max(0,1-(current.mode==='short'?0.58:0.98)/v.duration);
-        current.effects=[
-          fill.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],timing),
-          screen.animate([{opacity:1,offset,easing:'ease-in-out'},{opacity:0}],timing)
-        ];
-        sync();
-      }
+      current.observer=new ResizeObserver(()=>compose(current));
+      compose(current);
+      current.observer.observe(screen);
     };
     try{
       current.url=URL.createObjectURL(new Blob([current.bytes],{type:'video/mp4'}));
@@ -115,7 +197,9 @@ function leafMovie(ui,{watch,finished}){
         if(!job.bytes||typeof s!=='string'||s.length>700000)return false;
         const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
         if(!bytes.length||job.offset+bytes.length>job.bytes.length)return false;
-        job.bytes.set(bytes,job.offset);job.offset+=bytes.length;return true;
+        job.bytes.set(bytes,job.offset);job.offset+=bytes.length;
+        buffer.style.transform='scaleX('+job.offset/job.bytes.length+')';
+        return true;
       },
       commitMedia(){
         if(!job.bytes||job.bytes.length!==job.offset)return false;
@@ -128,7 +212,7 @@ function leafMovie(ui,{watch,finished}){
   screen.oncancel=e=>{e.preventDefault();stop()};
   screen.onkeydown=e=>e.stopPropagation();
   watch(window,'keydown',e=>{
-    if(!job||e.isComposing)return;
+    if(!job||job.handedOff||e.isComposing)return;
     if(e.key==='Escape'||(e.code==='KeyM'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)){
       e.preventDefault();e.stopImmediatePropagation();
       if(!e.repeat){if(e.key==='Escape')stop();else toggle()}
@@ -136,5 +220,5 @@ function leafMovie(ui,{watch,finished}){
   },true);
   watch(document,'visibilitychange',()=>{if(document.hidden)stop('',false)});
   watch(window,'pagehide',()=>stop('',false));
-  return {play,stop,active:()=>!!job,bridge:{take,receiver,fail:id=>{if(id===job?.id)stop(problem)}}};
+  return {play,stop,active:()=>!!job&&!job.handedOff,bridge:{take,receiver,fail:id=>{if(id===job?.id)stop(problem)}}};
 }
