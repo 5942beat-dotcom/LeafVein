@@ -43,6 +43,10 @@
 .menu .caption::before{content:"";width:6px;height:6px;background:var(--olive)}
 .menu .caption button,#lv-switch-preview{margin-left:auto;font-size:12px;gap:4px;font-weight:500;padding:0 5px;min-height:26px}
 .menu .caption button svg,#lv-switch-preview svg{width:13px;fill:currentColor;stroke:none;color:var(--outline)}
+.menu .meter-switches{display:grid;grid-template-columns:repeat(auto-fit,minmax(134px,1fr));column-gap:22px}
+.menu .meter-switches .switch{gap:8px}
+.menu .meter-switches .switch:has(:disabled){cursor:default;color:var(--muted)}
+.menu .meter-help{color:var(--muted);font-size:12px;line-height:1.55;margin:0 0 4px}
 .motion-row{position:relative}
 #lv-switch-preview{position:absolute;right:46px;top:50%;transform:translateY(-50%)}
 .menu .tabs button{font-size:13px;min-height:31px}

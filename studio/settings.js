@@ -19,7 +19,7 @@ function leafStartupOptions(){
   }
   return {key,frames,read};
 }
-function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival}){
+function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue,arrival}){
   const {root,trigger,el,button,icon,get}=ui;
   const seen=Symbol.for('leafvein.intro.v1');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -56,6 +56,43 @@ function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival
     sw.type='checkbox';sw.setAttribute('role','switch');sw.id='lv-'+id;
     return sw;
   };
+  // Independent of startup choices and of the launcher's CLI permission.
+  const metricKey='leafvein.meters.v1';
+  let metricStored=true,quotaWanted=true;
+  const toggles=el('div',body,'meter-switches');
+  const quota=rowSwitch(toggles,'show-quota','剩余额度','meter');
+  const speed=rowSwitch(toggles,'show-speed','输出速度','speed');
+  const help=el('div',body,'meter-help');
+  help.id='lv-meter-help';
+  for(const sw of [quota,speed])sw.setAttribute('aria-describedby',help.id);
+  quota.disabled=!meter;
+  function loadMeters(){
+    let p;
+    try{p=JSON.parse(localStorage.getItem(metricKey))}catch{}
+    quotaWanted=p?.quota!==false;
+    quota.checked=!!meter&&quotaWanted;
+    speed.checked=typeof p?.speed==='boolean'?p.speed:!!meter;
+    metricStored=true;
+  }
+  function syncMeters(){
+    metrics?.configure(quota.checked,speed.checked);
+    help.textContent=[
+      !meter?'显示额度需要在 Settings.cmd 中允许查询。':'',
+      speed.checked?'t/s 表示每秒输出的 token 数。≈ 为近 3 秒估算，收到用量后显示分段均速。':''
+    ].filter(Boolean).join(' ');
+    help.hidden=!help.textContent;
+  }
+  loadMeters();
+  quota.onchange=speed.onchange=()=>{
+    if(meter)quotaWanted=quota.checked;
+    const data=JSON.stringify({quota:quotaWanted,speed:speed.checked});
+    try{localStorage.setItem(metricKey,data);metricStored=localStorage.getItem(metricKey)===data}
+    catch{metricStored=false}
+    syncMeters();syncSaved();
+  };
+  watch(window,'storage',e=>{
+    if(e.key===metricKey||e.key===null){loadMeters();syncMeters();syncSaved()}
+  });
   const focus=rowSwitch(body,'focus','专注模式','focus');
   const note=el('div',body,'note');
   const motionRow=el('div',body,'motion-row');
@@ -202,7 +239,7 @@ function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival
     for(const k of Object.keys(landings))get('landing-'+k).setAttribute('aria-pressed',String(prefs.landing===k));
     focus.checked=quiet;
     note.hidden=!quiet;
-    note.textContent=meter?'已隐藏档案、标志和额度，布局保留。':'已隐藏档案和标志，布局保留。';
+    note.textContent='已暂时隐藏档案、标志和数据，布局保留。';
     motion.checked=prefs.switchMotion;
     motion.disabled=quiet||reduced.matches;
     tryMotion.disabled=motion.disabled;
@@ -224,7 +261,7 @@ function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival
     syncSaved();
   }
   function syncSaved(){
-    const ok=stored&&(!appearance||appearance.stored());
+    const ok=stored&&metricStored&&(!appearance||appearance.stored());
     saved.textContent=ok?'偏好自动保存在本机':'无法保存，仅本次生效';
     saved.classList.toggle('warning',!ok);
   }
@@ -404,7 +441,7 @@ function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival
     close();stopSweep();stopTrace();
     if(disposed||!adopting)movie.stop('',false);
   }
-  sync();
+  syncMeters();sync();
   return {
     position,start,switched,suspend,syncTone:appearance?.syncTone,quiet:()=>quiet,
     opening:{...movie.bridge,ready,takeShortcut,shortcutDone,location:appearance?.location},

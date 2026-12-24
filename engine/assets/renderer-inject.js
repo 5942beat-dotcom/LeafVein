@@ -1788,15 +1788,14 @@
   const suspendMotion = () => { pageSuspended = true; refreshMotion(); };
   const resumeMotion = () => { pageSuspended = false; refreshMotion(); };
 
+  const rl09Usage = rl09Entry ? rhineUsagePanel(false, () => leafLayout.refresh()) : null;
   const leafLayout = rl09Entry ? leafWindowLayout({
     css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+(THEME.layoutKey||THEME.artKey),
-    desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter,onTone:()=>{
+    desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter,metrics:rl09Usage,onTone:()=>{
       if(document.documentElement.getAttribute(SHELL_ATTR)!==resolvedShell())ensure({root:true});
     }}
   }) : null;
-  const rl09Usage = leafLayout && leafVeinMeter ? rhineUsagePanel(false,leafLayout.refresh) : null;
   const mountPrint = () => {
-    rl09Usage?.mount(leafLayout.print);
     leafLayout?.mount();
   };
   const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {

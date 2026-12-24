@@ -79,3 +79,22 @@ test('reset triggers a read before three minutes elapse',async()=>{
  await tick(sessions,time);await tick(sessions,time+=12001);
  assert.equal(count,2);
 });
+
+test('a speed-only page never starts a quota lookup, and can rejoin a fresh cache',async()=>{
+ let calls=0,paints=0,at=null;
+ const sessions=new Map([[1,{async evaluate(code){
+   if(code.includes('stamp()'))return {shown:true,at};
+   paints++;at=now;
+ }}]]);
+ const tick=makeUsageMonitor('test',async()=>{calls++;return usageSnapshot({rateLimits:{primary:five}},now)});
+ await tick(sessions,now);
+ assert.equal(calls,0);assert.equal(paints,0);
+ at=0;await tick(sessions,now+12000);
+ assert.equal(calls,1);assert.equal(paints,1);
+ at=null;await tick(sessions,now+24000);
+ assert.equal(paints,1);
+ at=0;await tick(sessions,now+36000);
+ assert.equal(calls,1);assert.equal(paints,2);
+ at=null;await tick(sessions,now+240000);
+ assert.equal(calls,1);
+});

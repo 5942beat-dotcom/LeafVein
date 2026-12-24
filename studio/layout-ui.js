@@ -9,7 +9,7 @@ function rhineLoops(){
 
 // Controls stay in a separate tree so host CSS, menu shortcuts and focus traps
 // never see a new app composer, menu or message.
-function leafLayoutUI(host,css){
+function leafLayoutUI(host,css,desktop=true){
   const root=host.attachShadow({mode:'open'});
   if(typeof CSSStyleSheet==='function' && 'adoptedStyleSheets' in root){
     const sheet=new CSSStyleSheet();sheet.replaceSync(css);root.adoptedStyleSheets=[sheet];
@@ -32,6 +32,7 @@ function leafLayoutUI(host,css){
     portrait:'M9 3H4v5m11-5h5v5M4 16v5h5m6 0h5v-5M8 17c1-4 7-4 8 0m-1-8a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     logo:'M11.9 12.1c-3-3-4.3-5-6.1-5a4.9 4.9 0 0 0 0 9.8c1.8 0 3.1-1.8 6.1-4.8 3.2-3.2 4.4-5 6.3-5a4.9 4.9 0 0 1 0 9.8c-1.9 0-3.1-1.8-6.3-4.8Z',
     meter:'M5 19v-5m7 5V5m7 14V9',
+    speed:'M2 13h4l3-8 5 14 3-9 2 3h3',
     close:'M5.5 5.5l13 13m-13 0 13-13',
     show:'M2 12Q5.5 5 12 5t10 7q-3.5 7-10 7T2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
     hide:'m3 3 18 18M5.8 6.8Q3.4 8.3 2 12q3.5 7 10 7c1.6 0 3-.3 4.2-.9M10 5.1C15.8 4 20 8 22 12q-.9 2-2.5 3.5M9 9a4 4 0 0 0 6 6',
@@ -84,7 +85,7 @@ function leafLayoutUI(host,css){
   const dialog=el('dialog',root);
   dialog.setAttribute('aria-labelledby','title');
   const guide=[el('div',dialog,'guide'),el('div',dialog,'guide')];
-  const titles={portrait:'档案',logo:'标志',meter:'额度'};
+  const titles={portrait:'档案',logo:'标志',meter:desktop?'数据':'额度'};
   const frames={},tabs={};
   for(const [k,title] of Object.entries(titles)){
     const n=frames[k]=el('div',dialog,'target');n.dataset.key=k;
@@ -127,7 +128,7 @@ function leafLayoutUI(host,css){
     unit(row,k,t+'百分比');
   }
   el('hr',content);
-  for(const [k,t] of [['pair','标志与额度一起移动'],['protect','保护正文区域']]){
+  for(const [k,t] of [['pair',desktop?'标志与数据一起移动':'标志与额度一起移动'],['protect','保护正文区域']]){
     const row=el('label',content,'switch');icon(row,k);row.append(t);
     const check=el('input',row);check.type='checkbox';check.id='lv-'+k;check.setAttribute('role','switch');
   }

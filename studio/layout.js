@@ -6,7 +6,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   const arrival=desktop&&document[Symbol.for('leafvein.arrival.v1')];
   const host=arrival?.host||document.createElement('div');
   host.id='leafvein-layout';
-  const ui=arrival?.ui||leafLayoutUI(host,css);
+  const ui=arrival?.ui||leafLayoutUI(host,css,!!desktop);
   if(arrival)arrival.adopted=true;
   const {root,get,dialog,trigger,header,panel,field,frames,tabs,numbers,sliders}=ui;
   let saved=base,live,main,geo,fit,frame=0,selected='portrait',focusBefore=null,placing=null;
@@ -180,12 +180,12 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     }
     if(external)hint('另一窗口刚保存了布局。取消可载入它，保存会用当前调整覆盖它。',true);
     else if(selected==='meter'&&!print.querySelector(':scope > .rl09-usage:not([hidden])')){
-      hint(studio?'先在工坊里打开“预览额度面板”，再调整额度。':'额度未开启或不可用。请退出主题窗口后，用 Settings.cmd 设置。',true);
+      hint(studio?'先在工坊里打开“预览额度面板”，再调整额度。':'请先在叶脉设置中打开剩余额度或输出速度。',true);
     }else if(active.missing)hint('这里留给装饰的空间不够。试试放宽窗口，或收起侧栏。',true);
     else if(!active.show)hint('这一层已隐藏。点右上方的眼睛图标可重新显示。');
     else if(!live.protect)hint('正文保护已关闭。装饰可以移到文字下方，点“位置归零”可移回原处。',true);
     else if(active.limited)hint('已按窗口可用空间调整位置或大小。拉宽窗口可腾出更多空间。');
-    else if(active.separated)hint('已为标志和额度留出间隔。取消一起移动后，可以单独排列。');
+    else if(active.separated)hint('已为标志和数据留出间隔。关闭联动后可以单独排列。');
     else if(selected!=='portrait'&&ranges.keys.length===2)hint('移动时两层保持间距。调节大小或不透明度只影响选中的一层。');
     else hint('拖动图框或拉动四角。选中后可用方向键微调，按住 Shift 一次移动 10 像素。');
     positionPanel();
@@ -198,6 +198,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       put(print,p+'x',px(v.x),'0px');put(print,p+'y',px(v.y),'0px');put(print,p+'s',String(v.size/100),'1');
       put(print,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0','1');
     }
+    desktop?.metrics?.setVisible(fit.meter.show&&!fit.meter.missing&&fit.meter.opacity>0&&!settings?.quiet());
     if(dialog.open)renderTools();
   }
   function update(){
@@ -236,10 +237,12 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(!next){
       sizeWatcher.disconnect();main=pane=watchedStats=threadPage=watchedEditor=null;
       if(!studio)print.remove();
+      desktop?.metrics?.mount(null);
       trigger.hidden=true;settings?.suspend();return;
     }
     const lane=conversation(next);
     const editor=studio?null:next.querySelector('[data-ds-part="composer"]');
+    desktop?.metrics?.mount(print);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
     const changed=next!==main||pane!==lane||watchedStats!==stats||editor!==watchedEditor||
       !host.isConnected||!print.isConnected;
@@ -268,6 +271,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
         geo=last;place(geo);present();
       }else update();
       if(switched)settings?.switched();
+      desktop?.metrics?.routeChanged();
     }else syncAppearance();
     settings?.start();
   }
