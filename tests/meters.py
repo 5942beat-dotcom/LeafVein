@@ -87,7 +87,7 @@ def run(p,fixture,payload,allow):
       say('item/reasoning/textDelta',{itemId:'a-1',delta:'hidden'});
       usage(90000,'thread-1');""")
     go(800)
-    assert state()==['idle','—'],state()
+    assert state()==['waiting','—'],state()
     for i in range(8):
         js("word('abcdefghij'.repeat("+str(2+i%4)+"))")
         go(400)
@@ -108,6 +108,28 @@ def run(p,fixture,payload,allow):
     go(1000);js("usage(41,'thread-1')")
     assert state()==['measured','41.0'],state()
     js("say('turn/completed',{},'thread-1')");go(6800)
+    assert state()==['held','41.0'],state()
+    assert p.locator('.rl09-speed-foot .rl09-reset').text_content()=='上段均速'
+    # The Codex renderer can be marked hidden for long periods even as usage arrives.
+    js("""window.occlude=hidden=>{
+        Object.defineProperty(document,'hidden',{configurable:true,value:hidden});
+        document.dispatchEvent(new Event('visibilitychange'));
+      };
+      occlude(true);
+      say('turn/started',{turnId:'next'},'thread-1');
+      window.burst=(n)=>say('thread/tokenUsage/updated',{turnId:'next',tokenUsage:{
+        last:{outputTokens:20},total:{outputTokens:n}}},'thread-1');""")
+    go(1000);js('burst(1000)')
+    assert state()==['measured','20.0'],state()
+    js("say('item/agentMessage/delta',{turnId:'next',itemId:'hidden',delta:'hidden'},'thread-1')")
+    go(10000);assert state()==['held','20.0'],state()
+    js("burst(1250);occlude(false)");go(400)
+    assert state()==['measured','25.0'],state()
+    js('occlude(true)');go(9000);js('occlude(false)');go(100)
+    assert state()==['held','25.0'],state()
+    if allow:shot('speed-held','.rl09-stats')
+    js("""current().querySelector('[data-above-composer-conversation-id]').dataset.aboveComposerConversationId='third'""")
+    go(50)
     assert state()==['idle','—'],state()
     # Active-item fallback for a host that suppresses raw text notifications.
     js("""select(0)""");go(400)
@@ -162,7 +184,7 @@ def run(p,fixture,payload,allow):
     js('window.__CODEX_DREAM_SKIN_STATE__.cleanup()')
     assert not errors,errors
     assert not p.locator('.rl09-usage,#leafvein-layout').count()
-    print('PASS', 'allowed' if allow else 'no quota authorization', 'switches, local stream, counters, host, thread, idle, pause, reload, split and dispose')
+    print('PASS', 'allowed' if allow else 'no quota authorization', 'switches, local stream, counters, host, thread, hidden updates, last segment, pause, reload, split and dispose')
 
 if __name__=='__main__':
     with TemporaryDirectory() as td, sync_playwright() as pw:

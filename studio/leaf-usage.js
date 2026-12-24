@@ -80,7 +80,7 @@ function rhineUsagePanel(sample=false,onPaint){
     const mode=view?.mode||'idle',rate=view?.rate;
     if(mode!=='live'&&speed.dataset.mode===mode&&lastRate===rate)return;
     lastRate=rate;
-    if(mode==='idle'||mode==='measured')bars=[];
+    if(mode==='idle'||mode==='measured'||mode==='held')bars=[];
     if(mode==='live'){
       bars.push(rate);
       if(bars.length>16)bars.shift();
@@ -89,7 +89,8 @@ function rhineUsagePanel(sample=false,onPaint){
     const active=Number.isFinite(rate)&&rate>0;
     value.firstChild.nodeValue=active?(mode==='live'?'≈':'')+
       (rate<.1?'<0.1':rate>=1000?(rate/1000).toFixed(1)+'k':rate.toFixed(rate<100?1:0)):'—';
-    status.firstChild.nodeValue=mode==='measured'?'分段均速':mode==='live'?'近 3 秒估算':mode==='waiting'?'采样中':'等待输出';
+    status.firstChild.nodeValue=mode==='measured'?'分段均速':mode==='held'?'上段均速':
+      mode==='live'?'近 3 秒估算':mode==='waiting'?'采样中':'等待输出';
     const max=Math.max(1,...bars);
     path.setAttribute('points',bars.length<2?'0,12 64,12':bars.map((v,i)=>
       (64-(bars.length-1-i)*4)+','+(12-v/max*10).toFixed(1)).join(' '));
@@ -142,14 +143,17 @@ function leafSpeedClock(){
   // Times use performance.now(), in ms. Never mix the wall clock, server
   // timestamps, other threads or input/cached tokens into the denominator.
   let began=null,total=null,first=null,last=null,settled=null,bins=[];
+  function clearStream(){
+    first=last=null;bins=[];
+  }
   function reset(now=null){
-    began=now;total=first=last=settled=null;bins=[];
+    began=now;total=settled=null;clearStream();
   }
   function add(weight,now){
     if(!Number.isFinite(weight)||weight<=0)return;
     if(last===null||now-last>=3000){bins=[];first=now}
     if(first===null)first=now;
-    last=now;settled=null;
+    last=now;
     const at=Math.floor(now/200)*200;
     if(bins.at(-1)?.at===at)bins.at(-1).tokens+=weight;
     else bins.push({at,tokens:weight});
@@ -163,33 +167,41 @@ function leafSpeedClock(){
     // Combine closely spaced updates instead of displaying a short spike.
     if(total!==null&&n>total&&elapsed<400)return false;
     total=n;began=now;
-    first=last=null;bins=[];settled=null;
+    clearStream();settled=null;
     if(Number.isSafeInteger(delta)&&delta>0&&delta<=n&&elapsed>=400&&elapsed<=600000){
       settled={time:now,rate:delta*1000/elapsed};
     }
     return true;
   }
   function read(now){
-    if(settled&&now-settled.time<6000)return {mode:'measured',rate:settled.rate};
-    if(last===null||now-last>=3000)return null;
+    // Keep an explicitly labelled historical value through slow tools and
+    // visibility changes. It expires on a new turn, route or preference.
+    const previous=settled?{mode:now-settled.time<6000?'measured':'held',rate:settled.rate}:null;
+    if(last===null||now-last>=3000)return previous;
     const span=Math.min(3000,now-first);
     const recent=bins.filter(bin=>bin.at>now-3000);
-    if(span<600||recent.length<2)return {mode:'waiting'};
+    if(span<600||recent.length<2)return previous||{mode:'waiting'};
     const rate=recent.reduce((sum,b)=>sum+b.tokens,0)*1000/span;
     return {mode:'live',rate};
   }
-  return {reset,add,account,read};
+  return {reset,clearStream,add,account,read};
 }
 
 function leafSpeedMonitor(draw){
   const clock=leafSpeedClock();
   let thread='',host='',turn='',item='',done=false,visible=false;
-  let timer=0,lastCheck=-Infinity,started=0,raw=false,seen=0;
+  let timer=0,expiry=0,lastCheck=-Infinity,started=0,raw=false,seen=0;
   let activeMain=null,marker=null,element=null;
   const id=s=>typeof s==='string'&&/^[\w.-]{1,160}$/.test(s)?s:'';
+  const identityWatch=new MutationObserver(()=>{if(visible&&thread)route(true)});
+  function stopStream(){
+    clearTimeout(timer);timer=0;item='';element=null;raw=false;seen=0;clock.clearStream();
+  }
+  function startTurn(tid='',at=null){
+    clearTimeout(expiry);stopStream();turn=tid;done=false;clock.reset(at);draw(null);
+  }
   function clear(){
-    clearTimeout(timer);timer=0;
-    turn=item='';done=false;marker=element=null;raw=false;seen=0;clock.reset();draw(null);
+    identityWatch.disconnect();marker=null;startTurn();
   }
   // The app retains inactive page trees. A composer ID survives a collapsed
   // sidebar. A local sidebar key covers read-only chats without a composer.
@@ -214,6 +226,16 @@ function leafSpeedMonitor(draw){
       clear();thread=current;host=nextHost;activeMain=main;
     }
     marker=here&&here===current?composer:null;
+    // While holding a previous rate there is no polling. Watch the two
+    // identifiers that can change without replacing a cached page.
+    identityWatch.disconnect();
+    const identity=marker||row;
+    if(thread&&identity){
+      identityWatch.observe(identity,{attributeFilter:marker?['data-above-composer-conversation-id']:
+        ['data-app-action-sidebar-thread-id','data-app-action-sidebar-thread-active','data-app-action-sidebar-thread-host-id']});
+      const page=(marker||main).closest('[data-app-shell-active-page]');
+      if(page)identityWatch.observe(page,{attributeFilter:['data-app-shell-active-page']});
+    }
     return !!thread;
   }
   // Some hosts deliver deltas to a separate channel. Only look at the new
@@ -237,7 +259,7 @@ function leafSpeedMonitor(draw){
     return true;
   }
   function schedule(){
-    if(!timer)timer=setTimeout(refresh,400);
+    if(!document.hidden&&!timer)timer=setTimeout(refresh,400);
   }
   function refresh(){
     timer=0;
@@ -245,15 +267,24 @@ function leafSpeedMonitor(draw){
     const now=performance.now(),poll=sampleItem(now);
     const view=clock.read(now);
     draw(view);
-    if(poll||view)schedule();
+    if(poll||view?.mode==='live'||view?.mode==='waiting')schedule();
+  }
+  // One expiration per usage update, no periodic work while waiting on tools.
+  function markPrevious(){
+    if(!visible||!route(true))return;
+    const view=clock.read(performance.now());
+    if(view?.mode==='held')draw(view);
   }
   function receive(e){
-    if(document.hidden||e.source!==window||e.origin!==location.origin)return;
+    if(e.source!==window||e.origin!==location.origin)return;
     const msg=e.data;
     if(msg?.type!=='mcp-notification')return;
     const op=msg.method;
     if(op!=='turn/started'&&op!=='turn/completed'&&op!=='item/started'&&op!=='item/completed'&&
        op!=='item/agentMessage/delta'&&op!=='thread/tokenUsage/updated')return;
+    // A hidden Chromium surface still receives valid usage notifications.
+    // Keep counts and timing only. Never sample hidden assistant text.
+    if(document.hidden&&op.startsWith('item/'))return;
     const p=msg.params;
     if(!p||(op==='item/started'&&p.item?.type!=='agentMessage')||
        (op==='item/completed'&&p.item?.id!==item))return;
@@ -262,18 +293,23 @@ function leafSpeedMonitor(draw){
     if(!tid)return;
     if(op==='turn/started'){
       if(turn===tid)return;
-      clear();turn=tid;clock.reset(now);return;
+      startTurn(tid,now);draw({mode:'waiting'});return;
     }
     if(turn&&turn!==tid)return;
     if(!turn)turn=tid;
     if(op==='thread/tokenUsage/updated'){
       if(!clock.account(p.tokenUsage,now))return;
-      item='';element=null;draw(clock.read(now));schedule();return;
+      stopStream();
+      const view=clock.read(now);
+      draw(view||(done?null:{mode:'waiting'}));
+      clearTimeout(expiry);
+      if(view)expiry=setTimeout(markPrevious,6001);
+      return;
     }
     if(done)return;
     if(op==='turn/completed'){
-      item='';element=null;done=true;
-      if(clock.read(now)?.mode!=='measured'){clock.reset();draw(null)}
+      done=true;stopStream();
+      draw(clock.read(now));
       return;
     }
     if(op==='item/started'&&id(p.item.id)){
@@ -290,15 +326,22 @@ function leafSpeedMonitor(draw){
   function suspend(){
     clear();activeMain=null;host=thread='';lastCheck=-Infinity;
   }
+  function visibilityChanged(){
+    // An occluded, minimized or restored window is still the same turn.
+    stopStream();
+    if(!visible||!route(true))return;
+    const view=clock.read(performance.now());
+    draw(view||(turn&&!done?{mode:'waiting'}:null));
+  }
   function setActive(next){
     if(visible===next)return;
     visible=next;
     if(next){
       window.addEventListener('message',receive);
-      document.addEventListener('visibilitychange',suspend);
+      document.addEventListener('visibilitychange',visibilityChanged);
     }else{
       window.removeEventListener('message',receive);
-      document.removeEventListener('visibilitychange',suspend);
+      document.removeEventListener('visibilitychange',visibilityChanged);
       suspend();
     }
   }

@@ -21,7 +21,9 @@ test('settled intervals use output only, with monotonic local elapsed time',()=>
   assert.equal(meter.account(usage(5240,240),6000),false);
   meter.account(usage(5270,200),6500);
   assert.equal(meter.read(6500).rate,20);
-  assert.equal(meter.read(12500),null);
+  assert.equal(meter.read(12500).mode,'held');
+  assert.equal(meter.read(12500).rate,20);
+  meter.reset();assert.equal(meter.read(12500),null);
 });
 
 test('joining late, rollover and a suspended clock never turn the accumulated total into a speed',()=>{
