@@ -74,13 +74,20 @@ function Show-LeafQuestion($text,$buttons){
   return [System.Windows.Forms.MessageBox]::Show($text,'LeafVein',[System.Windows.Forms.MessageBoxButtons]$buttons,
     [System.Windows.Forms.MessageBoxIcon]::Information,[System.Windows.Forms.MessageBoxDefaultButton]$initial)
 }
-function Test-LeafRender($identity,[switch]$Starting){
+function Test-LeafRender($identity,[switch]$Starting,[ref]$Waiting){
   # A cold app can replace its initial surface while the theme attaches.
   # Verification returns as soon as the expected revision is ready.
+  if($Waiting){$Waiting.Value=$false}
   $timeout=if($Starting){42000}else{12000}
   $out=& $node $injector --verify --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms $timeout
+  $resultCode=$LASTEXITCODE
   if(!$out){return $false}
   $report=($out -join [Environment]::NewLine)|ConvertFrom-Json
+  if($resultCode -eq 2 -and $report.mode -ceq 'verify' -and $report.port -eq $port -and
+     $report.pending -ceq 'onboarding' -and @($report.targets).Count -eq 0){
+    if($Waiting){$Waiting.Value=$true}
+    return $false
+  }
   foreach($item in @($report.targets)){
     $r=$item.result
     if($r.pass -and $r.installed -and $r.revision -and $r.revision -ceq $r.expectedRevision -and
@@ -156,7 +163,11 @@ try {
     if(!$id){throw '没有检测到 LeafVein 的独立窗口。'}
     $state=Read-LeafState
     if($state.meter){$env:LEAFVEIN_USAGE_CLI=$cli}
-    if($state.browserId -cne $id.BrowserId -or !(Test-LeafRender $id)){throw '未能确认主题已生效。'}
+    $waiting=$false
+    if($state.browserId -cne $id.BrowserId -or !(Test-LeafRender $id -Waiting ([ref]$waiting))){
+      if($waiting){throw '正在等待登录或初始设置，尚未验证主题。请进入工作区后再运行 Check.cmd。'}
+      throw '未能确认主题已生效。'
+    }
     Write-Host '已验证 LeafVein 页面、资源和版本。'
     return
   }
@@ -259,7 +270,16 @@ try {
   # Apply the taskbar property while the watcher prepares the first frame.
   try {Set-LeafTaskbarIdentity $target -Starting:$coldOpen}
   catch {Write-Warning ("未能确认任务栏图标。"+$_.Exception.Message)}
-  if(!(Test-LeafRender $id -Starting:$coldOpen) -or (!$reuse -and $job.HasExited)){
+  $waiting=$false
+  $verified=Test-LeafRender $id -Starting:$coldOpen -Waiting ([ref]$waiting)
+  if($waiting -and $Action -eq 'Open'){
+    $running=if($reuse){$previous}else{$new}
+    if((Get-DreamSkinProcessStartedAt $running.injectorPid) -ceq $running.injectorStartedAt){
+      Write-Host '请在 ChatGPT 窗口完成登录或初始设置。进入工作区后，叶脉会自动加载。'
+      return
+    }
+  }
+  if(!$verified -or (!$reuse -and $job.HasExited)){
     throw '没有确认显示效果。请检查主题窗口，必要时运行 Restore.cmd。日常应用保持原样。'
   }
   Write-Host '已启用 LeafVein。退出请使用 ChatGPT 原生托盘，无法退出时可运行 Restore.cmd。'

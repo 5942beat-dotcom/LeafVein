@@ -86,7 +86,7 @@ function leafArrival(css,modes){
   const controller=new AbortController();
   const watch=(target,type,fn,capture=false)=>
     target.addEventListener(type,fn,{capture,signal:controller.signal});
-  const pending=document[slot]={host,ui,adopted:false,release,reveal};
+  const pending=document[slot]={host,ui,adopted:false,release,reveal,dismiss};
   const timer=setTimeout(()=>pending.adopted?reveal():dismiss(),film?26000:12000);
   function release(){
     clearTimeout(timer);controller.abort();

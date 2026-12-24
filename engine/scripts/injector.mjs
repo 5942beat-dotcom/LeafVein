@@ -1065,12 +1065,14 @@ function surfaceProbe() {
     const settings = Boolean(document.querySelector(${selectorLiteral("settings-panel")})) ||
       Boolean(document.querySelector(${selectorLiteral("appearance-radio")})) ||
       Boolean(document.querySelector(${stableTestidLiteral("theme-preview")}));
-    return {
-      markers,
-      excludedPetSurface,
-      codex: !excludedPetSurface && window.top === window.self && ${workspaceUrl}.test(location.href) &&
-        ((markers.shell && markers.sidebar) || settings || markers.main || markers.thread || markers.generic),
-    };
+    const codex = !excludedPetSurface && window.top === window.self && ${workspaceUrl}.test(location.href) &&
+      ((markers.shell && markers.sidebar) || settings || markers.main || markers.thread || markers.generic);
+    // A fresh profile can remain on native account setup indefinitely. This
+    // marker can only defer a check. It never authorizes a theme or bindings.
+    const onboarding = !codex && !excludedPetSurface && (${mainApp}) &&
+      !Object.values(markers).some(Boolean) &&
+      Boolean(document.querySelector('#root button.text-onboarding-body'));
+    return { markers, excludedPetSurface, codex, onboarding };
   })()`;
 }
 
@@ -1078,13 +1080,24 @@ async function probeSession(session) {
   return session.evaluate(surfaceProbe());
 }
 
+// A login form can arrive during movie transfer. Retire only our unattached
+// plate (including the receiver). One-shot verification stays read-only.
+const watchProbe = `(() => {
+  const surface = ${surfaceProbe()};
+  if (surface.onboarding) {
+    const plate = document[Symbol.for("leafvein.arrival.v1")];
+    if (plate && !plate.adopted) plate.dismiss?.();
+  }
+  return surface;
+})()`;
+
 async function waitForCodexProbe(session, timeoutMs = 1800) {
   const start = Date.now(), deadline = start + timeoutMs;
   let probe = null;
   while (Date.now() < deadline) {
     try {
-      probe = await probeSession(session);
-      if (probe?.codex || probe?.excludedPetSurface || session.closed) return probe;
+      probe = await session.evaluate(watchProbe);
+      if (probe?.codex || probe?.onboarding || probe?.excludedPetSurface || session.closed) return probe;
     } catch {
       // The renderer may be between documents while the early payload waits.
       if (session.closed) break;
@@ -1167,13 +1180,14 @@ export async function inspectTargetWindow(session, targetId) {
   };
 }
 
-async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
+async function connectCodexTargets(port, timeoutMs, expectedBrowserId, reportOnboarding = false) {
   const deadline = Date.now() + timeoutMs;
   let lastError;
   while (Date.now() < deadline) {
     try {
       const targets = await listAppTargets(port, expectedBrowserId);
       const connected = [];
+      let onboarding = false;
       for (const target of targets) {
         let session;
         try {
@@ -1181,6 +1195,7 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
           const probe = await probeSession(session);
           if (probe?.codex) connected.push({ target, session, probe });
           else {
+            if (probe?.onboarding) onboarding = true;
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
               throw new Error("Excluded Pet surface cleanup did not verify");
             }
@@ -1192,6 +1207,7 @@ async function connectCodexTargets(port, timeoutMs, expectedBrowserId) {
         }
       }
       if (connected.length) return connected;
+      if (reportOnboarding && expectedBrowserId && onboarding) return null;
       lastError = new Error("No page matched the expected Codex shell markers");
     } catch (error) {
       if (error instanceof CdpIdentityMismatchError ||
@@ -1381,14 +1397,16 @@ export function earlyPayloadFor(payload, revision) {
       if (timeout) clearTimeout(timeout);
       timeout = null;
     };
-    const hasCodexSurface = () => ${surfaceProbe()}.codex;
     const install = () => {
       if (window[generationKey] !== generation) { stop(); return true; }
       const root = document.documentElement;
       // The shared renderer can install against documentElement before body is
       // committed; requiring body here would create a visible unskinned first
       // frame on cold navigation.
-      if (!root || !hasCodexSurface()) return false;
+      if (!root) return false;
+      const surface = ${watchProbe};
+      if (surface.onboarding) { stop(); return true; }
+      if (!surface.codex) return false;
       stop();
       ${payload};
       window[appliedKey] = generation;
@@ -1947,7 +1965,13 @@ async function runFinishOperation(options) {
 }
 
 async function runOneShot(options) {
-  const connected = await connectCodexTargets(options.port, options.timeoutMs, options.browserId);
+  const connected = await connectCodexTargets(options.port, options.timeoutMs, options.browserId,
+    options.mode === "verify" && !options.reload);
+  if (connected === null) {
+    console.log(JSON.stringify({ mode: "verify", port: options.port, pending: "onboarding", targets: [] }));
+    process.exitCode = 2;
+    return;
+  }
   const operationToken = options.mode === "once" || options.mode === "remove"
     ? options.operationToken ?? nextOperationToken()
     : null;
@@ -2253,8 +2277,16 @@ async function runWatch(options) {
           const first = !paused && Date.now() < firstUntil && loadedPayload.theme.id === "leafvein" &&
             /^app:\/\/-\/index\.html(?:[?#]|$)/.test(target.url) &&
             !/^\/avatar-overlay(?:\/|$)/.test(new URL(target.url).searchParams.get("initialRoute") || "");
+          if (first) firstUntil = 0;
+          // Check before sending the large early payload. Account setup is a
+          // normal waiting state. Recheck at the watch cadence, without the
+          // exponential failure delay or a new opening on every attempt.
+          if ((await session.evaluate(watchProbe).catch(() => null))?.onboarding) {
+            targetFailures.delete(target.id);
+            session.close();
+            continue;
+          }
           if (first) {
-            firstUntil = 0;
             const plate = await loadArrival(root).catch(() => null);
             if (plate && !identityAnchor.closed && await session.evaluate(plate).catch(() => false)) {
               // Do not wait for the film to reach the renderer before probing
@@ -2287,7 +2319,8 @@ async function runWatch(options) {
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
               throw new Error("Excluded Pet surface cleanup did not verify");
             }
-            rejectTarget(target, 5000);
+            if (probe?.onboarding) targetFailures.delete(target.id);
+            else rejectTarget(target, 5000);
             session.close();
             continue;
           }

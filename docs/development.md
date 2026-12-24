@@ -53,7 +53,7 @@ python tests/appearance_menu.py
 powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 ```
 
-前两项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。第三项在离线样页中切换缓存对话、延迟挂载消息区、开关右侧预览，并检查后台页面变宽或变窄后重新显示的布局。第四项用模拟侧栏检查切换反馈、分屏边界、试播、偏好兼容、专注模式和系统减少动态效果。后三项均可在脚本名后传入同版本的解压目录。测试使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
+前两项测试会在浏览器中导出文件、校验主题包、保存并重新打开工程。第三项在离线样页中切换缓存对话、延迟挂载消息区、开关右侧预览，并检查后台页面变宽或变窄后重新显示的布局。第四项用模拟侧栏检查切换反馈、分屏边界、试播、偏好兼容、专注模式和系统减少动态效果。从 navigation.py 到 appearance_menu.py 均可在脚本名后传入同版本的解压目录。定位测试用 `-Root` 指定解压目录。它检查 Windows 界面，用模拟许可和坐标验证状态变化，不获取真实位置。测试使用临时目录和示例数据。要验证真实客户端中的布局，还需在独立窗口中检查宽窄窗口、浅深外观、额度开关、保存与退出。
 
 `tests/appearance.py` 比对浏览器实际载入的两张 4K 壁纸与原文件，切换系统及应用外观，验证输入框、工具界面和旧版导入布局。`tests/tool-roots.test.ps1` 在测试进程内模拟临时目录缺失、重复路径和网络路径，并检查桌面页面筛选。
 
@@ -86,7 +86,7 @@ $edition = './edition'
 
 ### 随 Windows 包附带开屏短片
 
-使用 `-Cinema` 构建时还需要 Visual Studio 2022 C++ x64 生成工具和 Windows 10 或 11 SDK。`tools/build-audio.ps1` 将 [OpeningAudio.cpp](../engine/OpeningAudio.cpp) 编译为 `engine/LeafVein.Audio.exe`。运行发行包无需安装编译器。直接从源码测试时，可在仓库根目录执行 `./tools/build-audio.ps1 -Output ./engine/LeafVein.Audio.exe`，输出路径须为空。
+使用 `-Cinema` 构建时还需要 Visual Studio 2022 C++ x64 生成工具和 Windows 10 或 11 SDK。仓库中的 `tools/build-audio.ps1` 将源码 `engine/OpeningAudio.cpp` 编译为 `engine/LeafVein.Audio.exe`。运行发行包无需安装编译器。直接从源码测试时，可在仓库根目录执行 `./tools/build-audio.ps1 -Output ./engine/LeafVein.Audio.exe`，输出路径须为空。
 
 如需在本机复现两段开屏，请在仓库外准备一个目录，同时放入 `short.mp4`（6 秒）和 `full.mp4`（14 秒）。[桌面端](../engine/scripts/opening.mjs)读取的单个 MP4 文件不能超过 48 MiB。将该目录传给可选参数 `-Cinema`。下面的示例沿用上文的 `$edition` 和两张 PNG。
 
@@ -100,7 +100,7 @@ $edition = './edition'
 
 装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
 
-同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。实际启动时长须用桌面入口另测。
+同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
 
 用 `python tests/audio.py ./build-cinema/LeafVein-0.3.0-beta.1-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
 

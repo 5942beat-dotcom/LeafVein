@@ -18,6 +18,54 @@ def early_script(base):
         cwd=base, encoding="utf8")
 
 
+def account_setup(page, base, fixture, scripts):
+    """A first-run form can replace the blank page while a cut is loading."""
+    node = base / "runtime/node.exe"
+    guard = subprocess.check_output(
+        [str(node) if node.exists() else "node", "--input-type=module", "-e",
+         "import {earlyPayloadFor} from './engine/scripts/injector.mjs';"
+         "process.stdout.write(earlyPayloadFor('window.applied=true', 'test'))"],
+        cwd=base, encoding="utf8")
+    origin = dict(protocol="app:", host="-", pathname="/index.html",
+                  search="", href="app://-/index.html")
+    early, payload = scripts
+    for mode in ["trace", "short", "full"]:
+        page.goto(fixture.as_uri())
+        page.evaluate("""mode=>{
+          localStorage.setItem('leafvein.startup.v1',JSON.stringify({mode,sound:false}));
+          window.sidebar=document.querySelector('aside');
+          sidebar.remove();
+          for(const p of pages)p.remove();
+          document.body.insertAdjacentHTML('beforeend','<div id="root"></div><button class="text-onboarding-body"></button>');
+          window.plate=()=>document[Symbol.for('leafvein.arrival.v1')];
+        }""", mode)
+        assert page.evaluate("(location)=>" + early, origin)
+        page.evaluate("(location)=>" + guard, origin)
+        assert page.evaluate("!!plate() && !window.applied")
+        page.evaluate("""()=>{
+          window.player=plate().host.shadowRoot.querySelector('video');
+          document.getElementById('root').append(document.querySelector('button.text-onboarding-body'));
+        }""")
+        page.wait_for_function("!plate()", timeout=2000)
+        assert page.evaluate("""!window.applied && !window.__leafVeinOpeningReady &&
+          !document.querySelector('#leafvein-arrival,#leafvein-layout') &&
+          (!player || (!player.isConnected && player.paused && !player.hasAttribute('src')))""")
+        page.locator('#root button').click(timeout=1200)
+        page.evaluate("""()=>{
+          document.getElementById('root').remove();
+          document.body.append(sidebar,...pages);
+        }""")
+        page.wait_for_timeout(350)
+        assert not page.evaluate("!!window.applied"), "retired timer applied without a new probe"
+        page.evaluate("(location)=>" + guard, origin)
+        assert page.evaluate("window.applied")
+        page.evaluate(payload)
+        page.wait_for_function("!!carrier() && sample().logo && sample().portrait>0")
+        assert page.evaluate("""!plate() && !document.querySelector('#leafvein-layout')
+          .shadowRoot.querySelector('#lv-cinema[open]') && !renderErrors.length""")
+    print('PASS  account setup: plate retired, no bindings, late workspace restored', flush=True)
+
+
 def collect(page, base, fixture, scripts, mode, late=False, output=None):
     early, payload = scripts
     page.goto(fixture.as_uri())
@@ -134,6 +182,8 @@ def main():
         page.context.set_offline(True)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
+        account_setup(page, base, fixture, scripts)
+        assert not errors, errors
         for mode in ['trace', 'short', 'full']:
             collect(page, base, fixture, scripts, mode, mode == 'short', output)
             assert not errors, errors
