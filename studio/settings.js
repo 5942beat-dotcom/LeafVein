@@ -102,7 +102,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
   const motionHint=el('div',body,'note');
   motionHint.id='lv-motion-hint';motion.setAttribute('aria-describedby',motionHint.id);
   const whispers=typeof leafWhispers==='function'?leafWhispers({
-    ui,body,menu,print,watch,syncSaved,close,
+    ui,body,menu,print,watch,syncSaved,close,metrics,
     blocked:()=>disposed||quiet||ui.dialog.open||movie.active()
   }):null;
   const landing=el('div',body,'framing landing','启动后');
@@ -189,6 +189,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     return trace;
   },finished:(preview,error)=>{
     if(preview&&!disposed&&!document.hidden){open();get('preview').focus({preventScroll:true})}
+    whispers?.resume();
     if(error)message(error);
   }};
   const movie=arrival?.movie||leafMovie(ui,hooks);
@@ -416,6 +417,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
       y=Math.max(y,Math.min(limit,innerHeight-editor.top+6));
     }
     trigger.style.right=x+'px';trigger.style.bottom=y+'px';
+    whispers?.anchor(x,y,w*scale,small);
     menu.style.setProperty('--dock-right',Math.max(10,Math.min(right+18,innerWidth-368))+'px');
     menu.style.setProperty('--dock-bottom',Math.max(10,Math.min(bottom+59,innerHeight-498))+'px');
   }

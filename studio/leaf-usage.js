@@ -96,9 +96,10 @@ function rhineUsagePanel(sample=false,onPaint){
       (64-(bars.length-1-i)*4)+','+(12-v/max*10).toFixed(1)).join(' '));
   }
   const monitor=sample?null:leafSpeedMonitor(draw);
-  let target=null,visible=false,quotaOn=true,speedOn=false;
+  let target=null,visible=false,quotaOn=true,speedOn=false,timerRow=null;
   function attach(){
-    if(!target||(!quotaOn&&!speedOn))host.remove();
+    if(!sample)host.setAttribute('aria-label',[quotaOn&&'剩余额度',speedOn&&'输出速度',timerRow&&'前台计时'].filter(Boolean).join('、'));
+    if(!target||(!quotaOn&&!speedOn&&!timerRow))host.remove();
     else if(host.parentElement!==target)target.appendChild(host);
     monitor?.setActive(!!target&&visible&&speedOn);
   }
@@ -106,8 +107,6 @@ function rhineUsagePanel(sample=false,onPaint){
     if(sample||quotaOn===showQuota&&speedOn===showSpeed)return;
     quotaOn=showQuota;speedOn=showSpeed;
     group.hidden=!quotaOn;speed.hidden=!speedOn;
-    host.setAttribute('aria-label',quotaOn&&speedOn?'Codex 剩余额度与输出速度':
-      quotaOn?'Codex 剩余额度':'Codex 输出速度');
     attach();
     if(target)onPaint?.();
   }
@@ -116,7 +115,14 @@ function rhineUsagePanel(sample=false,onPaint){
     attach();
   }
   paint(null);draw(null);
-  return {mount,paint,configure,stamp:()=>quotaOn?last:null,
+  function setClock(node){
+    if(sample||timerRow===node)return;
+    timerRow?.remove();timerRow=node;
+    if(timerRow)box.appendChild(timerRow);
+    attach();
+    if(target)onPaint?.();
+  }
+  return {mount,paint,configure,setClock,stamp:()=>quotaOn?last:null,
     setVisible(show){visible=show;monitor?.setActive(!!target&&visible&&speedOn)},
     routeChanged(){monitor?.routeChanged()},
     remove(){target=null;attach()}

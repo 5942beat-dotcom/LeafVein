@@ -110,34 +110,23 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   .rl09-usage .rl09-quota:not([hidden])+.rl09-speed{margin-top:6px;padding-top:6px}
 }
 
-/* In the quiet band of the portrait, above the ECO wordmark. */
-#leafvein-print > .rl09-whisper {
-  position:absolute;
-  z-index:0;
-  pointer-events:none;
-  user-select:none;
-  transform:translateY(-50%);
-  padding-left:1.32em;
-  box-sizing:border-box;
-  font:400 14px/1.6 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
-  color:#52554a;
-  white-space:nowrap;
-  text-align:left;
+/* An optional third readout shares the protected left-hand gutter. */
+.rl09-usage :is(.rl09-quota,.rl09-speed):not([hidden])~.rl09-clock{
+  margin-top:clamp(9px,3cqw,13px);padding-top:9px;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent)
 }
-#leafvein-print > .rl09-whisper::before {
-  content:"";
-  position:absolute;
-  left:0;
-  top:.59em;
-  width:.42em;
-  height:.42em;
-  border-radius:50%;
-  background:#83a432;
+.rl09-clock .rl09-caption{display:inline-flex;align-items:center;gap:6px}
+.rl09-clock .rl09-caption::before{content:"";width:5px;height:5px;background:#85a635}
+.rl09-clock[data-paused] .rl09-caption::before{background:currentColor;opacity:.42}
+.rl09-clock .rl09-number{font-size:clamp(12px,3.3cqw,15px);font-variant-numeric:tabular-nums}
+.rl09-clock .rl09-reset{margin-top:4px}
+.rl09-clock .rl09-reset span:last-child{font:11px Consolas,monospace}
+@container rhine-meter (width < 180px){
+  .rl09-clock .rl09-caption::before{display:none}
+  .rl09-clock .rl09-number{font-size:11px}
 }
-#leafvein-print > .rl09-whisper > span:not([hidden]) { display:block }
-html[data-dream-shell="dark"] #leafvein-print > .rl09-whisper { color:#d8d9d1 }
-html[data-dream-shell="dark"] #leafvein-print > .rl09-whisper::before { background:#9fbb58 }
-@media (prefers-reduced-motion:no-preference){
-  #leafvein-print > .rl09-whisper:not([hidden]) { animation:lv-whisper-in .32s ease-out }
-  @keyframes lv-whisper-in { from { opacity:0 } to { opacity:1 } }
+@container rhine-meter (width < 148px){
+  .rl09-usage .rl09-clock .rl09-line{justify-content:flex-end}
+  .rl09-usage .rl09-clock .rl09-caption{display:none}
+  .rl09-usage .rl09-clock .rl09-number::before{content:"◷ ";font:10px "Segoe UI Symbol",sans-serif}
+  .rl09-usage :is(.rl09-quota,.rl09-speed):not([hidden])~.rl09-clock{margin-top:6px;padding-top:6px}
 }

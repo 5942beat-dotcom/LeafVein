@@ -41,7 +41,14 @@ def run(p,fixture,payload,allow):
     def check(q,s):
         assert p.locator('.rl09-quota:visible').count()==int(q)
         assert p.locator('.rl09-speed:visible').count()==int(s)
-        assert p.locator('.rl09-usage').count()==int(q or s)
+        clock_switch=p.locator('#lv-show-timer')
+        clock=bool(clock_switch.count() and clock_switch.is_checked())
+        assert p.locator('.rl09-clock').count()==int(clock)
+        if clock and (q or s):
+            prev=p.locator('.rl09-speed' if s else '.rl09-quota').bounding_box()
+            row=p.locator('.rl09-clock').bounding_box()
+            assert row['y'] >= prev['y']+prev['height'],(row,prev)
+        assert p.locator('.rl09-usage').count()==int(q or s or clock)
         assert js('return Number.isFinite(meterState().stamp())')==q
         if q and s:
             assert js("return document.querySelector('.rl09-speed').getBoundingClientRect().top>=document.querySelector('.rl09-time').getBoundingClientRect().bottom")

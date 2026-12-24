@@ -69,7 +69,10 @@ def exercise(page, fixture, payload, shots):
     click('trigger')
     still('menu-collapsed')
     assert ui('whispers').count()==1
-    if not ui('whispers').is_checked():click('whispers')
+    if not ui('whispers').is_checked():
+        assert not p.locator('.rl09-clock').count()
+        click('whispers')
+        if not ui('show-timer').is_checked():click('show-timer')
     else:click('whisper-options')
     assert ui('whisper-50').get_attribute('aria-pressed')=='true'
     assert ui('whisper-volume').input_value()=='35'
@@ -79,8 +82,15 @@ def exercise(page, fixture, payload, shots):
     still('menu-dark')
     p.evaluate("document.documentElement.dataset.theme='light'")
     p.wait_for_timeout(85);p.clock.run_for(300)
+    clock=p.locator('.rl09-clock')
+    assert ui('show-timer').is_checked() and clock.is_visible()
+    tick(1250)
+    assert '下次提醒' in clock.inner_text()
+    click('show-timer')
+    assert not clock.count() and ui('whispers').is_checked()
+    click('show-timer')
     click('whisper-30')
-    assert prefs()==dict(minutes=30,enabled=True,volume=35)
+    assert prefs()==dict(minutes=30,enabled=True,volume=35,timer=True)
     # Tests run headless. The OS volume is never touched.
     p.mouse.click(40,100)
     if not ui('settings').is_visible():click('trigger')
@@ -124,9 +134,14 @@ def exercise(page, fixture, payload, shots):
     assert note.evaluate("n=>n.getBoundingClientRect().left>current().querySelector('article').getBoundingClientRect().right")
     p.evaluate("current().style.setProperty('--preview','840px')")
     p.wait_for_timeout(75);p.clock.run_for(250)
-    check()
+    # A preview pane removes the portrait but keeps the voice and the clock.
+    check(True)
+    assert note.get_attribute('data-compact') is not None
+    assert note.evaluate("n=>n.getBoundingClientRect().right<=current().querySelector('.preview').getBoundingClientRect().left")
+    assert p.evaluate('liveClips.size===1')
+    tick(11000);check()
     assert p.evaluate('liveClips.size===0')
-    active(40);check()
+    active(1);check()
     p.evaluate("current().style.removeProperty('--preview')")
     p.wait_for_timeout(80);p.clock.run_for(220)
     click('trigger')
@@ -163,7 +178,8 @@ def exercise(page, fixture, payload, shots):
     assert not ui('whisper-controls').is_visible()
     click('done')
     active(91);check()
-    assert prefs()==dict(enabled=False,minutes=90,volume=27)
+    assert prefs()==dict(enabled=False,minutes=90,volume=27,timer=True)
+    assert clock.is_visible() and '提醒已关' in clock.inner_text()
     p.evaluate('window.__CODEX_DREAM_SKIN_STATE__.cleanup()')
     assert not note.count()
     assert not errors and not p.evaluate('bad') and not p.evaluate('renderErrors'),errors
@@ -186,7 +202,8 @@ def exercise(page, fixture, payload, shots):
     check(True)
     tick(3300)
     assert '散步' in note.inner_text()
-    tick(3900);check()
+    assert ui('whisper-retry').is_visible()
+    tick(7600);check()
     assert prefs()['enabled'] is False and p.evaluate('liveClips.size===0')
     # Simulate a real client storage event and restricted profile.
     p.evaluate("""key=>{
@@ -208,6 +225,94 @@ def exercise(page, fixture, payload, shots):
     assert p.evaluate('liveClips.size===0')
     assert not errors and not p.evaluate('bad') and not p.evaluate('renderErrors'),errors
     print('PASS real MP3 preview, replace, stop, scheduled voice, menu, interval, mute, typing, idle, focus, split, navigation, deck, saved preferences, playback denied, storage failure, cleanup')
+
+    # Start the normal 50-minute preset with no previous window time.
+    p.reload()
+    p.evaluate("""key=>localStorage.setItem(key,JSON.stringify(
+        {enabled:true,volume:35,minutes:50,timer:true}))""",KEY)
+    p.evaluate(payload)
+    p.clock.run_for(250)
+    def clock_text():
+        return clock.inner_text().split()
+    def hide(value):
+        p.evaluate("""hidden=>{
+          Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""",value)
+    tick(4000)
+    assert clock_text()==['前台累计','00:04','下次提醒','49:56'],clock_text()
+    hide(True)
+    tick(87000)
+    check()
+    assert clock_text()==['前台累计','00:04','后台暂停','49:56'],clock_text()
+    hide(False)
+    tick(2000)
+    assert clock_text()==['前台累计','00:06','下次提醒','49:54'],clock_text()
+    p.evaluate(payload)
+    p.clock.run_for(250)
+    assert clock.count()==1 and '00:06' in clock_text()
+    p.mouse.click(770,170)
+    tick(180000)
+    assert clock_text()==['前台累计','03:06','空闲暂停','46:54'],clock_text()
+    tick(420000)
+    assert clock_text()==['前台累计','03:06','空闲暂停','50:00'],clock_text()
+    p.mouse.click(770,170)
+    active(49)
+    p.mouse.click(770,170)
+    tick(59990)
+    check()
+    assert '00:01' in clock_text(),clock_text()
+    hide(True)
+    tick(5000)
+    check()
+    assert not p.evaluate('startEvents.length')
+    hide(False)
+    tick(9)
+    check()
+    tick(1)
+    check(True)
+    assert '50:00' in clock_text(),clock_text()
+    p.wait_for_timeout(500)
+    assert p.evaluate('startEvents.length===1 && startEvents[0][0]===.35')
+    hide(True)
+    check()
+    assert not p.evaluate('liveClips.size')
+    hide(False)
+    tick(1600)
+    check()
+    # A due reminder waits for settings to close. The clock keeps running.
+    active(49)
+    click('trigger')
+    tick(60000)
+    check()
+    assert '稍后提醒' in clock_text() and p.evaluate('startEvents.length===1')
+    click('done')
+    p.clock.run_for(1000)
+    check(True)
+    p.wait_for_timeout(500)
+    assert p.evaluate('startEvents.length===2')
+    click('trigger')
+    check()
+    click('whisper-options')
+    # A device which never becomes ready must not swallow either caption.
+    p.evaluate("""() => {
+      window.playClip=HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play=()=>new Promise(()=>{});
+    }""")
+    click('whisper-print')
+    tick(3250)
+    check(True)
+    assert '散步' in note.inner_text() and ui('whisper-retry').is_visible()
+    assert '音频未就绪' in p.locator('.whisper-result').text_content()
+    p.evaluate("() => {HTMLMediaElement.prototype.play=window.playClip}")
+    click('whisper-retry')
+    p.wait_for_timeout(450)
+    assert p.evaluate('startEvents.length===3 && liveClips.size===1')
+    assert ui('whisper-retry').is_hidden()
+    p.evaluate('window.__CODEX_DREAM_SKIN_STATE__.cleanup()')
+    assert not clock.count() and not p.evaluate('liveClips.size')
+    assert not errors and not p.evaluate('bad') and not p.evaluate('renderErrors'),errors
+    print('PASS foreground clock, idle reset, reapply, visibility at 50 minutes, settings deferral, stalled device and retry')
 
 if __name__=='__main__':
     base=Path(sys.argv[1]).resolve()

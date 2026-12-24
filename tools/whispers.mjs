@@ -44,7 +44,7 @@ for (const [id, name, first, second, cue] of lines) {
       !(bytes.toString('ascii', 0, 3) === 'ID3' || (bytes.readUInt16BE(0) & 0xfffe) === 0xfffa)) {
     throw Error('Expected MPEG-1 Layer III: ' + id);
   }
-  clips.push({first, second, cue, mp3:bytes.toString('base64')});
+  clips.push({name,first, second, cue, mp3:bytes.toString('base64')});
 }
 const module = await readFile(join(source, 'studio/whispers.js'), 'utf8');
 const slot = 'null /* LEAFVEIN_SPEECH */';

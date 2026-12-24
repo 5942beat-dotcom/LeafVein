@@ -1,47 +1,69 @@
 // Optional Japanese desktop module. The packer supplies only local MP3s.
 // No page text, input values, conversation identifiers or server events.
-function leafWhisperClock(due){
-  const idle=3*60000,breakTime=10*60000;
-  let elapsed=0,limit=0,since=null,last=null,timer=0,typingUntil=0;
+// One monotonic clock per workspace window. Only the accumulated durations
+// survive a reapplication of the print. Nothing is written to disk.
+function leafWhisperClock(due,paint,active){
+  const idle=180000,rest=600000;
+  const key=Symbol.for('leafvein.foreground.v1');
+  const state=document[key]??={total:0,progress:0,last:null,limit:0};
+  let start=null,timer=0,quietUntil=0;
   function settle(now){
-    if(since!==null)elapsed+=Math.max(0,Math.min(now,last+idle)-since);
-    if(last!==null&&now-last>=breakTime)elapsed=0;
-    since=null;
+    if(start!==null){
+      const delta=Math.max(0,Math.min(now,state.last+idle)-start);
+      state.total+=delta;
+      if(state.limit)state.progress+=delta;
+      start=null;
+    }
+    if(state.last!==null&&now-state.last>=rest)state.progress=0;
   }
-  function pause(){
+  function render(status){
+    paint(Math.floor(state.total/1000),Math.ceil(Math.max(0,state.limit-state.progress)/1000),status);
+  }
+  function pause(reason='后台暂停'){
     clearTimeout(timer);timer=0;
     settle(performance.now());
+    render(reason);
   }
-  function reset(minutes){
-    pause();limit=minutes*60000;elapsed=0;last=null;typingUntil=0;
-  }
-  function schedule(now){
-    if(timer)return; // Ordinary activity just extends the current reading period.
-    const wait=Math.max(limit-elapsed,typingUntil-now,0);
-    timer=setTimeout(wake,Math.min(wait,last+idle-now));
-  }
-  function wake(){
+  function run(){
     timer=0;
+    if(!active())return pause();
     const now=performance.now();
     settle(now);
-    if(now>=last+idle)return;
-    if(elapsed>=limit&&now>=typingUntil){
-      if(due()){elapsed=0;return}
-      // A native dialog or menu may be open. Do not build up missed alerts.
-      typingUntil=now+10000;
+    const gap=now-state.last;
+    if(gap>=idle){
+      render('空闲暂停');
+      if(state.progress&&gap<rest)timer=setTimeout(run,Math.ceil(rest-gap));
+      return;
     }
-    since=now;schedule(now);
+    if(state.limit&&state.progress>=state.limit&&now>=quietUntil){
+      if(due())state.progress=0;
+      else quietUntil=now+1000; // Settings or an app dialog still has focus.
+    }
+    start=now;
+    render('');
+    const remaining=state.limit-state.progress;
+    const next=state.limit?(remaining>0?remaining:quietUntil-now):Infinity;
+    timer=setTimeout(run,Math.ceil(Math.min(1000-state.total%1000,idle-gap,next)));
+  }
+  function setLimit(minutes){
+    settle(performance.now());
+    clearTimeout(timer);timer=0;
+    const limit=minutes*60000;
+    if(state.limit!==limit){state.limit=limit;state.progress=0;quietUntil=0}
   }
   function touch(typing=false){
     const now=performance.now();
-    settle(now);since=last=now;
-    if(typing)typingUntil=now+2500;
-    schedule(now);
+    if(typing)quietUntil=now+2500;
+    // Key repeat and wheel bursts do not write to the DOM or reset a timer.
+    if(start!==null&&now-state.last<idle){state.last=now;return}
+    clearTimeout(timer);timer=0;
+    settle(now);state.last=now;
+    run();
   }
-  return {reset,touch,pause};
+  return {setLimit,touch,pause};
 }
 
-function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
+function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}){
   const pack=null /* LEAFVEIN_SPEECH */;
   const {el,button}=ui;
   const key='leafvein.whispers.v1',intervals=[30,45,50,60,90];
@@ -56,6 +78,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
     }catch{stored=false}
     return {
       enabled:p?.enabled===true,
+      timer:typeof p?.timer==='boolean'?p.timer:pack.enabled||p?.enabled===true,
       minutes:intervals.includes(p?.minutes)?p.minutes:50,
       volume:Number.isInteger(p?.volume)&&p.volume>=0&&p.volume<=100?p.volume:35
     };
@@ -76,6 +99,33 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
   }
   expand(false);
   options.onclick=()=>expand(controls.hidden);
+  const timerRow=el('label',controls,'switch whisper-timer','显示前台计时');
+  const showTimer=el('input',timerRow);
+  showTimer.type='checkbox';showTimer.setAttribute('role','switch');showTimer.id='lv-show-timer';
+  const counters=el('div',controls,'whisper-times');
+  const total=el('span',counters,'','前台累计 ');
+  const elapsed=el('strong',total,'','00:00');
+  const until=el('span',counters);
+  const readout=document.createElement('div');readout.className='rl09-clock';
+  const top=el('div',readout,'rl09-line');
+  el('span',top,'rl09-caption','前台累计');
+  const number=el('span',top,'rl09-number','00:00');
+  const footer=el('div',readout,'rl09-line rl09-reset');
+  const status=el('span',footer,'','下次提醒');
+  const remaining=el('span',footer,'','50:00');
+  function duration(s){
+    const two=n=>String(n).padStart(2,'0');
+    return (s>=3600?Math.floor(s/3600)+':':'')+two(Math.floor(s/60)%60)+':'+two(s%60);
+  }
+  function paint(seconds,left,paused){
+    const message=paused||(!prefs.enabled?'提醒已关':left?'下次提醒':'稍后提醒');
+    const time=duration(seconds),next=prefs.enabled&&left?duration(left):'';
+    // Fixed-width numbers. Text updates don't disturb the artwork or its measurements.
+    const write=(node,text)=>{if(node.textContent!==text)node.textContent=text};
+    write(number,time);write(status,message);write(remaining,next);
+    readout.toggleAttribute('data-paused',!!paused);
+    write(elapsed,time);write(until,message+(next?' '+next:''));
+  }
   const times=el('div',controls,'framing','提醒间隔');
   const choices=el('div',times,'tabs');
   choices.setAttribute('role','group');choices.setAttribute('aria-label','提醒间隔（分钟）');
@@ -92,41 +142,69 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
   slider.type='range';slider.min=0;slider.max=100;slider.step=1;
   const value=el('span',level,'number');
   const hint=el('div',controls,'note');
-  const onPrint=button(controls,'whisper-print','在档案中预览','portrait',true);
+  const playRow=el('div',controls,'whisper-launch');
+  const onPrint=button(playRow,'whisper-print','窗内播放','portrait',true);
+  const where=el('span',playRow);
+  const result=el('div',controls,'note whisper-result');
+  const reportKey=Symbol.for('leafvein.reminder.result');
+  result.setAttribute('role','status');
+  function report(clip,message){
+    const t=new Date();
+    const time=[t.getHours(),t.getMinutes(),t.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':');
+    result.textContent=document[reportKey]=time+'  '+clip.name+' · '+message;
+    result.hidden=false;
+  }
+  result.textContent=document[reportKey]||'';result.hidden=!result.textContent;
   hint.id='lv-whisper-hint';toggle.setAttribute('aria-describedby',hint.id);
   const sample=el('div',group,'whisper-sample');
   const words=el('span',sample);words.setAttribute('role','status');
   const next=button(sample,'whisper-next','换一句');
   sample.hidden=true;
 
-  // Keep subtitles on the print behind native panes and menus.
-  const note=el('div',print,'rl09-whisper');
-  note.hidden=true;note.setAttribute('aria-hidden','true');
+  // Keep the caption in the same foreground layer as LeafVein's double ring.
+  // The print itself sits behind the client's opaque content and can be clipped.
+  const note=el('div',ui.root,'rl09-whisper');
+  note.hidden=true;note.setAttribute('role','status');
   const first=el('span',note),second=el('span',note);
+  const retry=button(note,'whisper-retry','点此播放日配','speaker',true);
+  retry.hidden=true;
+  let compact='',mounted=false,frameReady=false;
+  function anchor(x,y,width,small){
+    compact='right:'+Math.max(4,x)+'px;bottom:'+(y+(small?47:43))+'px;max-width:'+Math.max(1,width-(small?12:32))+'px';
+  }
   function place(geo,v){
-    let visible=false;
+    let css='';
     if(geo&&!geo.compact&&v.show&&!v.missing&&v.opacity>0&&!ui.dialog.open){
-      // The layout handles use the inner 96% x 92% of the 384 x 864 plate.
       const w=v.width/.96,h=v.height/.92;
       const x=v.left+v.width/2-.3924*w,y=v.top+v.height/2+.3062*h;
-      const size=Math.min(15.6,Math.max(11.5,w*.0345));
-      visible=w>=204&&x>=geo.w/2+378&&x+w*.788<=geo.w&&y>size*2&&y+size*2<=geo.h;
-      if(visible){
-        const css='left:'+x+'px;top:'+y+'px;width:'+w*.788+'px;font-size:'+size+'px';
-        if(note.getAttribute('style')!==css)note.setAttribute('style',css);
+      const size=Math.min(16,Math.max(12,w*.035));
+      if(w>=204&&x>=geo.w/2+378&&x+w*.788<=geo.w&&y>size*2&&y+size*2<=geo.h){
+        const s=geo.scale||1;
+        css='left:'+(geo.left+x*s)+'px;top:'+(geo.top+y*s)+'px;width:'+w*.788*s+'px;font-size:'+size*s+'px';
       }
     }
-    if(visible===room)return;
-    room=visible;
-    if(!room){clock.pause();if(current&&!current.manual)stop()}
-    if(menu.open)describe();
+    const before=room;
+    room=!!css;
+    note.toggleAttribute('data-compact',!room);
+    const style=css||compact;
+    if(note.getAttribute('style')!==style)note.setAttribute('style',style);
+    if(before!==room&&menu.open)describe();
+    mounted=!!geo;
+    const ready=mounted&&!blocked();
+    if(ready===frameReady)return;
+    frameReady=ready;
+    if(ready)resume();else suspend();
   }
   function describe(){
-    onPrint.hidden=!room||blocked();
-    hint.textContent=!prefs.enabled?'已关闭定时提醒，仍可试听。':
-      blocked()?'专注期间暂停提醒。':
-      !room?'人物档案未完整显示，定时提醒已暂停。':
-      '只计前台用时。空闲 3 分钟暂停，离开 10 分钟后重新计时。';
+    onPrint.disabled=blocked();
+    const clip=clips[Math.max(0,cursor)];
+    const caption=(prefs.volume?'窗内播放':'窗内预览')+' · '+clip.name;
+    onPrint.lastChild.textContent=caption;
+    onPrint.setAttribute('aria-label',caption);
+    hint.textContent=blocked()?'专注期间暂停提醒。':
+      !prefs.enabled?'定时提醒已关闭，仍可试听。':
+      '空闲 3 分钟暂停，10 分钟后重算提醒间隔。';
+    where.textContent=room?'生态科上方':'双环旁';
   }
   function output(){
     const n=slider.valueAsNumber;
@@ -134,10 +212,12 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
     value.textContent=n?n+'%':'字幕';
     slider.setAttribute('aria-valuetext',n?n+'%':'仅字幕');
     if(current?.audio)current.audio.volume=n/100;
+    if(current?.gain)current.gain.gain.value=n/100;
     if(!current)playLabel(false);
   }
   function refresh(){
-    toggle.checked=prefs.enabled;
+    toggle.checked=prefs.enabled;showTimer.checked=prefs.timer;
+    metrics?.setClock(prefs.timer?readout:null);
     summary.textContent=prefs.enabled?prefs.minutes+' 分钟':'';
     const title='提醒间隔 '+prefs.minutes+' 分钟，'+(prefs.volume?'音量 '+prefs.volume+'%':'仅字幕');
     options.title=title;options.setAttribute('aria-label','缪缪的悄悄话设置，'+title);
@@ -145,10 +225,10 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
     for(const b of choices.children)b.setAttribute('aria-pressed',String(+b.textContent===prefs.minutes));
   }
   function apply(p){
-    if(!prefs||p.enabled!==prefs.enabled||p.minutes!==prefs.minutes){
-      stop();clock.reset(p.minutes);
-    }
-    prefs=p;refresh();
+    if(!prefs||p.enabled!==prefs.enabled||p.minutes!==prefs.minutes)stop();
+    prefs=p;
+    clock.setLimit(p.enabled?p.minutes:0);
+    refresh();resume();
   }
   function save(p){
     apply(p);
@@ -164,22 +244,30 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
     test.lastChild.textContent=action;
     test.setAttribute('aria-label',action+'缪缪的悄悄话');
   }
+  function release(job){
+    clearTimeout(job.watchdog);
+    if(job.audio){
+      const a=job.audio;job.audio=null;
+      a.onended=a.onerror=a.onplaying=a.ontimeupdate=null;
+      a.pause();a.removeAttribute('src');a.load();
+    }
+    if(job.ctx){
+      job.ctx.close().catch(()=>{});job.ctx=job.gain=null;
+    }
+    if(job.url){URL.revokeObjectURL(job.url);job.url=null}
+  }
   function stop(){
     const job=current;current=null;
     if(job){
-      clearTimeout(job.finish);clearTimeout(job.cue);
-      if(job.audio){
-        job.audio.onended=job.audio.onerror=job.audio.ontimeupdate=null;
-        job.audio.pause();job.audio.removeAttribute('src');job.audio.load();
-      }
-      if(job.url)URL.revokeObjectURL(job.url);
+      if(!job.fallback&&!job.done)report(job.clip,'已停止');
+      clearTimeout(job.finish);clearTimeout(job.cue);release(job);
     }
-    note.hidden=true;sample.hidden=true;
+    retry.hidden=note.hidden=sample.hidden=true;
     playLabel(false);
   }
   function speak(clip,manual){
     stop();
-    const job=current={manual};
+    const job=current={manual,clip};
     if(manual){
       playLabel(true);
       sample.hidden=false;words.textContent=clip.first+(clip.second||'');
@@ -189,45 +277,86 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
       note.hidden=false;
     }
     const showSecond=()=>{if(job===current)second.style.visibility='visible'};
+    function cue(){
+      clearTimeout(job.cue);
+      if(!manual&&clip.cue)job.cue=setTimeout(showSecond,clip.cue);
+    }
     function after(ms){
       clearTimeout(job.finish);
       job.finish=setTimeout(()=>{if(current===job)stop()},ms);
     }
-    // Keep the message readable with a muted slider, a device change or a
-    // blocked autoplay. Do not retry stale audio on the next interaction.
-    function captionOnly(failed){
+    function captionOnly(reason){
       if(current!==job||job.fallback)return;
-      job.fallback=true;
-      if(failed){
-        if(job.audio){job.audio.onerror=null;job.audio.pause()}
+      job.fallback=true;release(job);
+      if(reason){
+        report(clip,'未能播放日配，'+reason);
         if(manual)words.textContent+='（未能播放日配）';
-      }
-      if(!manual&&clip.cue)job.cue=setTimeout(showSecond,clip.cue);
-      after(Math.max(4200,(clip.cue||0)+3300));
+        else retry.hidden=false;
+      }else report(clip,'仅字幕');
+      after(reason?10500:Math.max(4400,(clip.cue||0)+3500));
     }
-    if(!prefs.volume){captionOnly(false);return}
+    // Captions have their own deadline even if the audio device stalls.
+    cue();
+    if(!prefs.volume){captionOnly('');return}
+    function playing(){
+      if(current!==job||job.fallback)return;
+      clearTimeout(job.watchdog);cue();report(clip,'日配播放中');
+    }
+    function ended(){
+      if(current!==job||job.fallback)return;
+      clearTimeout(job.watchdog);job.done=true;showSecond();report(clip,'日配已播完');
+      after(manual?600:2400);
+    }
+    report(clip,'正在准备日配');
+    after(10500);
+    job.watchdog=setTimeout(()=>captionOnly('音频未就绪'),1800);
+    let bytes;
+    // Some desktop builds have no usable media element for local MP3s.
+    // Decode the same local clip once. Never retry a denied autoplay.
+    async function decode(){
+      if(current!==job||job.fallback||job.decoding)return;
+      job.decoding=true;
+      release(job);
+      job.watchdog=setTimeout(()=>captionOnly('音频未就绪'),1500);
+      try{
+        const ctx=job.ctx=new AudioContext();
+        const [buffer]=await Promise.all([ctx.decodeAudioData(bytes.buffer),ctx.resume()]);
+        if(job!==current||job.fallback||ctx!==job.ctx)return;
+        const source=ctx.createBufferSource();
+        const gain=job.gain=ctx.createGain();
+        gain.gain.value=prefs.volume/100;
+        source.buffer=buffer;source.connect(gain);gain.connect(ctx.destination);
+        source.onended=ended;source.start();playing();
+      }catch{captionOnly('音频不可用')}
+    }
     try{
-      const bytes=Uint8Array.from(atob(clip.mp3),ch=>ch.charCodeAt(0));
+      bytes=Uint8Array.from(atob(clip.mp3),ch=>ch.charCodeAt(0));
       job.url=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));
       const a=job.audio=new Audio(job.url);
       a.volume=prefs.volume/100;
-      a.onerror=()=>captionOnly(true);
-      a.onended=()=>{if(current===job){showSecond();after(manual?600:2100)}};
+      a.onerror=decode;
+      a.onplaying=playing;a.onended=ended;
       if(!manual&&clip.cue)a.ontimeupdate=()=>{
         if(a.currentTime*1000>=clip.cue){showSecond();a.ontimeupdate=null}
       };
-      after(8500);
-      a.play().catch(()=>captionOnly(true));
-    }catch{captionOnly(true)}
+      a.play().catch(e=>{
+        if(job.audio!==a)return;
+        if(e.name==='NotAllowedError')captionOnly('请点按播放');
+        else decode();
+      });
+    }catch{captionOnly('音频不可用')}
   }
+  retry.onclick=()=>{
+    if(current&&!current.manual&&foreground())speak(current.clip,false);
+  };
   function preview(){
-    if(!menu.open||document.hidden||!document.hasFocus())return;
-    cursor=(cursor+1)%clips.length;speak(clips[cursor],true);
+    if(!menu.open||document.hidden)return;
+    cursor=(cursor+1)%clips.length;describe();speak(clips[cursor],true);
   }
   test.onclick=()=>current?stop():preview();
   next.onclick=preview;
   onPrint.onclick=()=>{
-    if(!room||!menu.open||blocked())return;
+    if(!menu.open||blocked())return;
     const clip=clips[Math.max(0,cursor)];
     close();speak(clip,false);
   };
@@ -235,14 +364,11 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
     expand(toggle.checked);
     save({...prefs,enabled:toggle.checked});
   };
+  showTimer.onchange=()=>save({...prefs,timer:showTimer.checked});
   slider.oninput=output;
   slider.onchange=()=>save({...prefs,volume:slider.valueAsNumber});
-  function ready(){
-    return room&&prefs.enabled&&!menu.open&&!blocked()&&print.isConnected&&
-      !document.hidden&&document.hasFocus();
-  }
   function remind(){
-    if(!ready()||current)return false;
+    if(!prefs.enabled||menu.open||current||!active())return false;
     for(const popup of document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')){
       if(popup.getClientRects().length&&popup.getAttribute('aria-hidden')!=='true')return false;
     }
@@ -258,24 +384,36 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close}){
     speak(clips[previous],false);
     return true;
   }
-  const clock=leafWhisperClock(remind);
-  function suspend(){clock.pause();stop()}
+  const clock=leafWhisperClock(remind,paint,active);
+  function foreground(){
+    return mounted&&print.isConnected&&!document.hidden&&document.hasFocus();
+  }
+  function active(){
+    return (prefs.enabled||prefs.timer)&&foreground()&&!blocked();
+  }
+  function resume(){
+    if(active())clock.touch();
+    else clock.pause(!prefs.enabled&&!prefs.timer?'计时已关':mounted&&blocked()?'暂停计时':'后台暂停');
+  }
+  function suspend(){
+    clock.pause(mounted&&blocked()?'暂停计时':'后台暂停');stop();
+  }
   apply(read());
   watch(window,'storage',e=>{
     if(e.key===key||e.key===null){stored=true;apply(read());syncSaved()}
   });
   watch(window,'blur',suspend);
-  watch(document,'visibilitychange',()=>{if(document.hidden)suspend()});
+  watch(window,'focus',resume);
+  watch(document,'visibilitychange',()=>document.hidden?suspend():resume());
   watch(window,'pagehide',suspend);
+  watch(window,'pageshow',resume);
   function activity(e){
-    if(!e.isTrusted||!prefs.enabled||!room||menu.open)return;
-    if(ready())clock.touch(e.type==='keydown');
+    if(e.isTrusted&&active())clock.touch(e.type==='keydown'&&!menu.open);
   }
-  // Observe activity, never keys or values. No interval running in the background.
   for(const type of ['keydown','pointerdown','wheel'])watch(window,type,activity,true);
   return {
-    place,suspend,describe,stored:()=>stored,
-    open(){suspend();cursor=-1;expand(false);describe()},
+    place,anchor,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored,
+    open(){stop();cursor=-1;expand(false);describe()},
     close(){stop()}
   };
 }

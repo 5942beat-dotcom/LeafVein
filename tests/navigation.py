@@ -312,7 +312,12 @@ def validate(page, meter=True):
     first = page.evaluate("sample()")
     assert first["logo"] and first["width"] > 400 and not first["entry"], first
     assert first["paper"] and first["paper"] != "rgba(0, 0, 0, 0)", first
-    assert first["count"] == int(meter), first
+    # The Japanese edition can show a local clock without any quota permission.
+    show_clock = page.locator("#lv-show-timer")
+    clock = bool(show_clock.count() and show_clock.is_checked())
+    assert page.locator(".rl09-clock:visible").count() == int(clock)
+    assert page.locator(".rl09-quota:visible").count() == int(meter)
+    assert first["count"] == int(meter or clock), first
     if meter:
         assert first["meter"][2] > 150, first
     page.evaluate("window.firstPrint=carrier()")
