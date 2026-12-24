@@ -71,6 +71,15 @@
 .city-list small{font-size:11px;color:var(--muted)}
 .place-footer{margin:5px 0 0}
 .place-error{color:var(--outline)}
+.place-editor .locate-device{width:100%;min-height:34px;padding:0 8px;gap:7px;margin:4px 0 2px;
+  justify-content:flex-start;text-align:left;background:var(--field);color:var(--ink);font-size:13px}
+.locate-device svg{width:15px;height:15px;color:var(--outline)}
+.locate-device svg:last-child{width:12px;color:var(--muted)}
+.place-editor .locate-device:hover:not(:disabled){background:var(--hover)}
+.locate-device small{margin-left:auto;font-size:11px;color:var(--muted)}
+.place-editor .locate-device:disabled{opacity:1;cursor:wait}
+.locate-notice:not(:empty){padding:4px 1px;color:var(--muted)}
+.skyline{flex-wrap:wrap}
 @media(max-width:345px){
   .menu .tones{grid-template-columns:repeat(2,minmax(0,1fr))}
   .skyline{flex-wrap:wrap}.skyline span{order:3;width:100%}
@@ -78,6 +87,7 @@
 }
 @media(max-width:294px){
   .city-list,.place-fields{grid-template-columns:minmax(0,1fr)}
+  .locate-device small{display:none}.locate-device svg:last-child{margin-left:auto}
 }
 .menu .summary{margin:8px 1px 0}
 .menu .framing{display:flex;gap:15px;align-items:center;font-size:13px;margin:12px 0 0}

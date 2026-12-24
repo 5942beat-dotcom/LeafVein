@@ -1,3 +1,19 @@
+// Device positions use integer tenths of a degree. Only the label uses
+// the offline city catalog, never the schedule itself.
+function leafDevicePoint(place){
+  return place?.source==='device'&&Number.isInteger(place.lat10)&&Math.abs(place.lat10)<=900&&
+    Number.isInteger(place.lon10)&&Math.abs(place.lon10)<=1800;
+}
+function leafNearbyLabel(cities,lat,lon){
+  let label='定位地点',best=30**2;
+  const scale=Math.cos(lat*Math.PI/180);
+  for(const [city,,,y,x] of cities){
+    const distance=((y-lat)*111)**2+((x-lon)*111*scale)**2;
+    if(distance<best){best=distance;label=city+'附近'}
+  }
+  return label;
+}
+
 // Limit the override to the active desktop document. Codex owns its native
 // preference and can update it while LeafVein is pinned to a different tone.
 function leafToneOverride(){
@@ -39,6 +55,9 @@ function leafAppearance(ui,body,watch,onTone,onSave){
     }else if(Array.isArray(place)&&place.length===2&&place.every(Number.isFinite)){
       const [lat,lon]=place;
       if(Math.abs(lat)<=90&&Math.abs(lon)<=180)return {name:'自定位置',lat,lon};
+    }else if(leafDevicePoint(place)){
+      const lat=place.lat10/10,lon=place.lon10/10;
+      return {name:leafNearbyLabel(catalog(),lat,lon),lat,lon};
     }
     return null;
   }
@@ -142,10 +161,10 @@ function leafAppearance(ui,body,watch,onTone,onSave){
     return true;
   }
   return {
-    syncTone,stored:()=>stored,cancel,
+    syncTone,stored:()=>stored,cancel,location:editor.location,
     open(){refresh();syncTone()},
     close:editor.close,
-    remove(){disposed=true;clearTimeout(timer);override(null)}
+    remove(){disposed=true;editor.close();clearTimeout(timer);override(null)}
   };
 }
 
@@ -165,6 +184,7 @@ function leafPlaceEditor(ui,body,catalog,getPlace,choose,onOpen,cancel){
   const title=el('strong',header);
   const method=button(header,'location-method','输入经纬度');
   const back=button(header,'location-cancel','取消');
+  const location=leafLocationChoice(ui,panel,choose);
   const picker=el('div',panel);
   const query=el('input',picker);
   query.id='lv-city';query.type='text';query.autocomplete='off';query.spellcheck=false;
@@ -188,7 +208,7 @@ function leafPlaceEditor(ui,body,catalog,getPlace,choose,onOpen,cancel){
   const confirm=button(footer,'location-apply','使用此位置');
   const error=el('div',panel,'place-error');error.setAttribute('role','alert');
   const bottom=el('div',panel,'place-footer');
-  el('span',bottom,'','仅保存在本机，无需联网定位。');
+  el('span',bottom,'','手动选址无需定位权限。');
   const forget=button(bottom,'location-forget','清除位置');
   forget.title='清除位置并跟随 Codex';
   forget.onclick=()=>choose(null);
@@ -244,7 +264,7 @@ function leafPlaceEditor(ui,body,catalog,getPlace,choose,onOpen,cancel){
   };
   custom.oninput=()=>{error.textContent=''};
   function switchMethod(coords){
-    title.textContent=coords?'自定位置':getPlace()?'更换城市':'选择城市';
+    title.textContent=coords?'自定位置':getPlace()?'更换位置':'选择位置';
     method.textContent=coords?'搜索城市':'输入经纬度';
     method.setAttribute('aria-label',method.textContent);
     picker.hidden=coords;custom.hidden=!coords;
@@ -252,10 +272,11 @@ function leafPlaceEditor(ui,body,catalog,getPlace,choose,onOpen,cancel){
     if(!coords)search();
     (coords?lat:query).focus({preventScroll:true});
   }
-  method.onclick=()=>switchMethod(custom.hidden);
+  method.onclick=()=>{location.reset();switchMethod(custom.hidden)};
   function open(){
     onOpen();
     const place=getPlace();
+    location.prepare(leafDevicePoint(place));
     forget.hidden=!place;
     panel.hidden=false;expanded(true);
     if(Array.isArray(place))[lat.value,lon.value]=place;
@@ -263,9 +284,95 @@ function leafPlaceEditor(ui,body,catalog,getPlace,choose,onOpen,cancel){
   }
   function close(){
     if(panel.hidden)return;
+    location.reset();
     panel.hidden=true;expanded(false);
     query.value=lat.value=lon.value='';
     results.replaceChildren();error.textContent='';
   }
-  return {open,close,active:()=>!panel.hidden};
+  return {open,close,active:()=>!panel.hidden,location:location.bridge};
+}
+
+// User gestures only open the native prompt. A one-use ID binds its reply
+// to the same picker, including when the renderer was replaced mid-request.
+function leafLocationChoice(ui,panel,choose){
+  const {el,icon,get}=ui;
+  const action=el('button',panel,'locate-device');
+  action.type='button';action.id='lv-location-device';
+  action.setAttribute('aria-haspopup','dialog');
+  icon(action,'locate');
+  const label=el('span',action);
+  const hint=el('small',action,'','询问后使用一次');
+  icon(action,'next');
+  const notice=el('div',panel,'locate-notice');
+  notice.id='lv-location-feedback';notice.setAttribute('role','status');
+  action.setAttribute('aria-describedby',notice.id);
+  const failures={
+    denied:'Windows 未授权定位。可手动选址，或在系统的「隐私和安全性 → 位置」中检查权限。',
+    cancelled:'已取消定位，可以直接选择城市。',
+    busy:'另一扇窗口正在请求定位，请稍后重试。',
+    timeout:'定位超时，请重试或手动选择城市。',
+    unavailable:'暂时无法获取位置，请检查 Windows 定位服务，或手动选址。'
+  };
+  let pending=null,timer=0;
+  function visible(){
+    return !panel.hidden&&get('settings')?.open&&panel.isConnected;
+  }
+  function reset(cancel=true){
+    clearTimeout(timer);
+    const previous=pending;
+    pending=null;
+    action.disabled=false;
+    hint.textContent='询问后使用一次';
+    notice.textContent='';
+    if(cancel&&previous){
+      try{window.__leafVeinOpeningReady?.('location-cancel')}catch{}
+    }
+  }
+  function expired(){
+    reset();
+    if(visible())notice.textContent=failures.timeout;
+  }
+  action.onclick=e=>{
+    if(!e.isTrusted||!navigator.userActivation?.isActive||!visible()||pending)return;
+    if(typeof window.__leafVeinOpeningReady!=='function'){
+      notice.textContent=failures.unavailable;return;
+    }
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
+    pending={id,until:performance.now()+3000,phase:'requested'};
+    action.disabled=true;
+    hint.textContent='正在打开…';notice.textContent='';
+    timer=setTimeout(expired,5500);
+    try{window.__leafVeinOpeningReady('location')}
+    catch{reset(false);notice.textContent=failures.unavailable}
+  };
+  function take(){
+    if(pending?.phase!=='requested'||!visible()||document.hidden||!document.hasFocus()||
+       !navigator.userActivation?.isActive||performance.now()>pending.until)return;
+    pending.phase='claimed';
+    return {id:pending.id,dark:document.documentElement.dataset.dreamShell==='dark'};
+  }
+  function finish(id,result){
+    if(!pending||pending.id!==id||!visible())return false;
+    if(pending.phase==='claimed'&&result?.status==='waiting'){
+      pending.phase='waiting';
+      clearTimeout(timer);
+      timer=setTimeout(expired,145000);
+      hint.textContent='等待确认…';
+      notice.textContent='请在叶脉定位窗口里选择是否允许。';
+      return true;
+    }
+    if(pending.phase!=='waiting'&&!(pending.phase==='claimed'&&result?.status==='busy'))return false;
+    reset(false);
+    const point={source:'device',lat10:result?.lat10,lon10:result?.lon10};
+    if(result?.status==='ok'&&leafDevicePoint(point)){
+      choose(point);
+      return true;
+    }
+    notice.textContent=Object.hasOwn(failures,result?.status)?failures[result.status]:failures.unavailable;
+    return false;
+  }
+  return {bridge:{take,finish},reset,prepare(previous){
+    label.textContent=previous?'重新定位':'使用当前位置';
+    action.setAttribute('aria-label',label.textContent);
+  }};
 }

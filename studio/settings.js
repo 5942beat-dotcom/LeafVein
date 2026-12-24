@@ -406,7 +406,8 @@ function leafSettings(ui,{artUrl,modes,meter,onTone},{watch,enable,queue,arrival
   }
   sync();
   return {
-    position,start,switched,suspend,syncTone:appearance?.syncTone,quiet:()=>quiet,opening:{...movie.bridge,ready,takeShortcut,shortcutDone},
+    position,start,switched,suspend,syncTone:appearance?.syncTone,quiet:()=>quiet,
+    opening:{...movie.bridge,ready,takeShortcut,shortcutDone,location:appearance?.location},
     beforeLayout(){suspend();if(quiet)changeFocus(false)},
     remove(){disposed=true;cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend();appearance?.remove()}
   };

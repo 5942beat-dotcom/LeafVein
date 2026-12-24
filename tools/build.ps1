@@ -67,6 +67,7 @@ $manifest=@(
   'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',
   'engine/scripts/image-metadata.mjs','engine/scripts/injector.mjs','engine/scripts/print.mjs','engine/scripts/rl09-limits.mjs',
   'engine/scripts/opening.mjs','engine/scripts/shortcuts.mjs',
+  'engine/LocationDialog.ps1','engine/scripts/location.mjs',
   'studio/leaf-fit.css','studio/leaf-entry.css','studio/leaf-usage.css','studio/leaf-intro.js','studio/leaf-usage.js',
   'studio/layout-ui.js','studio/layout-model.js','studio/layout-png.cjs','studio/layout.js','studio/layout.css',
   'studio/settings.js','studio/settings.css','studio/framing.js','studio/movie.js',

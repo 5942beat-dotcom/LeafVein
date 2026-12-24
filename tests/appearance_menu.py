@@ -164,6 +164,83 @@ def clock_switches(p, fixture, payload):
     assert p.evaluate("!document.documentElement.hasAttribute('data-theme') && !document.querySelector('#leafvein-layout')")
 
 
+def device_location(p, fixture, payload):
+    # Only mock the final native dialog. The preferences, button gesture,
+    # one-use ticket, result handling and schedule run in the real renderer.
+    p.clock.set_fixed_time('2026-12-24T20:00:00+08:00')
+    nav.install(p, fixture, payload)
+    ui = lambda name: p.locator('#lv-' + name)
+    p.evaluate("""() => {
+        window.tickets=[];window.aborts=0;
+        const b=window.__CODEX_DREAM_SKIN_STATE__.opening.location;
+        window.__leafVeinOpeningReady=signal=>{
+            if(signal==='location-cancel'){aborts++;return}
+            if(signal!=='location')return;
+            const ticket=b.take();
+            if(!ticket||b.take()!==undefined)throw Error('one-use ticket expected');
+            tickets.push(ticket);
+            if(!b.finish(ticket.id,{status:'waiting'}))throw Error('picker closed');
+        };
+        window.answer=(result,index=tickets.length-1)=>b.finish(tickets[index].id,result);
+    }""")
+    ui('trigger').click()
+    ui('tone-light').click()
+    ui('tone-solar').click()
+    assert p.evaluate('tickets.length') == 0
+    device = ui('location-device')
+    device.evaluate('button=>button.click()')
+    assert p.evaluate('tickets.length') == 0
+    for status in ('cancelled', 'denied', 'timeout', 'unavailable'):
+        device.click()
+        assert device.is_disabled()
+        assert not p.evaluate("status=>answer({status})",status)
+        assert device.is_enabled() and ui('location-feedback').inner_text()
+        assert p.evaluate(PREFS)=={'mode':'light','place':None}
+        assert_tone(p,'light')
+    device.click()
+    assert not p.evaluate("answer({status:'ok',lat10:901,lon10:1193})")
+    assert p.evaluate(PREFS)['place'] is None
+    device.click()
+    p.keyboard.press('Escape')
+    assert p.evaluate('aborts') == 1
+    ui('tone-solar').click()
+    device.click()
+    assert not p.evaluate("answer({status:'ok',lat10:0,lon10:0},tickets.length-2)")
+    assert p.evaluate("answer({status:'ok',lat10:261,lon10:1193,latitude:26.075302})")
+    assert not p.evaluate("answer({status:'ok',lat10:0,lon10:0})")
+    assert_tone(p,'dark')
+    assert p.evaluate(PREFS) == {'mode':'solar','place':{'source':'device','lat10':261,'lon10':1193}}
+    assert '福州附近' in p.locator('.skyline').inner_text()
+    assert '日出' in p.locator('.skyline').inner_text() and '日落' in p.locator('.skyline').inner_text()
+    assert '明天' in p.locator('.solar-note').inner_text()
+    assert not ui('location').is_visible()
+    ui('location-change').click()
+    assert '重新定位' in device.inner_text()
+    device.click()
+    assert p.evaluate('tickets.at(-1).dark')
+    ui('city').fill('重庆')
+    ui('city').press('Enter')
+    assert p.evaluate('aborts') == 2
+    assert not p.evaluate("answer({status:'ok',lat10:260,lon10:1193})")
+    assert p.evaluate(PREFS)['place']=='重庆'
+    ui('location-change').click()
+    device.click()
+    assert p.evaluate("answer({status:'ok',lat10:0,lon10:-1221})")
+    assert '定位地点' in p.locator('.skyline').inner_text()
+    p.evaluate(CLEAN)
+    nav.install(p,fixture,payload)
+    ui('trigger').click()
+    assert '定位地点' in p.locator('.skyline').inner_text()
+    ui('location-change').click()
+    ui('location-forget').click()
+    assert p.evaluate(PREFS)=={'mode':'follow','place':None}
+    ui('tone-solar').click()
+    device.click()
+    assert '位置' in ui('location-feedback').inner_text()
+    assert p.evaluate(PREFS)['place'] is None
+    p.evaluate(CLEAN)
+
+
 def storage(p, fixture, payload):
     nav.install(p, fixture, payload)
     ui = lambda name: p.locator('#lv-' + name)
@@ -196,7 +273,7 @@ if __name__ == '__main__':
         fixture.write_text(PAGE, encoding='utf8')
         payload=nav.load(base,Path(temp))
         browser=pw.chromium.launch()
-        for scenario in (manual_and_location, clock_switches, storage):
+        for scenario in (manual_and_location, clock_switches, device_location, storage):
             page=browser.new_page(viewport={'width':1920,'height':1032}, color_scheme='light',
                                   timezone_id='Asia/Shanghai',reduced_motion='reduce')
             page.context.set_offline(True)

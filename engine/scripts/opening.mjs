@@ -1,8 +1,9 @@
-// Only fixed movie selections and the native, interactive shortcut chooser
-// are available. The signal does not accept paths, shell commands or URLs.
+// Only fixed movie selections and native, interactive dialogs are available.
+// The signal does not accept paths, shell commands or URLs.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {shortcutRequest} from './shortcuts.mjs';
+import {locationRequest} from './location.mjs';
 import {followAudio} from './opening-audio.mjs';
 
 const signalName='__leafVeinOpeningReady';
@@ -75,10 +76,13 @@ export async function attachOpening(session, root, transfer, cold = false) {
     }
   };
   const chooseShortcut=shortcutRequest(session,root);
+  const location=locationRequest(session,root);
   session.on('Runtime.bindingCalled',event=>{
     if (event.name!==signalName) return;
     if (event.payload==='') void send();
     if (event.payload==='shortcuts') void chooseShortcut();
+    if (event.payload==='location') void location.request();
+    if (event.payload==='location-cancel') location.cancel();
   });
   await session.send('Runtime.addBinding',{name:signalName});
   // The early player has already claimed its one-use request. A replaced

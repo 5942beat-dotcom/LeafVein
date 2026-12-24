@@ -17,6 +17,7 @@ function leafLayoutUI(host,css){
     const style=document.createElement('style');style.textContent=css;root.append(style);
   }
   const icons={
+    locate:'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
     tune:'M3 6h7m4 0h7M3 12h2m4 0h12M3 18h12m4 0h2 M14 6a2 2 0 1 0-4 0 2 2 0 1 0 4 0M9 12a2 2 0 1 0-4 0 2 2 0 1 0 4 0M19 18a2 2 0 1 0-4 0 2 2 0 1 0 4 0',
     switch:'M3 6h10m-3-3 3 3-3 3M21 18H11m3-3-3 3 3 3M3 12h4m10 0h4',
     play:'M7 4.5v15l12-7.5z',
