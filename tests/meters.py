@@ -136,10 +136,13 @@ def run(p,fixture,payload,allow):
     js("""say('turn/started');say('item/started',{item:{type:'agentMessage',id:'a-item'}});
       const a=document.createElement('span');a.id='out';
       a.dataset.localConversationItemTargetIds='a-item';
+      a.textContent='assistant message';
       current().querySelector('article').append(a);""")
-    for _ in range(5):
-        js("document.getElementById('out').append('临时示例输出 ')");go(440)
-    assert state()[0]=='live',state()
+    # A static header and the first untimed batch must not count. Ten reference
+    # words per 400 ms should read 25 t/s even after the 3 s boundary moves.
+    for i in range(12):
+        js("document.getElementById('out').append('数据库'.repeat(10))");go(400)
+        if i>=2: assert state()==['live','≈25.0'],(i,state())
     js("say('item/completed',{item:{id:'a-item'}})");go(3600)
     assert state()==['idle','—'],state()
     toggle('trigger');toggle('focus')
