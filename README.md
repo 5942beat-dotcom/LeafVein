@@ -4,25 +4,25 @@
 
 <p align="center">
   <strong>博士，今天是你先到，还是阳光先到？</strong><br>
-  我把温室的日出和日落也带进了这扇窗。傍晚再来看一眼吧。
+  我把温室的晨昏也带进这扇窗啦。
 </p>
 
 <p align="center">
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/LeafVein-0.4.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="148" alt="下载 Windows x64 音效版"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/LeafVein-0.4.0-beta.1-JP-win-x64.zip"><img src="docs/voice.svg" width="148" alt="下载 Windows x64 日配版"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="129" alt="下载离线工坊 Studio.html"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/LeafVein-0.4.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="136" alt="下载 Windows x64 音效版"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/LeafVein-0.4.0-beta.1-JP-win-x64.zip"><img src="docs/voice.svg" width="136" alt="下载 Windows x64 日配版"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="125" alt="下载离线工坊 Studio.html"></a>
 </p>
 
 <p align="center">
-  <sub>Windows x64　·　v0.4.0 β1 预览版　·　《明日方舟》同人主题</sub><br>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases">版本说明</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/guide.md#从旧版升级或切换版本">旧版升级</a> · <a href="docs/guide.md#核对下载文件">下载校验</a> · <a href="THIRD_PARTY_NOTICES.md#晨露日语录音">语音来源</a>
+  <sub>Windows x64 · v0.4.0 β1 · 《明日方舟》同人主题</sub><br>
+  <sub><a href="https://github.com/5942beat-dotcom/LeafVein/releases">版本说明</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/guide.md#从旧版升级或切换版本">旧版升级</a> · <a href="docs/guide.md#核对下载文件">下载校验</a> · <a href="THIRD_PARTY_NOTICES.md#晨露日语录音">语音来源</a></sub>
 </p>
 
-**叶脉** 给 Windows 上的 Codex 换了一扇窗。左边的双环下方可以看剩余额度，右边是我的干员档案。中间这块最宽敞的地方，留给你写代码。
+**叶脉** 为 Windows 版 Codex 换上莱茵生命主题。双环和额度在左，我的档案在右，中间留给你的代码。
 
 ![叶脉暖白工作区。双环和额度在左，缪尔赛思、折伞与法杖在右。](docs/workspace.png)
 
-<p align="center"><sub>暖白 · 叶脉 42%　｜　离线工坊预览，项目与额度为示例　｜　<a href="docs/workspace-dark.png">看看石墨色</a></sub></p>
+<p align="center"><sub>暖白 42% · 工坊预览，额度为示例 · <a href="docs/workspace-dark.png">石墨版</a></sub></p>
 
 ## 第一次来，先选一个版本
 
