@@ -111,6 +111,10 @@ try {
     }
     $form.Close()
   })
+  $form.Add_Shown({
+    if(!(Show-LeafDialogWindow $this)){$this.Close();return}
+    $this.Activate()
+  })
   $form.ResumeLayout($true)
   [void]$form.ShowDialog()
 } catch {

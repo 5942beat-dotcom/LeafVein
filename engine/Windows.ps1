@@ -500,3 +500,20 @@ function Assert-DreamSkinNoReparseComponents {
     $current = $parent
   }
 }
+
+# Node hides the console with STARTF_USESHOWWINDOW / SW_HIDE. On a first
+# ShowDialog the managed Visible flag can be true while the HWND is hidden.
+function Show-LeafDialogWindow($Form){
+  if(!('LeafVein.DialogWindow' -as [type])){
+    Add-Type -Name DialogWindow -Namespace LeafVein -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool IsWindowVisible(System.IntPtr hwnd);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool ShowWindow(System.IntPtr hwnd, int command);
+'@
+  }
+  if(![LeafVein.DialogWindow]::IsWindowVisible($Form.Handle)){
+    [void][LeafVein.DialogWindow]::ShowWindow($Form.Handle,5)  # SW_SHOW, this dialog only
+  }
+  [LeafVein.DialogWindow]::IsWindowVisible($Form.Handle)
+}

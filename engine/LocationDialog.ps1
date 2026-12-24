@@ -9,6 +9,8 @@ if($WhatIfPreference){[void]$PSCmdlet.ShouldProcess('LeafVein','显示 Windows �
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Runtime.WindowsRuntime
 [Windows.Forms.Application]::EnableVisualStyles()
 
+. (Join-Path $PSScriptRoot 'Windows.ps1')
+
 function Get-LeafLocationTask($Operation,[Type]$Type,[Threading.CancellationToken]$Token){
   $asTask=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetGenericArguments().Count -eq 1 -and
@@ -55,6 +57,7 @@ function Request-LeafPositionOnce($State){
 
 function Start-LeafLocationConsent($State){
   if($State.phase -ne 'prompt' -or !$State.form.ContainsFocus){return}
+  $State.form.TopMost=$false  # Keep the Windows permission prompt in front.
   $State.allow.Enabled=$false
   $State.cancel.Text='取消'
   $State.phase='permission'
@@ -73,6 +76,9 @@ function Update-LeafLocationRequest($State){
     $State.result=@{status='timeout'}
     $State.form.Close()
     return
+  }
+  if($State.phase -eq 'prompt' -and $State.form.TopMost -and $State.clock.ElapsedMilliseconds -ge 1250){
+    $State.form.TopMost=$false
   }
   if(!$State.task -or !$State.task.IsCompleted){return}
   try {
@@ -98,15 +104,24 @@ function Update-LeafLocationRequest($State){
   $State.form.Close()
 }
 
+function Get-LeafDialogOrigin([Drawing.Rectangle]$Area,[Drawing.Size]$Size){
+  # Working areas can have negative origins on multi-monitor desktops.
+  [Drawing.Point]::new(
+    $Area.Left + [Math]::Max(0,[int](($Area.Width-$Size.Width)/2)),
+    $Area.Top + [Math]::Max(0,[int](($Area.Height-$Size.Height)/2)))
+}
+
 function New-LeafLocationDialog([bool]$Night){
   $form=[Windows.Forms.Form]::new()
   $form.SuspendLayout()
-  $form.Text='叶脉  ·  日出日落'
+  $form.Text='叶脉定位'
+  $form.ShowInTaskbar=$true
   $form.FormBorderStyle='FixedDialog'
   $form.ShowIcon=$false
   $form.MaximizeBox=$false
   $form.MinimizeBox=$false
-  $form.StartPosition='CenterScreen'
+  $form.StartPosition='Manual'
+  $area=[Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
   $form.Font=[Drawing.Font]::new('Microsoft YaHei UI',9)
   $form.ClientSize=[Drawing.Size]::new(430,248)
   $form.AutoScaleDimensions=[Drawing.SizeF]::new(96,96)
@@ -151,11 +166,26 @@ function New-LeafLocationDialog([bool]$Night){
   $form.ActiveControl=$cancel
   $timer=[Windows.Forms.Timer]::new()
   $timer.Interval=150
-  $state=@{form=$form;timer=$timer;note=$note;allow=$allow;cancel=$cancel;phase='prompt';limit=90
+  $state=@{form=$form;area=$area;timer=$timer;note=$note;allow=$allow;cancel=$cancel;phase='prompt';limit=90
     clock=[Diagnostics.Stopwatch]::new();cancelSource=[Threading.CancellationTokenSource]::new()
     result=@{status='cancelled'}}
   $form.Tag=$timer.Tag=$state
-  $form.Add_Shown({$this.Tag.clock.Start();$this.Tag.timer.Start();$this.Activate()})
+  $form.Add_Load({
+    $this.Location=Get-LeafDialogOrigin $this.Tag.area $this.Size
+    $this.TopMost=$true
+  })
+  $form.Add_Shown({
+    if(!(Show-LeafDialogWindow $this)){
+      $this.Tag.result=@{status='unavailable'}
+      $this.Close()
+      return
+    }
+    $this.Tag.clock.Start()
+    $this.Tag.timer.Start()
+    $this.BringToFront()
+    $this.Activate()
+  })
+  $form.Add_Deactivate({$this.TopMost=$false})
   $allow.Add_Click({Start-LeafLocationConsent $this.FindForm().Tag})
   $cancel.Add_Click({$this.FindForm().Close()})
   $timer.Add_Tick({Update-LeafLocationRequest $this.Tag})

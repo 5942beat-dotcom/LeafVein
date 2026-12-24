@@ -357,8 +357,8 @@ function leafLocationChoice(ui,panel,choose){
       pending.phase='waiting';
       clearTimeout(timer);
       timer=setTimeout(expired,145000);
-      hint.textContent='等待确认…';
-      notice.textContent='请在叶脉定位窗口里选择是否允许。';
+      hint.textContent='在弹窗中确认';
+      notice.textContent='请在「叶脉定位」中选择是否允许。没看到弹窗时，可按 Alt + Tab 切换到它。';
       return true;
     }
     if(pending.phase!=='waiting'&&!(pending.phase==='claimed'&&result?.status==='busy'))return false;

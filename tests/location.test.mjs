@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {runInNewContext} from 'node:vm';
@@ -85,4 +88,15 @@ test('a pending dialog is exclusive and stops with the picker, document or conne
     await job;
     assert.deepEqual(f.results,[{status:'waiting'}]);
   }
+});
+
+test('hiding the Windows console still shows the native permission window',{skip:process.platform!=='win32'},()=>{
+  const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  const file=fileURLToPath(new URL('./location.test.ps1',import.meta.url));
+  const child=spawnSync(ps,['-NoLogo','-NoProfile','-NonInteractive','-STA','-File',file,'-HiddenHostProbe'],{
+    windowsHide:true,shell:false,stdio:['ignore','pipe','pipe'],timeout:10000,encoding:'utf8',
+    env:{...process.env,PSModulePath:'',NODE_OPTIONS:''}
+  });
+  assert.equal(child.status,0,child.error?.message||child.stderr);
+  assert.match(child.stdout,/PASS native consent window/);
 });
