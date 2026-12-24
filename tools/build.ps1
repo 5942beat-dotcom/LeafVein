@@ -8,7 +8,8 @@ param(
   [string]$Night,
   [string]$Cinema,
   [ValidateSet('Effects','Japanese')][string]$Edition='Effects',
-  [string]$Whispers
+  [string]$Whispers,
+  [string]$Version='0.4.0-beta.2'
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -21,8 +22,10 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
 }
 if($Whispers -and $Edition -ne 'Japanese'){throw 'In-app recordings require the Japanese edition.'}
 if($Edition -eq 'Japanese' -and !$Cinema){throw 'The Japanese edition needs both films in -Cinema.'}
+$parsedVersion=$Version -as [semver]
+if(!$parsedVersion -or $parsedVersion.ToString() -cne $Version){throw 'Invalid semantic version.'}
 $editionName=if($Edition -eq 'Japanese'){'-JP'}else{''}
-$buildName="LeafVein-0.4.0-beta.1${editionName}-win-x64"
+$buildName="LeafVein-${Version}${editionName}-win-x64"
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
 $dir=Join-Path $target $buildName
 $zip=$dir+'.zip'
@@ -62,7 +65,7 @@ $manifest=@(
   'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
   'docs/development.md','docs/guide.md','docs/download.svg','docs/voice.svg','docs/workbench.svg',
   'docs/cover-light.png','docs/cover-dark.png','docs/workspace.png','docs/workspace-dark.png',
-  'docs/layout.png','docs/studio.png','docs/settings.png','docs/appearance.png',
+  'docs/layout.png','docs/studio.png','docs/settings.png','docs/appearance.png','docs/whispers.png',
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt','legal/china-cities.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
@@ -87,11 +90,11 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
   [IO.File]::Copy($Source,$out,$false)
 }
 foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
-if($Whispers){
-  $takes=(Get-Item -LiteralPath $Whispers).FullName
-  & $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes
-  if($LASTEXITCODE){throw 'Could not package the local reminder recordings.'}
-}
+# Both desktop editions include foreground timing and captions. Only an
+# explicitly supplied Japanese recording pack may enable speech.
+$takes=if($Whispers){(Get-Item -LiteralPath $Whispers).FullName}else{'--captions'}
+& $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes
+if($LASTEXITCODE){throw 'Could not package the in-app reminders.'}
 if($films.Count){
   & (Join-Path $PSScriptRoot 'build-audio.ps1') -Output (Join-Path $dir 'engine/LeafVein.Audio.exe')
   & $node (Join-Path $PSScriptRoot 'cinema.mjs') $dir $Edition

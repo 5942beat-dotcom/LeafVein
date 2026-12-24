@@ -2,7 +2,7 @@
 
 # 从源码运行叶脉
 
-源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.1)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.2)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
 
 ## 构建离线工坊
 
@@ -76,7 +76,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 ./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build
 ```
 
-选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。
+选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。脚本默认构建版本为 `0.4.0-beta.2`，如需指定其他语义版本号，可追加 `-Version <版本号>`。它只更改目录和 ZIP 名称。发布时请另行同步工坊版本标识、文档、截图和下载地址。
 
 复核同人版时，可将发行包中的成品目录路径赋给 `$edition`，同时提供两张壁纸。以下示例假设目录名为 `edition`。
 
@@ -97,7 +97,7 @@ $edition = './edition'
 ./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build-cinema -Day "$edition/themes/background.png" -Night "$edition/themes/dark/background.png" -Cinema ../cinema
 ```
 
-默认构建音效版。构建日配版时，指定含日语混音的影片目录并加上 `-Edition Japanese`，使用独立的输出目录。此参数只设置包名、预览标识和无偏好时的 6 秒默认选项，不下载或修改音轨。两版的 `开屏预览.html` 由 `tools/cinema.mjs` 组装，播放器、画幅和双环逻辑与桌面版共用。单独发布的 `Studio.html` 不含影片。
+默认构建音效版。若只需要日配开屏和无声字幕提醒，指定含日语混音的影片目录并加上 `-Edition Japanese`，使用独立的输出目录。此参数只设置包名、预览标识和无偏好时的 6 秒默认选项，不下载或修改音轨。两版的 `开屏预览.html` 由 `tools/cinema.mjs` 组装，播放器、画幅和双环逻辑与桌面版共用。单独发布的 `Studio.html` 不含影片。重现公开日配版请参阅[包含八段提醒的完整命令](#前台计时字幕与日配提醒)。
 
 ```powershell
 ./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build-jp -Day "$edition/themes/background.png" -Night "$edition/themes/dark/background.png" -Cinema ../cinema-jp -Edition Japanese
@@ -107,11 +107,11 @@ $edition = './edition'
 
 画幅与水波的坐标在 [framing.js](../studio/framing.js) 里统一计算。预设按《晨露》两段母片标定，使用同一等比变换定位影片、流形中心和涟漪。若换用自己的片子，请同步校准起止时间、焦点和安全边界，或关闭 **水波展开当前工作区**。测试时覆盖窄分屏、16∶10、最大化窗口和超宽屏，播放中改变窗口大小，确认水波散开时输入区已可用。
 
-装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.4.0-beta.1-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。测试使用临时页面，不连接客户端或更改系统入口。
+装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.4.0-beta.2-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。另可用 `python tests/preview.py ./build-cinema/LeafVein-0.4.0-beta.2-win-x64` 核对独立 `开屏预览.html` 与缺片提示。测试使用临时页面，不连接客户端或更改系统入口。
 
-同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.4.0-beta.1-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
+同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.4.0-beta.2-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
 
-用 `python tests/audio.py ./build-cinema/LeafVein-0.4.0-beta.1-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
+用 `python tests/audio.py ./build-cinema/LeafVein-0.4.0-beta.2-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
 
 客户端能直接播放时沿用影片原声。只有用户保存了有声偏好、冷启动时有声播放被拒绝，才启动短时助手。它用 [Media Foundation Source Reader](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--decoding-audio) 解码当前 MP4 的音轨，再由 [XAudio2](https://learn.microsoft.com/en-us/windows/win32/xaudio2/how-to--play-a-sound-with-xaudio2) 播放。影片继续充当时钟，播放器在暂停、恢复和静音时立即更新助手，正常播放时每 300 毫秒核对一次进度。
 
@@ -119,9 +119,15 @@ $edition = './edition'
 
 测试还覆盖水纹与开口的位置、加载中跳过、旧传输迟到、重新播放、读取失败和系统减少动态效果。检查清晰度时，请按屏幕实际缩放比例分别查看加载标志和影片第一帧。
 
-### 可选的本地日配提醒
+### 前台计时、字幕与日配提醒
 
-仅为有权使用的本机录音启用此项。将已裁好的八个 44.1 kHz 单声道 MP3 放在仓库外的同一目录，在上面的日配构建命令末尾加 `-Whispers ../whispers-jp`。省略时不加入此模块。标准构建默认关闭定时提醒。
+`tools/build.ps1` 会把计时和八组字幕打进两个桌面版。若省略 `-Whispers`，即便选了日语开屏，工作区也只使用无声字幕。向音效版传入录音目录会报错。`v0.4.0-beta.2-jp` 公开包同时传入日语影片和八段提醒录音。定时提醒和前台计时初始都关闭。
+
+如有权使用对应录音，请将已裁好的八个 44.1 kHz 单声道 MP3 放在仓库外的同一目录，构建时使用独立的输出目录。
+
+```powershell
+./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build-jp-voice -Day "$edition/themes/background.png" -Night "$edition/themes/dark/background.png" -Cinema ../cinema-jp -Edition Japanese -Whispers ../whispers-jp
+```
 
 | 文件名 | 语音包与编号 | 参考选段（秒） |
 | --- | --- | --- |
@@ -134,9 +140,9 @@ $edition = './edition'
 | `pause.mp3` | 经典 036 | 开头至 4.44 |
 | `break.mp3` | 经典 030 | 1.70 至结尾 |
 
-[构建脚本](../tools/whispers.mjs)只在桌面版的渲染模板副本中加入 [提醒模块](../studio/whispers.js) 与这八段录音。工坊、启动准备页和音效版不加载提醒录音。换用不同来源时先检查静音位置、句尾和第二行字幕的时间。请勿提交打包后的模板或录音。
+[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.0-beta.2/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.0-beta.2/studio/whispers.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
 
-在本地日配包上运行 `python tests/whispers.py <解压目录>`，可额外传入截图目录。测试使用离线页面与加速时钟，覆盖开关、间隔、静音、轮换、暂停和清理。发布前请核对[录音来源及使用范围](../THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。
+运行 `python tests/whispers.py <日配版解压目录>`，可在末尾传入截图目录。测试使用离线页面和加速时钟，覆盖定时、试听、空闲、字幕、受限播放和清理。再运行 `python tests/editions.py <音效版解压目录> <日配版解压目录>`，检查八段日配解码、音效版不调用播放器、字幕轮换及换版后设置互不影响。请核对[录音来源及使用范围](../THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。
 
 ## 参考与许可
 

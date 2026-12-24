@@ -66,7 +66,10 @@ def run(p,fixture,payload,allow):
             box['height']+=112
         p.screenshot(path=OUT/(tag+'.png'),clip={'x':x,'y':y,'width':box['width']+38,'height':box['height']+28})
     go()
-    check(allow,allow)
+    check(allow,False)
+    # A current or inherited CLI grant cannot opt into processing assistant text.
+    js("say('turn/started');word('not counted');usage(123)")
+    go()
     if allow:
         js("""const t=Math.floor(Date.now()/1000);
           meterState().paint({status:'ready',at:Date.now(),five:{remaining:72,reset:t+8000},week:{remaining:36,reset:t+241200}});
@@ -75,6 +78,10 @@ def run(p,fixture,payload,allow):
     toggle('trigger')
     assert p.locator('#lv-show-quota').is_disabled()==(not allow)
     assert p.locator('#lv-show-speed').is_enabled()
+    assert not p.locator('#lv-show-speed').is_checked()
+    assert '不保存正文' in p.locator('#lv-meter-help').inner_text()
+    toggle('show-speed');check(allow,True)
+    assert state()==['idle','—']
     if allow:
         shot('menu','#lv-settings .dock')
         top=p.locator('.rl09-quota').bounding_box()['y']
@@ -83,8 +90,6 @@ def run(p,fixture,payload,allow):
         toggle('show-speed');check(False,False)
         toggle('show-quota');check(True,False)
         toggle('show-speed');check(True,True)
-    else:
-        toggle('show-speed');check(False,True)
     toggle('dismiss')
     js("""say('turn/started');
       say('item/agentMessage/delta',{itemId:'a-1',delta:'noise'},'thread-0','https://invalid.example');

@@ -1,7 +1,7 @@
-// Optional Japanese desktop module. The packer supplies only local MP3s.
+// Desktop reminders. Both editions carry captions, only the voice pack has MP3s.
 // No page text, input values, conversation identifiers or server events.
 // One monotonic clock per workspace window. Only the accumulated durations
-// survive a reapplication of the print. Nothing is written to disk.
+// survive a reapplication of the print. Only user preferences are persisted.
 function leafWhisperClock(due,paint,active){
   const idle=180000,rest=600000;
   const key=Symbol.for('leafvein.foreground.v1');
@@ -66,8 +66,10 @@ function leafWhisperClock(due,paint,active){
 function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}){
   const pack=null /* LEAFVEIN_SPEECH */;
   const {el,button}=ui;
-  const key='leafvein.whispers.v1',intervals=[30,45,50,60,90];
-  const {clips}=pack;
+  const {clips,voiced}=pack;
+  // Never let enabling silent reminders opt someone into scheduled audio.
+  const key=voiced?'leafvein.whispers.v1':'leafvein.whispers.captions.v1';
+  const intervals=[30,45,50,60,90];
   let prefs,stored=true,room=false,current=null,cursor=-1;
   let order=[],previous=-1;
   function read(){
@@ -80,14 +82,14 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
       enabled:p?.enabled===true,
       timer:typeof p?.timer==='boolean'?p.timer:pack.enabled||p?.enabled===true,
       minutes:intervals.includes(p?.minutes)?p.minutes:50,
-      volume:Number.isInteger(p?.volume)&&p.volume>=0&&p.volume<=100?p.volume:35
+      volume:voiced?(Number.isInteger(p?.volume)&&p.volume>=0&&p.volume<=100?p.volume:35):0
     };
   }
   const group=el('section',body,'whispers');
   const row=el('div',group,'switch whisper-head');
   const options=button(row,'whisper-options','缪缪的悄悄话','ripple',true);
   const summary=el('span',options);
-  const test=button(row,'whisper-try','试听','play',true);
+  const test=button(row,'whisper-try',voiced?'试听':'预览','play',true);
   const toggle=el('input',row);
   toggle.type='checkbox';toggle.setAttribute('role','switch');toggle.id='lv-whispers';
   toggle.setAttribute('aria-label','缪缪的悄悄话');
@@ -135,18 +137,23 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     b.onclick=()=>{if(prefs.minutes!==n)save({...prefs,minutes:n})};
   }
   el('span',times,'','分钟');
-  const level=el('div',controls,'row');
-  const label=el('label',level,'','提醒音量');
-  const slider=el('input',level);
-  slider.id='lv-whisper-volume';label.htmlFor=slider.id;
-  slider.type='range';slider.min=0;slider.max=100;slider.step=1;
-  const value=el('span',level,'number');
+  let slider,value;
+  if(voiced){
+    const level=el('div',controls,'row');
+    const label=el('label',level,'','提醒音量');
+    slider=el('input',level);
+    slider.id='lv-whisper-volume';label.htmlFor=slider.id;
+    slider.type='range';slider.min=0;slider.max=100;slider.step=1;
+    value=el('span',level,'number');
+    slider.oninput=output;
+    slider.onchange=()=>save({...prefs,volume:slider.valueAsNumber});
+  }
   const hint=el('div',controls,'note');
   const playRow=el('div',controls,'whisper-launch');
-  const onPrint=button(playRow,'whisper-print','窗内播放','portrait',true);
+  const onPrint=button(playRow,'whisper-print',voiced?'窗内播放':'窗内预览','portrait',true);
   const where=el('span',playRow);
   const result=el('div',controls,'note whisper-result');
-  const reportKey=Symbol.for('leafvein.reminder.result');
+  const reportKey=Symbol.for(key+'.result');
   result.setAttribute('role','status');
   function report(clip,message){
     const t=new Date();
@@ -202,8 +209,8 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     onPrint.lastChild.textContent=caption;
     onPrint.setAttribute('aria-label',caption);
     hint.textContent=blocked()?'专注期间暂停提醒。':
-      !prefs.enabled?'定时提醒已关闭，仍可试听。':
-      '空闲 3 分钟暂停，10 分钟后重算提醒间隔。';
+      !prefs.enabled?(prefs.volume?'提醒已关闭。试听会播放日配。':'提醒已关闭，仍可预览字幕。'):
+      (voiced?'':'仅字幕 · ')+'空闲 3 分钟暂停，10 分钟后重算提醒间隔。';
     where.textContent=room?'生态科上方':'双环旁';
   }
   function output(){
@@ -221,7 +228,8 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     summary.textContent=prefs.enabled?prefs.minutes+' 分钟':'';
     const title='提醒间隔 '+prefs.minutes+' 分钟，'+(prefs.volume?'音量 '+prefs.volume+'%':'仅字幕');
     options.title=title;options.setAttribute('aria-label','缪缪的悄悄话设置，'+title);
-    slider.value=prefs.volume;output();if(menu.open)describe();
+    if(slider){slider.value=prefs.volume;output()}
+    if(menu.open)describe();
     for(const b of choices.children)b.setAttribute('aria-pressed',String(+b.textContent===prefs.minutes));
   }
   function apply(p){
@@ -240,7 +248,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
   }
   function playLabel(playing){
     test.toggleAttribute('data-playing',playing);
-    const action=playing?'停止':prefs?.volume===0?'预览':'试听';
+    const action=playing?'停止':voiced&&prefs?.volume?'试听':'预览';
     test.lastChild.textContent=action;
     test.setAttribute('aria-label',action+'缪缪的悄悄话');
   }
@@ -297,7 +305,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     }
     // Captions have their own deadline even if the audio device stalls.
     cue();
-    if(!prefs.volume){captionOnly('');return}
+    if(!voiced||!prefs.volume){captionOnly('');return}
     function playing(){
       if(current!==job||job.fallback)return;
       clearTimeout(job.watchdog);cue();report(clip,'日配播放中');
@@ -365,8 +373,6 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     save({...prefs,enabled:toggle.checked});
   };
   showTimer.onchange=()=>save({...prefs,timer:showTimer.checked});
-  slider.oninput=output;
-  slider.onchange=()=>save({...prefs,volume:slider.valueAsNumber});
   function remind(){
     if(!prefs.enabled||menu.open||current||!active())return false;
     for(const popup of document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')){

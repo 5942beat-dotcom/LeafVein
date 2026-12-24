@@ -181,7 +181,7 @@ try {
   }
   if($Meter -eq 'Ask' -or (!$AcknowledgeLocalDebugging -and ![IO.File]::Exists($pref))){
     $question='这会打开独立的 ChatGPT 主题窗口。窗口开启时，本机其他程序可能通过 127.0.0.1:9437 读取或控制页面。用完请从 ChatGPT 原生托盘退出。'
-    $question+=[Environment]::NewLine+[Environment]::NewLine+'要用本机已登录的 Codex CLI 显示剩余额度吗？选择“是”只读取额度，选择“否”仅启用壁纸，“取消”退出。以后可用 Settings.cmd 更改。'
+    $question+=[Environment]::NewLine+[Environment]::NewLine+'允许叶脉用本机已登录的 Codex CLI 查询剩余额度吗？选“是”允许查询，选“否”不查询，选“取消”退出。以后可用 Settings.cmd 更改。输出测速需在叶脉设置里单独开启。'
     $answer=Show-LeafQuestion $question 'YesNoCancel'
     if($answer -eq 'Cancel'){return}
     $Meter=if($answer -eq 'Yes'){'On'}else{'Off'}

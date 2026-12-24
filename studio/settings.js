@@ -71,14 +71,16 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     try{p=JSON.parse(localStorage.getItem(metricKey))}catch{}
     quotaWanted=p?.quota!==false;
     quota.checked=!!meter&&quotaWanted;
-    speed.checked=typeof p?.speed==='boolean'?p.speed:!!meter;
+    // Permission to read CLI quota never enables assistant text sampling.
+    speed.checked=p?.speed===true;
     metricStored=true;
   }
   function syncMeters(){
     metrics?.configure(quota.checked,speed.checked);
     help.textContent=[
       !meter?'显示额度需要在 Settings.cmd 中允许查询。':'',
-      speed.checked?'t/s 表示每秒输出的 token 数。≈ 为近 3 秒估算，收到用量后显示分段均速。':''
+      speed.checked?'t/s 为每秒输出的 token 数。≈ 为本机近 3 秒估算，收到用量后显示分段均速。':
+        '开启测速后，在本机统计当前助手新增的文字，不保存正文。'
     ].filter(Boolean).join(' ');
     help.hidden=!help.textContent;
   }

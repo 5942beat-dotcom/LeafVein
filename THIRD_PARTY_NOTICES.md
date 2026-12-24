@@ -28,7 +28,7 @@ Windows 同人版的《晨露》短版和完整版由本项目制作。人物表
 
 ### 《晨露》日语录音
 
-[音效版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.1)仅使用项目自行合成的水声、玻璃泛音和环境声。[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.1-jp)另混入以下两条《明日方舟》游戏日语原声。角色为缪尔赛思，配音为田村ゆかり。语音取自玩家社区 [PRTS · 缪尔赛思语音记录](https://prts.wiki/w/缪尔赛思/语音记录)。
+[音效版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.2)仅使用项目自行合成的水声、玻璃泛音和环境声。[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.2-jp)的两段开屏分别混入以下《明日方舟》游戏日语原声。[八段休息提醒](#缪缪的悄悄话)另用于工作区。角色为缪尔赛思，配音为田村ゆかり。语音取自玩家社区 [PRTS · 缪尔赛思语音记录](https://prts.wiki/w/缪尔赛思/语音记录)。
 
 | 日配版影片 | 语音条目 | 资源编号 |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ Windows 同人版的《晨露》短版和完整版由本项目制作。人物表
 
 ### 缪缪的悄悄话
 
-本地日配构建可另行嵌入八段缪尔赛思的游戏日语录音，配音为田村ゆかり。中文提示按选段意译。台词核对及「喝水」音源见 [PRTS 语音记录](https://prts.wiki/w/缪尔赛思/语音记录)。其余选段取自 [ThiagoVsky 整理的日语语音库](https://github.com/ThiagoVsky/arknights-voice-jp)，仅使用录音，没有引入该库的代码。原录音及相关权利同上，嵌入播放不改变授权范围。
+两个 Windows 包均提供前台计时和八组提醒字幕。音效版不含提醒录音。日配版另在桌面渲染脚本中嵌入下表所列八段缪尔赛思的游戏日语原声，配音为田村ゆかり。中文提示按选段意译。台词核对及「喝水」音源见 [PRTS 语音记录](https://prts.wiki/w/缪尔赛思/语音记录)。其余选段取自 [ThiagoVsky 整理的日语语音库](https://github.com/ThiagoVsky/arknights-voice-jp)，仅使用录音，没有引入该库的代码。原录音及相关权利同上，嵌入播放不改变授权范围。若在仓库之外制作演示或宣传素材，田村ゆかり的游戏原声、其他音乐及另行合成的旁白讲解均须分别注明来源与权属，且均不适用本项目 MIT 许可。
 
 | 提醒 | 语音包 | 游戏资源 |
 | --- | --- | --- |
