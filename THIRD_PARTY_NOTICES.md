@@ -27,7 +27,7 @@ Windows 同人版的《晨露》短版和完整版由本项目制作。人物表
 
 ### 《晨露》日语录音
 
-[音效版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1)仅使用项目自行合成的水声、玻璃泛音和环境声。[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.3.0-beta.1-jp)另混入以下两条《明日方舟》游戏日语原声。角色为缪尔赛思，配音为田村ゆかり。语音取自玩家社区 [PRTS · 缪尔赛思语音记录](https://prts.wiki/w/缪尔赛思/语音记录)。
+[音效版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.1)仅使用项目自行合成的水声、玻璃泛音和环境声。[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.1-jp)另混入以下两条《明日方舟》游戏日语原声。角色为缪尔赛思，配音为田村ゆかり。语音取自玩家社区 [PRTS · 缪尔赛思语音记录](https://prts.wiki/w/缪尔赛思/语音记录)。
 
 | 日配版影片 | 语音条目 | 资源编号 |
 | --- | --- | --- |

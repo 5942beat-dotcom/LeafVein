@@ -1,91 +1,102 @@
 <p align="center">
-  <img src="docs/cover-light.png" width="100%" alt="LeafVein · 叶脉，缪尔赛思与莱茵生命，暖白展示">
+  <img src="docs/cover-light.png" width="100%" alt="叶脉 LeafVein · 缪尔赛思与莱茵生命，暖白版 Codex 桌面主题">
 </p>
 
 <p align="center">
-  <strong>博士，你来啦。往右看，找到我了吗？</strong><br>
-  温室里靠窗的位置，我给你留着呢。
+  <strong>博士，今天是你先到，还是阳光先到？</strong><br>
+  我把温室的日出和日落也带进了这扇窗。傍晚再来看一眼吧。
 </p>
 
 <p align="center">
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="148" alt="下载 Windows x64 音效版"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/LeafVein-0.3.0-beta.1-JP-win-x64.zip"><img src="docs/voice.svg" width="148" alt="下载 Windows x64 日配版"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="129" alt="下载离线工坊 Studio.html"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/LeafVein-0.4.0-beta.1-win-x64.zip"><img src="docs/download.svg" width="148" alt="下载 Windows x64 音效版"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/LeafVein-0.4.0-beta.1-JP-win-x64.zip"><img src="docs/voice.svg" width="148" alt="下载 Windows x64 日配版"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/Studio.html"><img src="docs/workbench.svg" width="129" alt="下载离线工坊 Studio.html"></a>
 </p>
 
 <p align="center">
-  <sub>Windows x64　·　v0.3.0 β1　·　《明日方舟》同人主题</sub><br>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases">版本说明</a> · <a href="docs/guide.md">使用指南</a> · <a href="THIRD_PARTY_NOTICES.md#晨露日语录音">语音来源</a> · <a href="docs/guide.md#核对下载文件">校验值</a>
+  <sub>Windows x64　·　v0.4.0 β1 预览版　·　《明日方舟》同人主题</sub><br>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases">版本说明</a> · <a href="docs/guide.md">使用指南</a> · <a href="docs/guide.md#从旧版升级或切换版本">旧版升级</a> · <a href="docs/guide.md#核对下载文件">下载校验</a> · <a href="THIRD_PARTY_NOTICES.md#晨露日语录音">语音来源</a>
 </p>
 
-**今天想听见什么？**　听水滴敲玻璃，选 **音效版**。想听我打个招呼，就选 **日配版**。两版都有 6 秒和 14 秒的《晨露》。
+**叶脉** 给 Windows 上的 Codex 换了一扇窗。左边的双环下方可以看剩余额度，右边是我的干员档案。中间这块最宽敞的地方，留给你写代码。
 
-> 上面的两个下载包都是 1080p 的 v0.3.0 β1，设置入口是一片小叶子。双环菜单里的[日出日落](docs/guide.md#选择外观)、[启动后打开的页面](docs/guide.md#选择启动后的页面)、切换对话动效和声音助手属于开发版。[查看版本差异](docs/guide.md#先看你用的是哪一版)
+![叶脉暖白工作区。双环和额度在左，缪尔赛思、折伞与法杖在右。](docs/workspace.png)
 
-![暖白工作区全景，左侧是莱茵生命双环与示例额度，右侧是缪尔赛思的干员档案](docs/workspace.png)
+<p align="center"><sub>暖白 · 叶脉 42%　｜　离线工坊预览，项目与额度为示例　｜　<a href="docs/workspace-dark.png">看看石墨色</a></sub></p>
 
-<p align="center"><sub>暖白 · 叶脉 42%　｜　离线工坊的窗口预览，项目和额度均为示例</sub></p>
+## 第一次来，先选一个版本
 
-**在 ChatGPT / Codex 里使用**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 Windows x64 包，双击 `Start.cmd`。首次启动可选择是否显示额度。声音默认关闭，点右下角的 **叶脉设置 → 开屏动效 → 播放声音** 即可开启。
+两版都含 **6 秒和 14 秒的 4K 开屏《晨露》**、深浅两套壁纸和离线工坊。只需下载一个 ZIP。
 
-**先试试排版**　下载 `Studio.html`，用 Edge 或 Chrome 离线打开。无需登录，可以预览双环动效、调整布局。工坊使用示例额度，不含《晨露》短片。
+| 想听什么 | 下载 | 没有保存过偏好时 |
+| --- | --- | --- |
+| 水滴敲在玻璃上，留一点回响 | [音效版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/LeafVein-0.4.0-beta.1-win-x64.zip) | 双环描线开场 |
+| 水声里，再听我打声招呼 | [日配版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/LeafVein-0.4.0-beta.1-JP-win-x64.zip) | 6 秒开场 |
+
+**声音默认关闭。** 点对话栏右下角的双环，打开 **叶脉设置 → 开屏动效**，选 **6 秒** 或 **14 秒**，开启 **播放声音**。音量和开关都会记住。两版共用本机偏好，换版后也会沿用。
+
+- **直接开工**　确认装有[兼容的微软商店客户端](docs/guide.md#开始之前)，完整解压 ZIP，双击 `Start.cmd`。首次启动时可选择是否显示额度。
+- **先看开屏**　完整解压后用 Edge 或 Chrome 打开 `开屏预览.html`，可切换时长、画幅和声音。无需登录，也不会改动桌面设置。
+- **只试排版**　单独下载 [Studio.html](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/Studio.html)，用浏览器离线打开。工坊能预览主题和双环动效，不含短片。
 
 > [!IMPORTANT]
-> 桌面模式会打开独立窗口和本机调试端口 `127.0.0.1:9437`。本机其他程序可能读取或控制这个窗口。仅在可信的个人电脑上使用，保存工作后请从 ChatGPT 原生托盘退出。可用 `Restore.cmd` 检查残留实例。[安全与隐私](SECURITY.md)
+> 桌面模式会打开独立窗口和本机调试端口 `127.0.0.1:9437`，本机其他程序可能读取或操作这个窗口。请只在可信的个人电脑上使用，不要转发端口。工作结束后，保存内容并从 ChatGPT 原生托盘菜单退出。[安全与隐私](SECURITY.md)
+
+从 **0.3** 升级时，请先[还原旧快捷方式并退出旧版](docs/guide.md#从旧版升级或切换版本)，再解压到新目录。右下角原来的小叶子，已经换成了莱茵生命的双环。
 
 ## 博士，借我十四秒？
 
-点右下角的双环，打开 **叶脉设置**。如果你用的是已发布的 v0.3.0-beta.1，入口仍是一片小叶子。在 **开屏动效** 里选 **14 秒**，打开声音，再点 **预览**。
+看见杖尖上的那滴流形了吗？我把它拨到玻璃这边来。等水纹散开，你上次停下来的那一行就又在眼前了。
 
-![晨露开屏与叶脉设置，含画幅、工作区转场、声音和启动快捷方式](docs/settings.png)
+![晨露开屏实帧。缪尔赛思敬礼、拨动流形，水波展开工作区。右侧为开屏设置。](docs/settings.png)
 
-这一段叫《晨露》。我回过头的时候，先别急着跟我打招呼。看见那滴流形了吗？听，玻璃上轻轻一响，工作区就顺着水纹浮上来了。
+<p align="center"><sub>《晨露》正片截帧与设置菜单并排展示　·　3840 × 2160　·　30 帧/秒</sub></p>
 
-赶时间的话，选 **6 秒** 就好。我一眨眼，敬个礼……怎么样，博士，来得及还礼吗？
+赶时间就选 **6 秒**，从眨眼敬礼开始。想多待一会儿，选 **14 秒**，从档案阵列看起。短片播放时 Codex 同步恢复工作区，壁纸就位后，左上角的双环再慢慢描出来。
 
-把窗口挪到半边屏幕也没关系。**画幅** 默认选 **自适应**，会给发饰和伞留出位置。打开 **水波展开当前工作区**，水纹过去，你的侧栏、对话和输入框就都在原位了。
+按 <kbd>M</kbd> 只切换这一次的声音，按 <kbd>Esc</kbd> 跳过。想直接写代码，也可以只留 **双环**，或把开屏 **关闭**。[画幅与转场](docs/guide.md#选择开屏动效)
 
-第一次见面，音效版用 **双环** 开场，日配版用 **6 秒** 打招呼。已经选过的话，就照你的习惯来。想直接开工，也可以选 **关闭**。[开屏、声音与跳过方式](docs/guide.md#选择开屏动效)
+## 日落了，窗边就暗下来
 
-**开发版 · 切换对话动效**　博士，看到对话栏上沿的那道琥珀色细线了吗？我只让它轻轻掠过一次。点 **叶脉设置 → 工作区 → 试播** 就能看效果，关掉这项也能保留喜欢的开屏。[动效与专注模式](docs/guide.md#切换对话动效)
+![同一示例城市的日出日落模式，暖白和石墨两套叶脉菜单](docs/appearance.png)
 
-## 下次，从哪个图标进来？
+默认 **跟随 Codex**。在 **叶脉设置 → 外观** 里也可以固定浅色、深色，或选 **日出日落**。填一座城市，就能在本机估算每天的切换时间。
 
-博士，桌面上要给我留一个位置吗？点 **叶脉设置 → 启动快捷方式 → 管理**，可以新建 **ChatGPT · 叶脉**。想沿用原来的图标，也可以选中符合条件的快捷方式，确认替换。再来这里就能还原。
+想用当前地点？点 **使用当前位置 → 允许本次定位** 后，叶脉才会向 Windows 询问一次。它不会在后台跟着你走。地点可以随时[更换或清除](docs/guide.md#使用当前位置或手动选址)。图中地点和时间仅作演示。
 
-默认保留所有入口。只有商店注册项或任务栏固定图标时，请选新建。移动或删除叶脉目录前，记得先[还原快捷方式](docs/guide.md#管理启动快捷方式)。
+<details>
+<summary>展开石墨色工作区</summary>
+
+![石墨色工作区，立绘与档案在深色背景上淡入](docs/workspace-dark.png)
+
+</details>
 
 ## 往上一点，再小一点？
 
-在 **叶脉设置** 中选 **窗口布局**，或按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd>。在离线工坊里，点工具栏的 **布局**。
+点 **叶脉设置 → 窗口布局**，或按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd>。先把双环往上拖，下面两排小格子就会跟着走。再单独选中 **额度**，把大小调到 **90%**。瞧，这回双环就留在原处了。
 
-![窗口布局示例，可分别调整档案、标志和额度。图中使用示例数据。](docs/layout.png)
+![布局编辑器中单独调整额度，右侧保留缪尔赛思档案](docs/layout.png)
 
-先把左上角的双环往上拖。瞧，下面两排小格子也跟着走了。这样你就不用挪完一个，再眯着眼睛去对齐另一个啦。
+上面一排是 **5 小时剩余**，下面一排是 **每周剩余**。如果某一项显示“—”，只是暂时没读到，别急着当成零呀。[额度来源与开关](docs/guide.md#查看额度)
 
-再选中 **额度**，把 **大小** 调到 **90%**。这次只有小格子变小了，双环还在原位。
+选中 **档案**，拖动角点可以等比缩放。记得给我的伞尖留一点地方哦。满意了就点 **保存布局**。打开分屏时，装饰会按对话栏的实际宽度让位。需要专心读代码时，可以暂时开启 **专注模式**。[布局与恢复](docs/guide.md#调整窗口布局)
 
-轮到我了！选中 **档案**，拖到你喜欢的位置，拉住角点就能等比缩放。嗯……记得给我的伞尖也留一点地方哦。
+<details>
+<summary>想换成自己的立绘？打开离线工坊</summary>
 
-调好后点 **保存布局**。按 <kbd>Esc</kbd> 可放弃这次调整。[微调、联动与恢复默认](docs/guide.md#调整窗口布局)
+![叶脉离线工坊，左侧预览窗口，右侧编辑立绘和点阵](docs/studio.png)
 
-待会儿要专心读一长段代码？打开 **专注模式**，我和左边的标志、额度条就先让一让。关掉它，我们还在你刚才挑好的位置。
+拖进自己的立绘，调整颜色、位置和衣摆点阵。点 **保存工程** 留一份可编辑的文件，导出 4K PNG 后用 `Apply.cmd` 把画面和布局带到桌面。[制作自己的主题](docs/guide.md#制作自己的主题)
 
-## 那两排小格子，记的是什么？
+</details>
 
-博士，你写起代码来太容易入神了。我把**剩余额度**放在你一抬眼就能看见的地方。上面一排看 5 小时，下面一排看一周。重置时间就写在进度条下方。
+## 下次见面，从哪里开始？
 
-如果看到“—”，先别急。那一项暂时没读到。**缺一条观测记录，和测出来恰好是零，可是两回事呀。** [了解额度来源](docs/guide.md#查看额度)
+默认[保留上次页面](docs/guide.md#选择启动后的页面)。在 **工作区 → 启动后** 也能选 **进入新聊天**。切换对话时，上沿的琥珀色细线只掠过一次，想让它安静下来，可以单独[关闭切换动效](docs/guide.md#切换对话动效)。
 
-## 离开温室前，再看一眼窗边
+想给温室留个固定入口，点 **启动快捷方式 → 管理**，新建 **ChatGPT · 叶脉**。原来的图标可以继续用。想改用已有快捷方式，记得在移动文件夹前先[还原入口](docs/guide.md#管理启动快捷方式)。
 
-今天给你看的是暖白。留意一下衣摆，那些小点越往下越轻。至于我悄悄留下的那点金色……嗯，发饰上算一处。再找找？切到深色，窗边也会跟着 Codex 换成石墨灰。
-
-想让窗边的光跟着太阳走？在 **叶脉设置 → [外观](docs/guide.md#选择外观)** 里选 **日出日落**，再点 **使用当前位置**。你点头以后，我才向 Windows 问一次位置。想自己挑座城市也行。日落后换成石墨灰，天亮了就回到暖白。
-
-我还在[离线工坊](docs/guide.md#制作自己的主题)里放了一枝银杏。你也可以拖进自己的立绘，调好位置和颜色，导出 4K PNG，再用 `Apply.cmd` 把画面和布局一起带到桌面。
-
-下次来，换你带我参观啦，博士。
+点 × 会沿用 ChatGPT 的关闭设置。需要完整退出时，请用[原生托盘菜单](docs/guide.md#任务栏和系统托盘)。
 
 ---
 

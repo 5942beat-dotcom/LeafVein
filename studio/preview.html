@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file: blob:; media-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>晨露 · 开屏预览 | LeafVein {{EDITION}}</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden}
+:root{--paper:#fbfcf9;--wash:#f0f3ee;--ink:#18342b;--weak:#52685e;--teal:#116352;--line:#dbe3db;--mark:#d99b3e;--tile:#fff;--sky:#e4eae2;--shadow:0 12px 52px #24463814;--art:url(themes/background.png);--w:100vw;--h:100dvh}
+:root[data-dark]{color-scheme:dark;--paper:#181818;--wash:#232323;--ink:#dfdfdf;--weak:#bcbcbc;--teal:#83c3ff;--line:#414141;--tile:#282828;--sky:#141414;--shadow:0 18px 60px #0005;--art:url(themes/dark/background.png)}
+body{font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;color:var(--ink);background:#34403b}
+button,input{font:inherit;color:inherit;accent-color:var(--teal)}button{border:none;background:transparent;border-radius:9px;color:var(--weak);cursor:pointer;padding:8px 13px;outline-offset:4px}button:hover,button:focus-visible{background:var(--wash);color:var(--teal)}button:focus-visible,input:focus-visible{outline:2px solid var(--teal)}
+[hidden]{display:none!important}
+#leafvein-print{background:#fff}:root[data-dark] #leafvein-print{background:#181818}
+#desk{container-type:size;position:fixed;inset:0;margin:auto;width:var(--w);height:var(--h);background:var(--paper);overflow:hidden}
+.shell{height:100%;display:grid;grid-template-columns:clamp(204px,17cqw,320px) 1fr;grid-template-rows:38px minmax(0,1fr)}
+.top{grid-column:1/-1;background:var(--wash);display:flex;align-items:center;padding:0 20px;color:var(--weak);font-size:12px;gap:18px}
+.top span{margin-left:auto;letter-spacing:.08em}aside{background:var(--wash);padding:10px 14px;overflow:hidden}
+.sideItem{padding:7px 11px;border-radius:8px;line-height:1.65;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+aside h2{font-size:19px;margin:0 0 18px 10px;font-weight:600}aside .on{background:color-mix(in srgb,var(--weak) 9%,transparent)}
+aside small{display:block;margin:25px 11px 6px;color:var(--weak)}
+main{position:relative;min-width:0;overflow:hidden;border-top-left-radius:12px;border:1px solid var(--line);display:grid;place-items:center}
+main:before,main:after{content:"";position:absolute;top:50%;transform:translateY(-50%);width:clamp(0px,calc(50% - min(27cqw,390px)),38cqh);aspect-ratio:384/864;background:var(--art) no-repeat;background-size:500% auto;pointer-events:none;mask-image:linear-gradient(transparent,black 5%,black 93%,transparent),linear-gradient(to right,transparent,black 6%,black 96%,transparent);mask-composite:intersect}
+main:before{left:14px;background-position:20.833333% center;--lv-left-mask:linear-gradient(transparent,black 6%,black 51%,transparent 92%),linear-gradient(to right,transparent,black 12%,black 74%,transparent);mask-image:var(--lv-left-mask)}
+main:after{right:14px;background-position:100% center}
+.greeting{text-align:center;margin-bottom:12cqh;z-index:1}
+.greeting svg{height:43px;color:var(--weak);opacity:.48;display:block;margin:0 auto 19px}
+.greeting div{font-size:clamp(20px,2.1cqw,28px);font-weight:500}
+.faux{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);width:min(calc(100% - 32px),51cqw,736px);border:1px solid var(--line);border-radius:19px;padding:16px 18px;background:var(--tile);color:var(--weak);box-shadow:var(--shadow)}
+.status{margin-top:28px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+#again,#replay-mark{font-weight:600;background:var(--wash);color:var(--teal);padding:7px 14px}
+#again:hover{box-shadow:0 0 0 1px var(--teal)}
+@container (max-width:850px){aside{display:none}.shell{grid-template-columns:1fr}.faux{width:calc(100% - 40px)}main:before,main:after{display:none}.top b{display:none}}
+@container (max-height:420px){.greeting{display:none}.top{height:30px}.status{margin-top:10px}}
+#setup{position:fixed;inset:0;display:grid;place-items:center;overflow:auto;padding:24px 16px;z-index:4;background:radial-gradient(circle at 25% 32%,var(--wash),transparent 65%),radial-gradient(circle,var(--line) .7px,transparent .85px),var(--sky);background-size:auto,22px 22px,auto}
+.stage{width:min(688px,100%);border:1px solid var(--line);border-radius:24px;padding:28px 34px 22px;background:var(--tile);box-shadow:var(--shadow)}
+header,footer,.variants,.opt,.cut div,.extras{display:flex;align-items:center;justify-content:space-between;gap:13px}
+.eyebrow{color:var(--teal);font:12px Consolas,monospace;letter-spacing:.13em;display:flex;align-items:center;gap:9px}.eyebrow:before{content:"";width:7px;height:7px;background:#91b93c}
+h1{margin:7px 0 0;font-weight:600;font-size:29px;letter-spacing:.06em;line-height:1.4}h1 span{font-size:14px;letter-spacing:.02em;color:var(--weak);font-weight:400;margin-left:13px}
+#tone{background:var(--wash);font-size:13px;color:var(--teal);flex:none}
+.variants{gap:15px;margin-top:22px;margin-bottom:24px}.cut{display:block;flex:1;min-width:0;padding:0;text-align:left;border-radius:13px;border:1px solid var(--line);overflow:hidden;background:var(--paper);color:var(--ink)}
+.cut:hover{border-color:var(--teal);box-shadow:0 5px 16px #21483815}
+.cut video{pointer-events:none;display:block;aspect-ratio:16/9;width:100%;background:#f5f2eb;object-fit:cover}
+.cut div{padding:12px 14px;font-size:14px;font-weight:600;gap:4px}.cut div span{font:13px "Segoe UI",sans-serif;color:var(--teal);font-weight:600}
+.cut div span:before{content:"";display:inline-block;border:5px solid transparent;border-left:8px solid currentColor;vertical-align:middle;margin:-1px 2px 0 0}
+.opt{margin-top:12px}.opt>span{width:64px;flex:none;font-weight:500}
+.group{display:flex;flex:1;background:var(--wash);border-radius:10px;padding:4px;gap:2px}
+.group button{flex:1;padding:7px 5px;white-space:nowrap;font-size:13px}
+.group [aria-pressed=true]{font-weight:600;box-shadow:0 1px 4px #1f372521;background:var(--tile);color:var(--teal)}
+.extras{justify-content:flex-start;gap:24px;flex-wrap:wrap;margin:21px 0 18px}.extras label{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px}
+input{height:16px;width:16px;margin:0}
+footer{border-top:1px solid var(--line);padding-top:16px;color:var(--weak);font-size:12px}
+output{font:12px Consolas,monospace;color:var(--teal);white-space:nowrap}
+#error{font-size:13px;color:var(--mark)}
+@media(max-width:580px){.stage{padding:20px 16px;border-radius:17px}.variants{gap:9px}.cut div{padding:10px 6px;font-size:12px}.cut div span{font-size:11px}.opt{display:block}.group{margin-top:6px;flex-wrap:wrap}.group button{min-width:56px}.extras{gap:9px 15px}footer{flex-wrap:wrap}h1 span{display:block;margin:2px 0}.cut div span:before{display:none}.eyebrow{font-size:10px}}
+#leafvein-print[data-lv-compact]::before{
+  top: max(15%, 62px);
+  left: 12px;
+  width: clamp(0px, calc(50% - min(27cqw,390px)), 64px);
+  aspect-ratio: 100 / 86;
+  transform-origin:center;
+  background-size: 1920% auto;
+  background-position: 19.643% 12.8%;
+  --lv-left-mask:radial-gradient(ellipse 50% 42%,black 77%,transparent 96%);
+  mask-image:var(--lv-left-mask);
+  /* Same 100 x 86 crop in the 384 x 864 left strip, starting at (37.5,19.2). */
+  --lv-trace-size:384% auto;
+  --lv-trace-origin:13.2% 2.47%;
+}
+/* PREVIEW_ENTRANCE */
+@container (max-width:850px){#replay-mark{display:none}}
+@media(max-width:540px){.status>span{display:none}.status{justify-content:flex-end}}
+@media(prefers-reduced-motion:reduce){#replay-mark{display:none}}
+</style></head><body>
+<div id="desk">
+<div class="shell"><div class="top"><b>文件　 编辑　 视图　 帮助</b><span>离线预览 · 示例工作区</span></div>
+<aside><h2>Codex</h2><div class="sideItem on">＋　新聊天</div><div class="sideItem">　　资料空间</div><div class="sideItem">　　代码审查</div><small>项目</small><div class="sideItem">▱　生态科</div><div class="sideItem">　　观测数据可视化</div><div class="sideItem">　　水样记录</div><div class="sideItem">▱　莱茵生命</div></aside>
+<main id="leafvein-print"><div class="greeting"><svg fill="none" stroke="currentColor" stroke-width="2" viewBox="-23 -23 46 46"><path d="M -12 -11 C -11 -19 -4 -22 3 -16 C 12 -18 19 -12 17 -5 C 22 0 20 8 13 10 C 11 18 3 21 -3 17 C -11 19 -17 14 -15 7 C -23 2 -21 -8 -12 -11Z M-8 -5L-4 0 -8 5M2 5H9"/></svg><div>我们要构建什么？</div></div>
+<div class="faux">离线预览 · 示例工作区<div class="status"><span>Esc 返回</span><div><button id="replay-mark">重播双环</button> <button id="again">再试一次</button></div></div></div></main></div></div>
+<div id="setup"><section class="stage">
+<header><div><div class="eyebrow">LEAFVEIN　/　RL09</div><h1>晨露<span>开屏预览 · {{EDITION}}</span></h1></div><button id="tone">切到深色</button></header>
+<div class="variants">
+<button class="cut" data-cut="short"><video preload="auto" playsinline muted src="cinema/short.mp4"></video><div>眨眼敬礼<span>6 秒</span></div></button>
+<button class="cut" data-cut="full"><video preload="auto" playsinline muted src="cinema/full.mp4"></video><div>回眸与流形<span>14 秒</span></div></button>
+</div>
+<div class="opt"><span>窗口</span><div class="group" id="size" role="group" aria-label="预览窗口">
+<button data-value="0" aria-pressed="true">跟随窗口</button><button data-value="1.7777777777777777">16∶9</button><button data-value="1.6">16∶10</button><button data-value="2.33333333">21∶9</button><button data-value="0.93">分屏</button></div></div>
+<div class="opt"><span>画幅</span><div class="group" id="fit" role="group" aria-label="画幅偏好"><button data-value="auto" aria-pressed="true">自适应</button><button data-value="contain">完整</button><button data-value="cover">铺满</button></div></div>
+<div class="extras"><label><input type="checkbox" id="live" checked>水波展开示例工作区</label><label><input type="checkbox" id="sound">播放声音</label></div>
+<footer><span>点击画面试播　← → 换比例　M 切换声音　Esc 跳过或返回</span><output id="measure"></output></footer>
+<div role="status" id="error"></div>
+</section></div>
+<section id="host"></section>
+<script>
+/* PREVIEW_PLAYER */
+const $=id=>document.getElementById(id);
+const ui=leafLayoutUI($('host'),/* PREVIEW_CONTROLS */);
+const watch=(target,type,callback,options)=>target.addEventListener(type,callback,options);
+const setup=$('setup');
+ui.trigger.hidden=true;
+let last,showSetup=true,playing=false;
+function select(group){return $(group).querySelector('[aria-pressed=true]').dataset.value}
+function size(){
+ const r=+select('size');
+ const w=r?Math.min(innerWidth,innerHeight*r):innerWidth;
+ const h=r?Math.min(innerHeight,innerWidth/r):innerHeight;
+ document.documentElement.style.setProperty('--w',w+'px');
+ document.documentElement.style.setProperty('--h',h+'px');
+ $('leafvein-print').toggleAttribute('data-lv-compact',w<=1440);
+ $('measure').textContent=Math.round(w)+' × '+Math.round(h)+' px';
+}
+for(const el of document.querySelectorAll('.group button')){
+ el.onclick=()=>{
+  for(const a of el.parentElement.children)a.setAttribute('aria-pressed',String(a===el));
+  size();
+ };
+}
+let mark;
+function prepareMark(){
+ mark?.finish();
+ if(document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const art=document.documentElement.hasAttribute('data-dark')?'themes/dark/background.png':'themes/background.png';
+ mark=rhineEntry(art,true);
+ mark.hold();
+ return mark;
+}
+$('replay-mark').onclick=()=>prepareMark()?.start();
+function back(){
+ mark?.finish();
+ film.stop('',false);
+ setup.hidden=false;showSetup=true;playing=false;$('desk').inert=true;
+ last?.focus({preventScroll:true});
+}
+const film=leafMovie(ui,{watch,prepareMark,offline:true,finished:(preview,error)=>{
+ playing=false;
+ if(error){back();$('error').textContent='请保留开屏预览页及同目录的 cinema 文件夹。';return}
+ if(!showSetup)$('again').focus({preventScroll:true})
+}});
+const cinema=ui.get('cinema');
+const label=document.createElement('output');
+label.hidden=true;
+label.setAttribute('aria-live','polite');
+label.style.cssText='position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:6px 13px;border-radius:30px;color:#17382f;background:#fffdf6eb;box-shadow:0 2px 9px #223a3014;white-space:nowrap;font:13px "Segoe UI","Microsoft YaHei UI",sans-serif;pointer-events:none';
+cinema.append(label);
+let labelTimer;
+cinema.addEventListener('close',()=>{clearTimeout(labelTimer);label.hidden=true});
+window.addEventListener('keydown',e=>{
+ if(!playing||e.repeat||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+ const sizes=[...$('size').children];
+ const i=sizes.indexOf($('size').querySelector('[aria-pressed=true]'));
+ const selected=sizes[(i+(e.key==='ArrowLeft'?-1:1)+sizes.length)%sizes.length];
+ e.preventDefault();e.stopImmediatePropagation();selected.click();
+ label.textContent=selected.textContent+'   ·   '+$('measure').textContent;
+ label.hidden=false;clearTimeout(labelTimer);
+ labelTimer=setTimeout(()=>label.hidden=true,1100);
+},true);
+function mode(dark){
+ document.documentElement.toggleAttribute('data-dark',dark);
+ $('host').toggleAttribute('data-dark',dark);
+ $('tone').textContent=dark?'切到浅色':'切到深色';
+}
+mode(false);
+$('tone').onclick=()=>mode(!document.documentElement.hasAttribute('data-dark'));
+$('again').onclick=back;
+$('desk').inert=true;
+for(const el of document.querySelectorAll('.cut')){
+ const v=el.querySelector('video');
+ const position=()=>{v.currentTime=el.dataset.cut==='short'?.42:7.8};
+ if(v.readyState>=1)position();else v.onloadedmetadata=position;
+ el.onclick=()=>{
+  last=el;$('error').textContent='';
+  setup.hidden=true;showSetup=false;playing=true;$('desk').inert=false;
+  size();film.play(el.dataset.cut,{sound:$('sound').checked,frame:select('fit'),live:$('live').checked,volume:45},true);
+ };
+}
+window.addEventListener('resize',size);
+window.addEventListener('keydown',e=>{if(!e.repeat&&!showSetup&&!playing&&e.key==='Escape'){e.preventDefault();back()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!showSetup)back()});
+size();
+</script></body></html>

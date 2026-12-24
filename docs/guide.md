@@ -2,19 +2,19 @@
 
 # 从预览到桌面
 
-想先试排版，可以只下载 [Studio.html](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/Studio.html)，用 Edge 或 Chrome 打开，直接跳到[制作自己的主题](#制作自己的主题)。离线工坊可以预览双环动效和布局，不连接桌面窗口，也不需要登录。想看《晨露》的两段开屏，请使用 Windows 同人版。
-
 ## 先看你用的是哪一版
 
-| 功能 | GitHub 已发布的两个 β1 下载包 | 当前开发版 |
-| --- | --- | --- |
-| 设置入口 | 窗口右下角的叶片 | 对话栏右下角的双环 |
-| 《晨露》 | 音效版和日配版均为 1080p | 取决于本地影片。源码默认不含短片 |
-| 播放声音 | 受客户端自动播放设置影响，必要时按 M | 带影片构建时附带 Windows 声音助手 |
-| 明暗切换 | 跟随客户端 | 可固定明暗或按日出日落切换，定位可选 |
-| 工作区 | 恢复原页面 | 可选启动后进入新聊天，也可单独关闭切换对话动效 |
+两个 **v0.4.0 β1** 的 Windows 包都带有暖白和石墨两套壁纸、离线工坊、两段 4K 开屏、独立预览页与声音助手。已有偏好优先，首次使用时声音默认关闭。
 
-下文的双环菜单、首次登录等待和托盘处理按开发版说明。使用已发布的 ZIP 时，优先看包内的《快速开始》。
+| 下载 | 听到什么 | 首次启动 |
+| --- | --- | --- |
+| [音效版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/LeafVein-0.4.0-beta.1-win-x64.zip) | 水滴、玻璃泛音与环境声 | 双环描线。想听声音，请选 6 秒或 14 秒 |
+| [日配版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/LeafVein-0.4.0-beta.1-JP-win-x64.zip) | 音效加缪尔赛思的游戏日语原声 | 6 秒短版 |
+| [独立工坊 Studio.html](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/Studio.html) | 不含短片和声音 | 在浏览器里[调整与导出布局](#制作自己的主题) |
+
+**先看开屏**　完整解压任一 Windows 包，用 Edge 或 Chrome 打开 `开屏预览.html`。勾选 **播放声音**，点击短版或完整版。按 ← 或 → 换比例，按 M 切换本次声音，Esc 跳过或返回。返回示例工作区后还可以重播双环。预览无需登录，不改桌面偏好。请保留同目录下的 `cinema` 和 `themes` 文件夹。
+
+**从 0.3 升级**　旧版使用叶片图标、1080p 开屏。新版的双环入口在对话栏右下角。请先看[升级步骤](#从旧版升级或切换版本)，避免旧的快捷方式继续打开原目录。
 
 ## 开始之前
 
@@ -31,12 +31,20 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 ### 第一次启动
 
-1. 下载 Windows x64 [音效版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/LeafVein-0.3.0-beta.1-win-x64.zip)或[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/LeafVein-0.3.0-beta.1-JP-win-x64.zip)，任选其一。核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
+1. 下载 Windows x64 [音效版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/LeafVein-0.4.0-beta.1-win-x64.zip)或[日配版](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/LeafVein-0.4.0-beta.1-JP-win-x64.zip)，任选其一。核对[文件校验值](#核对下载文件)，再完整解压到本机普通目录。包内含运行环境和离线工坊。GitHub 的 **Source code** 包供开发使用，默认图案为银杏。
 2. 双击 `Start.cmd`。首次弹窗中，选 **是** 显示本机 Codex CLI 的剩余额度，选 **否** 只启用主题，选 **取消** 退出。独立窗口可能需要重新登录。
-3. 内置主题随客户端明暗切换。点对话栏右下角的双环，打开 **叶脉设置**。已发布的 v0.3.0-beta.1 仍用叶片图标。在窄窗口中，按钮会贴到对话栏右侧，为输入框留出空间。
+3. 内置主题随客户端明暗切换。点对话栏右下角的双环，打开 **叶脉设置**。在窄窗口中，按钮会贴到对话栏右侧，为输入框留出空间。
 4. 工作结束时，保存内容并从 ChatGPT 的原生托盘菜单选择 **退出**。本机设置和登录状态会保留。
 
-升级前，先从旧目录的 **启动快捷方式** 还原或移除叶脉管理的入口，再保存工作并从原生托盘退出。可用**旧目录**的 `Restore.cmd` 确认独立实例和端口已关闭。将新包解压到单独的目录，按需重新选择入口。开屏偏好、布局和账号状态保存在本机，升级时继续沿用。
+若出现登录或初始设置页，请先完成引导。此时开屏会让出窗口，`Check.cmd` 会提示正在等待。进入工作区后，叶脉会自动加载。
+
+## 从旧版升级或切换版本
+
+1. 还在使用旧版快捷方式时，先在旧目录打开 `Shortcut.cmd`，还原或移除由它管理的入口。未创建过可以跳过。
+2. 保存工作，从 ChatGPT 原生托盘退出旧的主题窗口。必要时用旧目录的 `Restore.cmd` 核对独立实例和端口是否已释放。
+3. 另建目录并完整解压新版，双击新目录的 `Start.cmd`。确认右下角出现双环后，再用[启动快捷方式](#管理启动快捷方式)创建入口。确认能用前请保留原文件夹。
+
+两个版本共用本机偏好，切换后会沿用已保存的开屏、声音和布局。若换到日配版后仍只看到双环，请在 **开屏动效** 里选 6 秒或 14 秒，并打开 **播放声音**。
 
 ## 任务栏和系统托盘
 
@@ -66,6 +74,10 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 点右下角双环，打开 **叶脉设置 → 外观**。选择后立即生效，关掉菜单也会继续使用。
 
+![同一地点的日出日落设置，使用演示城市](appearance.png)
+
+[暖白工作区](workspace.png)　·　[石墨工作区](workspace-dark.png)　·　[石墨版封面](cover-dark.png)
+
 - **跟随 Codex** 是默认项。让客户端决定明暗，回到这一项可取消叶脉的外观覆盖。
 - **浅色** 或 **深色** 固定使用所选外观。重新启动后仍然有效。
 - **日出日落** 在日出时切到浅色，日落时切到深色。首次使用时选择地点，之后每天自动更新日照时间。
@@ -91,11 +103,13 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 ## 切换对话动效
 
-开发版默认开启。点 **叶脉设置 → 工作区 → 切换对话动效** 可单独关闭，偏好保存在本机。**试播** 只播放一次，不改变开关。若菜单挡住了对话栏上沿，试播会移到菜单标题下方。
+默认开启。点 **叶脉设置 → 工作区 → 切换对话动效** 可单独关闭，偏好保存在本机。**试播** 只播放一次，不改变开关。若菜单挡住了对话栏上沿，试播会移到菜单标题下方。
 
 切换时，琥珀色细线沿对话栏上沿掠过约 0.56 秒。快速连点不会叠加，线条也不表示加载进度。开启 **专注模式** 或系统的 **减少动态效果** 后，这项动效和试播都会暂停。退出后沿用原来的选择。
 
 ## 选择开屏动效
+
+![晨露开屏片段和双环菜单中的开屏选项](settings.png)
 
 在 **叶脉设置** 中选好 **开屏动效**，点 **预览** 就能看一遍，无需重启。开屏、画幅、转场和声音设置会自动保存在本机。
 
@@ -126,11 +140,13 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 
 想从第一句开始听，打开一次 **播放声音**，把音量调到合适的位置。下次从桌面入口完整启动，6 秒和 14 秒版都会按这个音量播放。临时想安静一点，开屏时按 <kbd>M</kbd> 就好，下次启动仍沿用你保存的选择。
 
-如果客户端限制自动出声，带有 `LeafVein.Audio.exe` 的 Windows 版本会自动播放同一支短片的音轨。系统静音、应用音量和输出设备设置仍然有效。若缺少声音助手或解码失败，影片会继续播放，点右下角的 **开启声音** 或按 <kbd>M</kbd> 可以再试一次。此前发布的 v0.3.0-beta.1 没有声音助手。
+如果客户端限制自动出声，带有 `LeafVein.Audio.exe` 的 Windows 版本会自动播放同一支短片的音轨。系统静音、应用音量和输出设备设置仍然有效。若缺少声音助手或解码失败，影片会继续播放，点右下角的 **开启声音** 或按 <kbd>M</kbd> 可以再试一次。旧版 v0.3.0-beta.1 没有声音助手。
 
 切换对话、切回已开的窗口不会重复播放。系统开启“减少动态效果”时跳过自动播放，仍可手动预览两段短片。
 
 ## 调整窗口布局
+
+![在示例工作区调整额度的位置和大小](layout.png)
 
 打开 **叶脉设置**，选择 **窗口布局**。也可以按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd> 直接进入。离线工坊的入口在预览上方的 **布局**。两处都可以边调边看。
 
@@ -199,10 +215,10 @@ Get-AppxPackage -Name OpenAI.Codex | Select-Object PackageFamilyName, Version
 在 ZIP 所在文件夹打开 PowerShell，运行以下命令。它会列出当前目录里两种发行包中已下载的文件。
 
 ```powershell
-Get-FileHash .\LeafVein-0.3.0-beta.1-*-x64.zip -Algorithm SHA256
+Get-ChildItem -File -Filter 'LeafVein-0.4.0-beta.1-*-x64.zip' | Get-FileHash -Algorithm SHA256
 ```
 
-按下载的 ZIP 文件名核对[音效版 SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1/SHA256SUMS) 或[日配版 SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.3.0-beta.1-jp/SHA256SUMS)。两份清单文件名相同，内容不同。校验值不区分大小写。若不一致，请停止运行并重新核对来源。
+按下载的 ZIP 文件名核对[音效版 SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1/SHA256SUMS) 或[日配版 SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.0-beta.1-jp/SHA256SUMS)。两份清单文件名相同，内容不同。校验值不区分大小写。若不一致，请停止运行并重新核对来源。
 
 若系统阻止脚本运行，请先确认下载可信、校验一致且设备策略允许。若 ZIP 属性里有“解除锁定”，可以仅对此文件操作后重新解压。无需管理员权限，请勿降低系统执行策略。
 

@@ -134,7 +134,7 @@ function leafArrival(css,modes){
 
 // A short-lived local movie. The browser gets bytes only for the requested
 // cut. Skipping it invalidates pending chunks and immediately frees the player.
-function leafMovie(ui,{watch,finished,prepareMark}){
+function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
   const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=leafFilmPlate(ui);
   const motion=matchMedia('(prefers-reduced-motion: no-preference)');
   const problem='这次未能播放《晨露》。请检查 cinema 文件夹，或改用双环。';
@@ -261,6 +261,12 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     screen.showModal();
     skip.focus({preventScroll:true});
     current.timer=setTimeout(()=>{if(current===job)stop(problem)},8000);
+    // The standalone preview is opened from the extracted directory. It has
+    // no desktop signal or native audio helper. Keep both filenames fixed.
+    if(offline){
+      void run(current,false);
+      return;
+    }
     try{window.__leafVeinOpeningReady?.('')}catch{stop(problem)}
   }
   // A soft expanding hole reveals the real surface under the film.
@@ -383,6 +389,7 @@ function leafMovie(ui,{watch,finished,prepareMark}){
     const reveal=()=>{
       if(current!==job||current.shown)return;
       current.shown=true;
+      if(offline)progress(1);
       current.mark??=prepareMark?.();
       clearTimeout(current.paintTimer);
       unseal(current);
@@ -425,9 +432,13 @@ function leafMovie(ui,{watch,finished,prepareMark}){
       else current.paintTimer=setTimeout(reveal,100);
     };
     try{
-      current.url=URL.createObjectURL(new Blob([current.bytes],{type:'video/mp4'}));
-      current.bytes=null;
-      v.src=current.url;
+      if(offline){
+        v.src=current.mode==='short'?'cinema/short.mp4':'cinema/full.mp4';
+      }else{
+        current.url=URL.createObjectURL(new Blob([current.bytes],{type:'video/mp4'}));
+        current.bytes=null;
+        v.src=current.url;
+      }
       if(v.requestVideoFrameCallback)current.callback=v.requestVideoFrameCallback(()=>{
         current.callback=null;
         current.decoded=true;

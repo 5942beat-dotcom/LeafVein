@@ -6,7 +6,8 @@ param(
   [string]$Output=(Join-Path $PSScriptRoot '..\dist'),
   [string]$Day,
   [string]$Night,
-  [string]$Cinema
+  [string]$Cinema,
+  [ValidateSet('Effects','Japanese')][string]$Edition='Effects'
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -17,7 +18,9 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
    $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=OpenJS Foundation'){
   throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
 }
-$buildName='LeafVein-0.3.0-beta.1-win-x64'
+if($Edition -eq 'Japanese' -and !$Cinema){throw 'The Japanese edition needs both films in -Cinema.'}
+$editionName=if($Edition -eq 'Japanese'){'-JP'}else{''}
+$buildName="LeafVein-0.4.0-beta.1${editionName}-win-x64"
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
 $dir=Join-Path $target $buildName
 $zip=$dir+'.zip'
@@ -56,7 +59,8 @@ if((Read-LeafImage $Day).Tone -ne 'light' -or (Read-LeafImage $Night).Tone -ne '
 $manifest=@(
   'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
   'docs/development.md','docs/guide.md','docs/download.svg','docs/voice.svg','docs/workbench.svg',
-  'docs/cover-light.png','docs/cover-dark.png','docs/workspace.png','docs/layout.png','docs/studio.png','docs/settings.png',
+  'docs/cover-light.png','docs/cover-dark.png','docs/workspace.png','docs/workspace-dark.png',
+  'docs/layout.png','docs/studio.png','docs/settings.png','docs/appearance.png',
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt','legal/china-cities.txt',
   'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
@@ -83,7 +87,9 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
 foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
 if($films.Count){
   & (Join-Path $PSScriptRoot 'build-audio.ps1') -Output (Join-Path $dir 'engine/LeafVein.Audio.exe')
-  $manifest+='engine/LeafVein.Audio.exe'
+  & $node (Join-Path $PSScriptRoot 'cinema.mjs') $dir $Edition
+  if($LASTEXITCODE){throw 'Cinema preview build failed.'}
+  $manifest+=@('engine/LeafVein.Audio.exe','开屏预览.html')
 }
 foreach($film in $films){
   $relative='cinema/'+$film.Name
@@ -102,7 +108,7 @@ $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Cr
 try {
   foreach($entry in $manifest+@('runtime/node.exe','themes/background.png','themes/dark/background.png','Studio.html')){
     $item=$archive.CreateEntry("$buildName/$entry",[IO.Compression.CompressionLevel]::Optimal)
-    $item.LastWriteTime=[DateTimeOffset]::new(2026,12,23,0,0,0,[TimeSpan]::Zero)
+    $item.LastWriteTime=[DateTimeOffset]::new(2026,12,24,0,0,0,[TimeSpan]::Zero)
     $sourceStream=[IO.File]::OpenRead((Join-Path $dir $entry))
     try {
       $entryStream=$item.Open()
@@ -111,6 +117,8 @@ try {
   }
 } finally { $archive.Dispose() }
 $hashes=foreach($file in $zip,$index){
+  # Publish the shared standalone Studio once, alongside the effects edition.
+  if($Edition -eq 'Japanese' -and $file -eq $index){continue}
   (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($file)
 }
 [IO.File]::WriteAllText((Join-Path $target 'SHA256SUMS'),($hashes -join [char]10)+[char]10)
