@@ -42,7 +42,8 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::
   user-select: none;
   top: calc(50% + 23px);
   transform: translateY(-50%);
-  width: clamp(0px, calc(50% - 402px), min(38vh,570px));
+  --lv-strip-width:clamp(0px, calc(50% - 402px), min(38vh,570px));
+  width:var(--lv-strip-width);
   aspect-ratio: 384 / 864;
   background-image: var(--dream-skin-art);
   background-size: 500% auto;
@@ -57,10 +58,21 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::
   transform:translateY(-50%) translate(var(--lv-logo-x,0px),var(--lv-logo-y,0px)) scale(var(--lv-logo-s,1));
   opacity:var(--lv-logo-a,1);
   --lv-end:var(--lv-logo-a,1);
-  background-position: 20.83333333% center;
-  --lv-left-mask:linear-gradient(to bottom, transparent, black 4%, black 51%, transparent 91%),
-                 linear-gradient(to right, transparent, black 11%, black 77%, transparent);
   mask-image:var(--lv-left-mask);
+}
+/* The seal and grid share one print. Keep the top 120 units of the 384-wide
+   strip aligned with the entry trace, then lift the grid one row (22 of 216
+   spare units). Let the fade follow the meter's minimum text size. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact])::before{
+  box-sizing:border-box;
+  padding-top:calc(var(--lv-strip-width) * .3125);
+  background-image:var(--dream-skin-art), var(--dream-skin-art);
+  background-origin:border-box;
+  background-clip:content-box, border-box;
+  background-position:20.83333333% 60.185185%, 20.83333333% center;
+  --lv-left-mask:linear-gradient(to bottom, transparent, black 4%,
+                   black min(51%, calc(17.65% + 156px)), transparent min(91%, calc(32% + 180px))),
+                 linear-gradient(to right, transparent, black 11%, black 77%, transparent);
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::after{
   right: 15px;
@@ -79,7 +91,6 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   background-size: 1920% auto;
   background-position: 19.643% 12.8%;
   --lv-left-mask:radial-gradient(ellipse 50% 42%,black 77%,transparent 96%);
-  mask-image:var(--lv-left-mask);
   /* Same 100 x 86 crop in the 384 x 864 left strip, starting at (37.5,19.2). */
   --lv-trace-size:384% auto;
   --lv-trace-origin:13.2% 2.47%;
