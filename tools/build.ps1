@@ -7,7 +7,8 @@ param(
   [string]$Day,
   [string]$Night,
   [string]$Cinema,
-  [ValidateSet('Effects','Japanese')][string]$Edition='Effects'
+  [ValidateSet('Effects','Japanese')][string]$Edition='Effects',
+  [string]$Whispers
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -18,6 +19,7 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
    $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=OpenJS Foundation'){
   throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
 }
+if($Whispers -and $Edition -ne 'Japanese'){throw 'In-app recordings require the Japanese edition.'}
 if($Edition -eq 'Japanese' -and !$Cinema){throw 'The Japanese edition needs both films in -Cinema.'}
 $editionName=if($Edition -eq 'Japanese'){'-JP'}else{''}
 $buildName="LeafVein-0.4.0-beta.1${editionName}-win-x64"
@@ -85,6 +87,11 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
   [IO.File]::Copy($Source,$out,$false)
 }
 foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
+if($Whispers){
+  $takes=(Get-Item -LiteralPath $Whispers).FullName
+  & $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes
+  if($LASTEXITCODE){throw 'Could not package the local reminder recordings.'}
+}
 if($films.Count){
   & (Join-Path $PSScriptRoot 'build-audio.ps1') -Output (Join-Path $dir 'engine/LeafVein.Audio.exe')
   & $node (Join-Path $PSScriptRoot 'cinema.mjs') $dir $Edition

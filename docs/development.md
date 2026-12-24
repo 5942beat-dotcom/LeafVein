@@ -119,6 +119,25 @@ $edition = './edition'
 
 测试还覆盖水纹与开口的位置、加载中跳过、旧传输迟到、重新播放、读取失败和系统减少动态效果。检查清晰度时，请按屏幕实际缩放比例分别查看加载标志和影片第一帧。
 
+### 可选的本地日配提醒
+
+仅为有权使用的本机录音启用此项。将已裁好的八个 44.1 kHz 单声道 MP3 放在仓库外的同一目录，在上面的日配构建命令末尾加 `-Whispers ../whispers-jp`。省略时不加入此模块。标准构建默认关闭定时提醒。
+
+| 文件名 | 语音包与编号 | 参考选段（秒） |
+| --- | --- | --- |
+| `walk.mp3` | 时装 036 | 16.97 至结尾 |
+| `water.mp3` | 经典 004 | 6.06 至 9.72 |
+| `care.mp3` | 时装 042 | 开头至 3.60 |
+| `candy.mp3` | 经典 022 | 完整 |
+| `rest.mp3` | 时装 010 | 8.56 至结尾 |
+| `umbrella.mp3` | 经典 029 | 完整 |
+| `pause.mp3` | 经典 036 | 开头至 4.44 |
+| `break.mp3` | 经典 030 | 1.70 至结尾 |
+
+[构建脚本](../tools/whispers.mjs)只在桌面版的渲染模板副本中加入 [提醒模块](../studio/whispers.js) 与这八段录音。工坊、启动准备页和音效版不加载提醒录音。换用不同来源时先检查静音位置、句尾和第二行字幕的时间。请勿提交打包后的模板或录音。
+
+在本地日配包上运行 `python tests/whispers.py <解压目录>`，可额外传入截图目录。测试使用离线页面与加速时钟，覆盖开关、间隔、静音、轮换、暂停和清理。发布前请核对[录音来源及使用范围](../THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。
+
 ## 参考与许可
 
 画幅实现查阅了 [MDN 的 object-fit 说明](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/object-fit) 和 [Plyr 的样式](https://github.com/sampotts/plyr/blob/master/src/sass/plyr.scss)（[MIT](https://github.com/sampotts/plyr/blob/master/LICENSE.md)）。播放使用浏览器原生视频和动画接口，未引入 Plyr 代码或依赖。快捷方式管理采用 Windows [Shell Links](https://learn.microsoft.com/en-us/windows/win32/shell/links)。

@@ -109,3 +109,35 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   .rl09-usage .rl09-speed .rl09-number{font-size:11px}
   .rl09-usage .rl09-quota:not([hidden])+.rl09-speed{margin-top:6px;padding-top:6px}
 }
+
+/* In the quiet band of the portrait, above the ECO wordmark. */
+#leafvein-print > .rl09-whisper {
+  position:absolute;
+  z-index:0;
+  pointer-events:none;
+  user-select:none;
+  transform:translateY(-50%);
+  padding-left:1.32em;
+  box-sizing:border-box;
+  font:400 14px/1.6 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+  color:#52554a;
+  white-space:nowrap;
+  text-align:left;
+}
+#leafvein-print > .rl09-whisper::before {
+  content:"";
+  position:absolute;
+  left:0;
+  top:.59em;
+  width:.42em;
+  height:.42em;
+  border-radius:50%;
+  background:#83a432;
+}
+#leafvein-print > .rl09-whisper > span:not([hidden]) { display:block }
+html[data-dream-shell="dark"] #leafvein-print > .rl09-whisper { color:#d8d9d1 }
+html[data-dream-shell="dark"] #leafvein-print > .rl09-whisper::before { background:#9fbb58 }
+@media (prefers-reduced-motion:no-preference){
+  #leafvein-print > .rl09-whisper:not([hidden]) { animation:lv-whisper-in .32s ease-out }
+  @keyframes lv-whisper-in { from { opacity:0 } to { opacity:1 } }
+}

@@ -28,7 +28,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     node.style.left=px(Math.round(left));node.style.top=px(Math.round(top));
   };
   const setPressed=(node,on)=>node.setAttribute('aria-pressed',String(on));
-  const settings=desktop?leafSettings(ui,desktop,{watch,enable,queue,arrival}):null;
+  const settings=desktop?leafSettings(ui,desktop,{watch,enable,queue,arrival,print}):null;
   function readSaved(){
     try{return model.parse(localStorage.getItem(storageKey))||base}catch{return base}
   }
@@ -199,6 +199,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       put(print,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0','1');
     }
     desktop?.metrics?.setVisible(fit.meter.show&&!fit.meter.missing&&fit.meter.opacity>0&&!settings?.quiet());
+    settings?.whispers?.place(geo,fit.portrait);
     if(dialog.open)renderTools();
   }
   function update(){
@@ -213,6 +214,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     trigger.hidden=studio||!geo.w||!geo.h||dialog.open;
     positionControls();
     if(geo.w&&geo.h)paint();
+    else settings?.whispers?.place(null);
     if(wasHidden&&!trigger.hidden)settings?.start();
   }
   function positionControls(){

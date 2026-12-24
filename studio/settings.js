@@ -19,7 +19,7 @@ function leafStartupOptions(){
   }
   return {key,frames,read};
 }
-function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue,arrival}){
+function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue,arrival,print}){
   const {root,trigger,el,button,icon,get}=ui;
   const seen=Symbol.for('leafvein.intro.v1');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -101,6 +101,10 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
   tryMotion.setAttribute('aria-label','试播切换对话动效');
   const motionHint=el('div',body,'note');
   motionHint.id='lv-motion-hint';motion.setAttribute('aria-describedby',motionHint.id);
+  const whispers=typeof leafWhispers==='function'?leafWhispers({
+    ui,body,menu,print,watch,syncSaved,close,
+    blocked:()=>disposed||quiet||ui.dialog.open||movie.active()
+  }):null;
   const landing=el('div',body,'framing landing','启动后');
   const destinations=el('div',landing,'tabs');
   destinations.setAttribute('role','group');destinations.setAttribute('aria-label','启动后');
@@ -238,6 +242,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     for(const k of Object.keys(choices))get('mode-'+k).setAttribute('aria-pressed',String(prefs.mode===k));
     for(const k of Object.keys(landings))get('landing-'+k).setAttribute('aria-pressed',String(prefs.landing===k));
     focus.checked=quiet;
+    if(menu.open)whispers?.describe();
     note.hidden=!quiet;
     note.textContent='已暂时隐藏档案、标志和数据，布局保留。';
     motion.checked=prefs.switchMotion;
@@ -261,7 +266,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     syncSaved();
   }
   function syncSaved(){
-    const ok=stored&&metricStored&&(!appearance||appearance.stored());
+    const ok=stored&&metricStored&&(!appearance||appearance.stored())&&(!whispers||whispers.stored());
     saved.textContent=ok?'偏好自动保存在本机':'无法保存，仅本次生效';
     saved.classList.toggle('warning',!ok);
   }
@@ -280,15 +285,15 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     sync();
   }
   function stopTrace(){trace?.finish();trace=null}
-  function changeFocus(on){quiet=on;stopTrace();sync();queue()}
+  function changeFocus(on){quiet=on;if(on)whispers?.suspend();stopTrace();sync();queue()}
   function close(){
     if(!menu.open)return;
-    appearance?.close();
+    appearance?.close();whispers?.close();
     menu.close();trigger.setAttribute('aria-expanded','false');
   }
   function open(){
     if(menu.open||disposed||ui.dialog.open||movie.active())return;
-    stopSweep();toast.hidden=true;appearance?.open();sync();menu.showModal();trigger.setAttribute('aria-expanded','true');
+    stopSweep();toast.hidden=true;whispers?.open();appearance?.open();sync();menu.showModal();trigger.setAttribute('aria-expanded','true');
     body.scrollTop=0;
     (menu.querySelector('.tones [aria-pressed=true]')||layout).focus({preventScroll:true});
   }
@@ -438,12 +443,12 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
   watch(document,'visibilitychange',()=>{if(document.hidden)stopSweep();else start()});
   watch(reduced,'change',()=>{if(reduced.matches){stopTrace();movie.stop()}sync()});
   function suspend(){
-    close();stopSweep();stopTrace();
+    close();whispers?.suspend();stopSweep();stopTrace();
     if(disposed||!adopting)movie.stop('',false);
   }
   syncMeters();sync();
   return {
-    position,start,switched,suspend,syncTone:appearance?.syncTone,quiet:()=>quiet,
+    position,start,switched,suspend,whispers,syncTone:appearance?.syncTone,quiet:()=>quiet,
     opening:{...movie.bridge,ready,takeShortcut,shortcutDone,location:appearance?.location},
     beforeLayout(){suspend();if(quiet)changeFocus(false)},
     remove(){disposed=true;cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend();appearance?.remove()}
