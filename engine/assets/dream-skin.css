@@ -2149,6 +2149,59 @@ html[data-dream-skin="active"][data-dream-ui="full"] [class*="app-shell-panel-ba
 }
 /* @end-full-ui */
 
+/* The host can keep native tertiary ink and shimmer colors after a local
+   light/dark switch. Keep normal replies and native tool palettes intact. */
+@scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-appearance]) to (
+  aside, nav, dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"],
+  [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
+  [data-markdown-copy="code-block"], code, a, [contenteditable="true"], .composer-surface-chrome,
+  [class*="ComposerLayoutRoot"], [data-message-author-role="user"], [data-local-conversation-user-anchor]
+) {
+  :scope[data-dream-appearance="light"] {
+    --lv-thought: #525960;
+    --lv-thought-highlight: #171a1d;
+  }
+  :scope[data-dream-appearance="dark"] {
+    --lv-thought: #b8bec4;
+    --lv-thought-highlight: #fff;
+  }
+  .thread-scroll-container {
+    & [data-markdown-text-style="assistant-message"][data-markdown-text-tone="tertiary"],
+    & [data-response-starting][role="status"],
+    & [class~="group/activity-header"] > .text-size-chat > .text-tertiary.truncate,
+    & [class*="ExpandedThoughtContent-"],
+    & button[class*="ExpandableEntryButton-"][aria-expanded],
+    & [data-workflow-expanded] [class*="CollapsedContentContainer-"] > .text-sm {
+      color: var(--lv-thought) !important;
+    }
+    & [class~="group/activity-header"] > .text-size-chat > [class*="summary-"][class*="activity-"] {
+      --agent-activity-summary-color: var(--lv-thought);
+      &:hover { --agent-activity-summary-color: var(--lv-thought-highlight); }
+    }
+
+    /* Local reasoning applies a separate half-opacity utility to descendants. */
+    & [class~="text-text/60"][class~="[&_*]:text-text/50"].break-words.text-size-chat {
+      color: var(--lv-thought);
+      & :is(p, h1, h2, h3, ul, ol, li, strong, em, span:not([class]), span[class*="FadeIn-"]):not(
+        [class*="text-"], [style*="color"]) {
+        color: inherit;
+      }
+    }
+    & button[class*="ExpandableEntryButton-"][aria-expanded]:not(:disabled):hover {
+      --lv-thought: var(--lv-thought-highlight);
+    }
+    & [data-response-starting][role="status"] [class*="cadencedShimmer-"] {
+      --shimmer-text-secondary: var(--lv-thought);
+      --shimmer-contrast: var(--lv-thought-highlight);
+    }
+    & :is(button[class*="ExpandableEntryButton-"], [class*="CollapsedContentContainer-"])
+      :is([class*="Shimmer-"], [data-w-component="shimmer-text"]) {
+      color: var(--lv-thought) !important;
+      --shimmer-highlight: var(--lv-thought-highlight);
+    }
+  }
+}
+
 /* Codex 26.1215 adds capsule controls to the titlebar end cluster
    (data-app-shell-titlebar="true" [data-control-group] — measured live on
    Windows 26.1215.2850.0: the "显示标签页" icon and the "续订" button; contract

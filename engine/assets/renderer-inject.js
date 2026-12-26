@@ -250,6 +250,7 @@
     return URL.createObjectURL(new Blob([bytes], { type: mime }));
   };
   const artUrl = makeArtUrl(artDataUrl);
+  const customWallpaper = !nightDataUrl;
   let nightArtUrl = null;
 
   const rawMedia = THEME.media && typeof THEME.media === "object" ? THEME.media : {};
@@ -1791,7 +1792,7 @@
   const rl09Usage = rl09Entry ? rhineUsagePanel(false, () => leafLayout.refresh()) : null;
   const leafLayout = rl09Entry ? leafWindowLayout({
     css:leafLayoutCss,seed:leafLayoutSeed,storageKey:'leafvein.layout.v1.'+(THEME.layoutKey||THEME.artKey),
-    desktop:{artUrl,modes:leafOpeningModes,meter:leafVeinMeter,metrics:rl09Usage,onTone:()=>{
+    desktop:{artUrl,custom:customWallpaper,modes:leafOpeningModes,meter:leafVeinMeter,metrics:rl09Usage,onTone:()=>{
       if(document.documentElement.getAttribute(SHELL_ATTR)!==resolvedShell())ensure({root:true});
     }}
   }) : null;

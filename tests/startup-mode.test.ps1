@@ -1,0 +1,203 @@
+﻿# Windows PowerShell 5.1. Real launcher, routing, checks and persistence.
+# Replace external processes, the welcome dialog and renderer with fixtures.
+param([string]$Root=(Split-Path -Parent $PSScriptRoot))
+$ErrorActionPreference='Stop'
+$source=Join-Path $Root 'engine'
+$id=[guid]::NewGuid().ToString('N')
+$parent=[IO.DirectoryInfo]::new([IO.Path]::GetTempPath()).FullName.TrimEnd('\')
+$scratch=Join-Path $parent "LeafVein 叶脉 session $id"
+$eng=Join-Path $scratch 'engine'
+$entry=Join-Path $eng 'LeafVein.ps1'
+$box=Join-Path $scratch 'LeafVein'
+$modeFile=Join-Path $box 'launch-mode-v1.txt'
+$consentFile=Join-Path $box 'consent-v1.txt'
+$stateFile=Join-Path $box 'workspace-v1\status.json'
+$nodeCmd=Join-Path $scratch 'node-test.cmd'
+$fx=@{Mode='Workspace';Meter='Off';Prompt=0;Opened=0;Theme=0;Port=0;Isolated=0;Pipe=0;Requests='';Busy=$false;Late=$false}
+$clientPath='C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe'
+function New-Client([string]$Line){
+  [pscustomobject]@{ProcessId=333;SessionId=37;CreationDate=[datetime]'2026-10-01';ExecutablePath=$clientPath;CommandLine=$Line;ParentProcessId=222}
+}
+function Expect($condition,$message){if(!$condition){throw "FAILED $message"}; "PASS $message"}
+function Denied($op,$why){
+  $msg=''
+  try{& $op|Out-Null}catch{$msg=$_.Exception.Message}
+  if(!$msg -or $msg -notmatch $why){throw "Expected refusal $why, got $msg"}
+}
+$savedEnv=@{}
+foreach($key in 'LOCALAPPDATA','NODE_OPTIONS','NODE_USE_ENV_PROXY','LEAFVEIN_USAGE_CLI','CODEX_ELECTRON_USER_DATA_PATH'){
+  $savedEnv[$key]=[Environment]::GetEnvironmentVariable($key)
+}
+try{
+  [void][IO.Directory]::CreateDirectory("$eng\scripts")
+  $env:LOCALAPPDATA=$scratch
+  $env:CODEX_ELECTRON_USER_DATA_PATH=''
+  foreach($name in 'Windows.ps1','Instances.ps1','Session.ps1','Workspace.ps1','Theme.ps1',
+      'scripts\workspace-pipe.mjs','scripts\workspace-session.mjs'){
+    [IO.File]::Copy((Join-Path $source $name),(Join-Path $eng $name))
+  }
+  $body=[IO.File]::ReadAllText((Join-Path $source 'LeafVein.ps1')).Replace(
+    'Local\LeafVein-Lifecycle-v1',"Local\LeafVein-Fixture-$id")
+  [IO.File]::WriteAllText($entry,$body,[Text.Encoding]::UTF8)
+  [IO.File]::WriteAllText($nodeCmd,"@echo off`r`nif /i ""%~1""==""--version"" (echo v24.0.0) else (echo {""pass"":true})`r`nexit /b 0`r`n")
+  $welcome=@'
+function Show-LeafWelcome($Action,$WasOn,$Initial){
+  $fx.Prompt++;$fx.Initial=$Initial
+  if($fx.Mode -eq 'Cancel'){return}
+  [pscustomobject]@{Mode=$fx.Mode;Meter=$fx.Meter;Shortcut=$false}
+}
+'@
+  [IO.File]::WriteAllText("$eng\Welcome.ps1",$welcome,[Text.Encoding]::UTF8)
+  $stub=@'
+function Get-DreamSkinCodexInstall {[pscustomobject]@{AppUserModelId='OpenAI.Codex_2p2nqsd0c76g0!App';Executable=$clientPath;Version='fixture'}}
+function Assert-DreamSkinCodexDirectLaunchTarget($Codex){if($Codex.Executable -cne $clientPath){throw 'target'}}
+function Get-AuthenticodeSignature {[pscustomobject]@{Status='Valid';SignerCertificate=[pscustomobject]@{Subject='CN=OpenJS Foundation'}}}
+function Get-Command([string]$Name) {if($Name -eq 'node.exe'){return [pscustomobject]@{Source=$nodeCmd}};throw 'Unexpected command'}
+function Get-LeafVeinUsageClient {return $null}
+function Initialize-LeafTheme {$fx.Theme++; if($fx.Late){$fx.Client=New-Client ('"'+$clientPath+'"')};'light'}
+function Get-Process($Id,$ErrorAction) {
+  if($Id -eq $PID){return [pscustomobject]@{SessionId=37}}
+  if($Id -ne 333){throw 'unexpected process'}
+  $p=[pscustomobject]@{Id=333;HasExited=$false;StartTime=[datetime]'2026-10-01';MainWindowHandle=[intptr]1}
+  $p|Add-Member ScriptMethod Dispose {}
+  $p
+}
+function Get-CimInstance($ClassName,$Filter,$Property,$ErrorAction){
+  if($Filter -ceq 'ProcessId=222'){return $fx.Parent}
+  if($Filter -cne "Name = 'ChatGPT.exe' AND SessionId = 37"){throw 'Unscoped host enumeration'}
+  if($fx.Client -and $fx.Client.SessionId -eq 37){$fx.Client}
+}
+function Get-DreamSkinPortListeners($Port) {
+  $fx.Port++
+  if($fx.Busy){[pscustomobject]@{LocalAddress='127.0.0.1';OwningProcess=333}}
+}
+function Test-DreamSkinPortAvailable {return !$fx.Busy}
+function Show-LeafVeinTrialWindow($app){if($app.ProcessId -ne 333){throw 'foreign activation'};$fx.Opened++}
+function Stop-Process {throw 'No process termination allowed'}
+function Stop-LeafWindow {throw 'No close allowed'}
+function Start-Process {throw 'No activation allowed'}
+function Start-DreamSkinCodexDirect($Codex,$Arguments) {
+  if($Arguments -notcontains "--user-data-dir=$managed" -or $Arguments -notcontains '--remote-debugging-port=9437'){throw 'isolated args'}
+  $fx.Isolated++;throw 'SIMULATED_ISOLATED_LAUNCH'
+}
+function Start-DreamSkinDetachedNodeDaemon($NodePath,$ArgumentList,$StdoutPath,$StderrPath) {
+  if($NodePath -ne $nodeCmd -or $ArgumentList.Count -ne 3 -or $ArgumentList[0] -ne "$eng\scripts\workspace-session.mjs" -or
+    $ArgumentList[1] -ne $clientPath -or $ArgumentList[2] -cnotmatch '^[0-9a-f]{32}$'){throw 'bad workspace arguments'}
+  $fx.Pipe++
+  $fx.Client=New-Client (ConvertTo-DreamSkinArgumentLine @($clientPath,'--remote-debugging-pipe'))
+  $fx.Parent=[pscustomobject]@{ProcessId=222;SessionId=37;CreationDate=[datetime]'2026-09-30';ExecutablePath=$NodePath;
+    CommandLine=(ConvertTo-DreamSkinArgumentLine (@($NodePath)+$ArgumentList))}
+  $status=@{launch=$ArgumentList[2];app=333;watcher=222;state='active';id=''}|ConvertTo-Json -Compress
+  [IO.File]::WriteAllText($stateFile,$status)
+  $job=[pscustomobject]@{Id=222;HasExited=$false}
+  $job|Add-Member ScriptMethod Dispose {}
+  return $job
+}
+# Test the atomic writer, then acknowledge as the dedicated child would.
+$writer=$ExecutionContext.SessionState.InvokeCommand.GetCommand('Write-LeafBytes','Function').ScriptBlock
+function Write-LeafBytes([string]$Path,[byte[]]$Data){
+  & $writer $Path $Data
+  if([IO.Path]::GetFileName($Path) -ne 'request.json'){return}
+  $req=[IO.File]::ReadAllText($Path)|ConvertFrom-Json
+  $s=[IO.File]::ReadAllText($stateFile)|ConvertFrom-Json
+  if($req.launch -cne $s.launch -or $req.id -ceq $s.id){throw 'wrong request owner'}
+  $fx.Requests+=$req.action+' '
+  $s.id=$req.id
+  if($req.action -eq 'pause'){$s.state='paused'}
+  if($req.action -eq 'resume'){$s.state='active'}
+  [IO.File]::WriteAllText($stateFile,($s|ConvertTo-Json -Compress))
+}
+'@
+  [IO.File]::AppendAllText("$eng\Workspace.ps1","`r`n"+$stub,[Text.Encoding]::UTF8)
+
+  $fx.Mode='Cancel'
+  & $entry -Action Open
+  Expect ($fx.Initial -ceq 'Workspace' -and ![IO.Directory]::Exists($box)) 'cancel creates no files or process'
+  [void][IO.Directory]::CreateDirectory($box)
+  [IO.File]::WriteAllText($consentFile,'Off')
+  $fx.Mode='Workspace'
+  $fx.Client=New-Client ('"'+$clientPath+'"')
+  Denied {& $entry -Action Open} '已有 ChatGPT'
+  Expect ($fx.Prompt -eq 2 -and !$fx.Pipe -and !$fx.Isolated -and ![IO.File]::Exists($modeFile)) 'old consent alone never selects a mode or opens a second client'
+  $fx.Client=$null
+  $fx.Late=$true
+  Denied {& $entry -Action Open} '已有 ChatGPT'
+  Expect (!$fx.Pipe -and !$fx.Isolated -and !$fx.Port) 'a late arrival stops the cold workspace launch before spawn'
+  $fx.Client=$null
+  $fx.Late=$false
+  & $entry -Action Open
+  Expect ($fx.Pipe -eq 1 -and !$fx.Isolated -and [IO.File]::ReadAllText($modeFile) -ceq 'Workspace' -and
+    ![IO.Directory]::Exists("$box\profile")) 'cold launch uses only a workspace child and persists the confirmed mode'
+  $n=$fx.Prompt
+  & $entry -Action Open
+  & $entry -Action Restore
+  Denied {& $entry -Action Check} '已暂停'
+  & $entry -Action Apply -ImageFile 'fixture.png'
+  & $entry -Action Default
+  & $entry -Action Check
+  $doctor=& $entry -Action Doctor
+  Expect ($fx.Prompt -eq $n -and $fx.Opened -eq 1 -and $fx.Pipe -eq 1 -and !$fx.Port -and
+    $fx.Requests -ceq 'resume pause check resume resume check ' -and $doctor.OwnWindow -and $null -eq $doctor.Port) 'Open, Restore, Check, Apply, Default and Doctor stay with one owner and no TCP probe'
+  Denied {& $entry -Action Settings} '已有 ChatGPT'
+  Denied {& $entry -Action Open -Meter On} '已有 ChatGPT'
+  [IO.File]::WriteAllText($consentFile,'invalid')
+  Denied {& $entry -Action Open} '已有 ChatGPT'
+  Expect ([IO.File]::ReadAllText($consentFile) -ceq 'invalid') 'changed or corrupt consent cannot be saved over a running watcher'
+  [IO.File]::WriteAllText($consentFile,'Off')
+  $old=$fx.Client.CommandLine
+  $fx.Client.CommandLine+=' --user-data-dir=foreign'
+  Denied {& $entry -Action Open} '另一个入口'
+  $fx.Client.CommandLine=$old
+  $fx.Parent.SessionId=38
+  Denied {& $entry -Action Check} '另一个入口'
+  $fx.Parent.SessionId=37
+  $fx.Parent.CreationDate=[datetime]'2026-10-02'
+  Denied {& $entry -Action Restore} '另一个入口'
+  $fx.Parent.CreationDate=[datetime]'2026-09-30'
+  $fx.Parent.CommandLine+=' bad'
+  Denied {& $entry -Action Open} '另一个入口'
+  $original=[IO.File]::ReadAllText($stateFile)
+  [IO.File]::WriteAllText($stateFile,$original.Replace('"app":333','"app":"333"'))
+  Denied {& $entry -Action Open} '状态文件异常'
+  [IO.File]::WriteAllText($stateFile,$original)
+  Expect ($fx.Opened -eq 1 -and $fx.Pipe -eq 1) 'a changed profile, session, creation time, command or status cannot receive control'
+  $fx.Client=$null
+  $env:CODEX_ELECTRON_USER_DATA_PATH='D:\fixture'
+  Denied {& $entry -Action Open} '自定义用户数据目录'
+  $env:CODEX_ELECTRON_USER_DATA_PATH=''
+  & $entry -Action Restore
+  Denied {& $entry -Action Check} '没有正在运行'
+  Expect ($fx.Pipe -eq 1 -and !$fx.Port) 'absent client and profile override never fall back'
+  $fx.Mode='Isolated'
+  & $entry -Action Settings
+  Expect ([IO.File]::ReadAllText($modeFile) -ceq 'Isolated' -and !$fx.Isolated) 'settings persist without launching'
+  $fx.Client=New-Client ('"'+$clientPath+'"')
+  Denied {& $entry -Action Open} '已有 ChatGPT'
+  Denied {& $entry -Action Open -Meter Off -AcknowledgeLocalDebugging} '已有 ChatGPT'
+  $fx.Client=$null
+  $fx.Late=$true
+  Denied {& $entry -Action Open} '已有 ChatGPT'
+  Expect (!$fx.Isolated) 'isolated and legacy paths refuse a concurrent or late client'
+  $fx.Late=$false
+  $fx.Client=$null
+  Denied {& $entry -Action Open} 'SIMULATED_ISOLATED_LAUNCH'
+  Expect ($fx.Isolated -eq 1) 'the explicit isolated choice still uses the original profile and port'
+  $argsLine='"'+$clientPath+'" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9437 "--user-data-dir='+$box+'\profile"'
+  $fx.Client=New-Client $argsLine
+  $fx.Busy=$true
+  Denied {& $entry -Action Restore -ExpectedOwner '333-1'} '原来的叶脉窗口已退出'
+  $fx.Client.SessionId=38
+  Denied {& $entry -Action Restore} '端口或窗口归属不符'
+  Denied {& $entry -Action Check} '端口或窗口归属不符'
+  $fx.Client.SessionId=37
+  $fx.Client.CommandLine=$argsLine+' --user-data-dir=foreign'
+  Denied {& $entry -Action Restore} '端口或窗口归属不符'
+  Expect ($fx.Opened -eq 1 -and $fx.Pipe -eq 1 -and $fx.Isolated -eq 1) 'stale tray, cross-session listeners and duplicate profile arguments cannot become recovery targets'
+} finally {
+  foreach($key in $savedEnv.Keys){[Environment]::SetEnvironmentVariable($key,$savedEnv[$key])}
+  if([IO.Directory]::Exists($scratch)){
+    $resolved=(Resolve-Path -LiteralPath $scratch).ProviderPath
+    if([IO.Path]::GetDirectoryName($resolved) -ine $parent -or [IO.Path]::GetFileName($resolved) -cne "LeafVein 叶脉 session $id"){throw 'Unexpected test path'}
+    Remove-Item -LiteralPath $resolved -Recurse -Force
+  }
+}

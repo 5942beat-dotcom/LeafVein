@@ -30,6 +30,11 @@ button:disabled{opacity:.42;cursor:default;background:transparent;color:var(--mu
 button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--outline);outline-offset:2px}
 svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;flex:none;pointer-events:none}
 svg.rhine{width:45px;height:auto;stroke-linecap:butt}
+/* Only the controls share the welcome mark. Keep the print and film artwork independent. */
+@media (forced-colors:none){
+  :is(.trigger,.mark)>svg.rhine{color:#000}
+  :host([data-dark]) :is(.trigger,.mark)>svg.rhine{color:#fafafa}
+}
 .ico{width:32px;padding:0;color:var(--muted)}
 dialog{position:fixed;inset:0;overflow:hidden;border:0;margin:0;padding:0;max-width:none;max-height:none;width:100%;height:100%;
   color:var(--ink);background:transparent;pointer-events:auto;font:inherit;outline:0;user-select:none}
@@ -135,6 +140,8 @@ footer #lv-reset svg{width:15px;height:15px}
 }
 @media(prefers-reduced-motion:no-preference){.switch input::before{transition:transform .14s ease-out}}
 @media(forced-colors:active){
+  .trigger>svg.rhine{color:ButtonText}
+  .mark>svg.rhine{color:CanvasText}
   button,.target,.unit,.switch input{border:1px solid ButtonText}
   .target[data-active],[aria-pressed=true]{outline:2px solid Highlight}
   .handle::before,.switch input::before{background:ButtonText}

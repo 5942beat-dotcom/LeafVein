@@ -42,6 +42,139 @@ function leafToneOverride(){
   };
 }
 
+// This internal module is specific to the tested Codex Desktop build.
+// Reuse only its existing settings service. Unknown builds stay manual.
+async function leafCodexAppearanceService(){
+  const entry=document.querySelector('script[type="module"][src^="/assets/348410."]');
+  if(location.protocol!=='app:'||location.host!=='-'||window.top!==window.self||
+     !entry||!/^app:\/\/-\/assets\/348410\.[0-9a-f]+\.js$/.test(entry.src))throw Error();
+  async function readResult(call){
+    let timer;
+    try{
+      return await Promise.race([call,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),5000)})]);
+    }finally{
+      clearTimeout(timer);
+      call[Symbol.dispose]?.();
+    }
+  }
+  const app=await readResult(import(entry.src));
+  const settings=app.__webpack_require__?.c?.J3me?.exports?.appServices?.settings;
+  if(typeof settings?.read!=='function'||typeof settings.write!=='function')throw Error();
+  const key='appearanceTheme';
+  return {
+    async read(){
+      const {effective,configured}=await readResult(settings.read(key));
+      if(configured!=null&&configured!==effective)throw Error();
+      return effective;
+    },
+    async write(tone){
+      // A timeout cannot cancel a write already dispatched to the desktop.
+      // Keep the lock until it settles so a late write cannot undo a restore.
+      const call=settings.write(key,tone);
+      try{await call}finally{call[Symbol.dispose]?.()}
+    }
+  };
+}
+
+// One profile can have several windows. Hold the origin lock across read,
+// write and verification. Save the original mode before any native change.
+function leafAppearanceSync(ui,body,watch,desired){
+  const {el,icon,button}=ui;
+  const key='leafvein.appearance.sync.v1';
+  const labels={system:'跟随系统',light:'浅色',dark:'深色'};
+  const valid=t=>typeof t==='string'&&Object.hasOwn(labels,t);
+  const row=el('label',body,'switch');
+  icon(row,'switch');row.append('同步 Codex 外观');
+  const toggle=el('input',row);
+  toggle.type='checkbox';toggle.id='lv-sync-appearance';toggle.setAttribute('role','switch');
+  const note=el('div',body,'tone-sync');
+  const status=el('span',note);status.id='lv-sync-status';
+  status.setAttribute('role','status');
+  toggle.setAttribute('aria-describedby',status.id);
+  const retry=button(note,'sync-retry','重试');
+  let disposed=false,busy=0,issue='',retryAction=null;
+
+  function load(){
+    const raw=localStorage.getItem(key);
+    if(raw===null)return null;
+    const r=JSON.parse(raw);
+    if(!valid(r?.original)||!valid(r.last)||!valid(r.target)||typeof r.restoring!=='boolean')throw Error();
+    return r;
+  }
+  function save(r){
+    const raw=r?JSON.stringify(r):null;
+    if(r)localStorage.setItem(key,raw);
+    else localStorage.removeItem(key);
+    if(localStorage.getItem(key)!==raw)throw Error();
+  }
+  function render(){
+    let r;
+    try{r=load()}catch{
+      toggle.disabled=true;
+      status.textContent='无法读取同步记录，已停止写入 Codex。';
+      retry.hidden=true;return;
+    }
+    const follow=!document.documentElement.dataset.dreamAppearance;
+    if(!busy)toggle.checked=!!r;
+    toggle.disabled=!!busy||(!r&&follow);
+    retry.hidden=!!busy||!retryAction;
+    status.textContent=busy?'正在核对 Codex 外观…':issue||
+      (r?(r.restoring?'等待恢复':'关闭后恢复')+'「'+labels[r.original]+'」。':
+       follow?'选择浅色、深色或日出日落后可开启。':'会更改 Codex 的外观设置，影响其他窗口。关闭后恢复。');
+  }
+  async function apply(action){
+    let r=load();
+    if((disposed&&action!=='disable')||(!r&&action!=='enable'))return;
+    const restoring=action==='disable'||r?.restoring||!desired();
+    if(!r&&restoring)return;
+    if(restoring&&!r.restoring){
+      r={...r,restoring:true};save(r);
+    }
+    const service=await leafCodexAppearanceService();
+    const current=await service.read();
+    if(!valid(current))throw Error();
+    if(r&&current!==r.last&&current!==r.target){
+      save(null);
+      return 'Codex 外观已在别处修改，已停用同步并保留你的选择。';
+    }
+    if(disposed&&!restoring)return;
+    const original=r?.original??current;
+    const target=restoring?original:desired();
+    if(!target)return;
+    if(current!==target){
+      // A reload can interrupt the acknowledgement after the host has saved.
+      save({original,last:current,target,restoring:!!restoring});
+      await service.write(target);
+      if(await service.read()!==target)throw Error();
+    }
+    if(restoring)save(null);
+    else if(!r||r.last!==target||r.target!==target)save({original,last:target,target,restoring:false});
+  }
+  async function run(action){
+    try{
+      if(!action&&!load()){render();return}
+    }catch{render();return}
+    busy++;render();
+    try{
+      issue=await navigator.locks.request(key,()=>apply(action))||'';
+      retryAction=null;
+    }catch{
+      let r;
+      try{r=load()}catch{}
+      retryAction=r?(action==='disable'?'disable':'retry'):null;
+      issue=r&&(r.restoring||action==='disable')?'未能恢复「'+labels[r.original]+'」，请重试。':
+        r?'未能同步，已保留原外观「'+labels[r.original]+'」。':'无法开启同步。请确认 Codex 版本支持此功能且可保存设置。';
+    }finally{busy--;if(!disposed)render()}
+  }
+  toggle.onchange=()=>run(toggle.checked?'enable':'disable');
+  retry.onclick=()=>run(retryAction);
+  watch(window,'storage',e=>{
+    if(e.key===key||e.key===null){issue='';retryAction=null;render()}
+  });
+  return {update:stop=>run(stop?'disable':undefined),remove(){disposed=true}};
+}
+
+
 function leafAppearance(ui,body,watch,onTone,onSave){
   const {el,button,get}=ui,key='leafvein.appearance.v1';
   const choices={follow:'跟随 Codex',light:'浅色',dark:'深色',solar:'日出日落'};
@@ -69,7 +202,7 @@ function leafAppearance(ui,body,watch,onTone,onSave){
         if(p.mode!=='solar'||place!==null)return {mode:p.mode,place};
       }
     }catch{}
-    return {mode:'follow',place:null};
+    return {mode:'light',place:null};
   }
   let prefs=read();
   const caption=el('div',body,'caption','外观');
@@ -84,6 +217,31 @@ function leafAppearance(ui,body,watch,onTone,onSave){
       select(id,prefs.place);
     };
   }
+  // Electron paints the Windows caption buttons above the page. Only the
+  // host's appearance can change their ink. Offer help when they disagree.
+  const overlay=navigator.windowControlsOverlay;
+  const hint=el('div',body,'tone-help');
+  hint.setAttribute('role','status');
+  function syncCaption(){
+    const {codexOs,dreamAppearance}=document.documentElement.dataset;
+    let text='';
+    if(codexOs==='win32'&&overlay?.visible){
+      if(dreamAppearance==='dark')text='将 Codex 设为深色，右上角按钮变白。';
+      if(dreamAppearance==='light')text='将 Codex 设为浅色，右上角按钮变深。';
+    }
+    if(hint.textContent!==text)hint.textContent=text;
+  }
+  if(overlay)watch(overlay,'geometrychange',syncCaption);
+  const sync=leafAppearanceSync(ui,body,watch,()=>{
+    // Re-read the profile inside the lock so queued or background pages
+    // cannot send an earlier selection after a newer one.
+    if(!stored)throw Error();
+    const {mode,place}=read();
+    if(mode==='follow')return null;
+    if(mode!=='solar')return mode;
+    const {lat,lon}=locate(place);
+    return leafSolar(Date.now(),lat,lon).tone;
+  });
   const info=el('section',body,'daylight');
   const skyline=el('div',info,'skyline');
   const city=el('strong',skyline);
@@ -106,7 +264,7 @@ function leafAppearance(ui,body,watch,onTone,onSave){
     const d=new Date(ms);
     return [d.getHours(),d.getMinutes()].map(n=>String(n).padStart(2,'0')).join(':');
   }
-  function update(notify=true){
+  function update(notify=true,stopSync=false){
     clearTimeout(timer);
     if(disposed)return;
     let tone=prefs.mode==='follow'?null:prefs.mode;
@@ -126,6 +284,8 @@ function leafAppearance(ui,body,watch,onTone,onSave){
       timer=setTimeout(refresh,Math.max(1,Math.min(1800000,due-Date.now())));
     }
     override(tone);
+    syncCaption();
+    sync.update(stopSync);
     for(const id of Object.keys(choices))get('tone-'+id).setAttribute('aria-pressed',String(id===prefs.mode));
     if(notify)onTone();
   }
@@ -138,7 +298,9 @@ function leafAppearance(ui,body,watch,onTone,onSave){
       localStorage.setItem(key,data);
       stored=localStorage.getItem(key)===data;
     }catch{stored=false}
-    update();onSave();
+    // Selecting Follow revokes permission even if the next local selection
+    // arrives before an earlier native write finishes.
+    update(true,mode==='follow');onSave();
     if(editing)get('tone-'+mode).focus({preventScroll:true});
   }
   function refresh(){
@@ -162,9 +324,9 @@ function leafAppearance(ui,body,watch,onTone,onSave){
   }
   return {
     syncTone,stored:()=>stored,cancel,location:editor.location,
-    open(){refresh();syncTone()},
+    open(){refresh();syncTone();syncCaption()},
     close:editor.close,
-    remove(){disposed=true;editor.close();clearTimeout(timer);override(null)}
+    remove(){disposed=true;sync.remove();editor.close();clearTimeout(timer);override(null)}
   };
 }
 
@@ -311,6 +473,7 @@ function leafLocationChoice(ui,panel,choose){
     cancelled:'已取消定位，可以直接选择城市。',
     busy:'另一扇窗口正在请求定位，请稍后重试。',
     timeout:'定位超时，请重试或手动选择城市。',
+    blocked:'Windows 策略或文件下载标记阻止了定位窗口脚本。请勿降低系统安全策略，可直接手动选择城市或填写经纬度。',
     unavailable:'暂时无法获取位置，请检查 Windows 定位服务，或手动选址。'
   };
   let pending=null,timer=0;

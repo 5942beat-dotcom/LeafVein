@@ -137,7 +137,7 @@ function Get-LeafTempRoots {
 
 function Get-DreamSkinCodexInstall {
   $installs = @(Get-DreamSkinRegisteredCodexInstalls)
-  if ($installs.Count -eq 0) { throw 'The official OpenAI.Codex Store package is not installed or its identity cannot be validated.' }
+  if ($installs.Count -eq 0) { throw '找不到兼容的 ChatGPT，或无法验证来源。请在 Microsoft Store 安装或更新支持 Codex 的 ChatGPT，再打开叶脉。' }
   return $installs[0]
 }
 
@@ -165,14 +165,21 @@ function Assert-DreamSkinCodexDirectLaunchTarget {
 function Start-DreamSkinCodexDirect {
   param(
     [Parameter(Mandatory = $true)][object]$Codex,
-    [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Arguments
+    [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Arguments,
+    [switch]$Activation
   )
   Assert-DreamSkinCodexDirectLaunchTarget -Codex $Codex
-  $argumentLine = ConvertTo-DreamSkinArgumentLine -Arguments $Arguments
-  $process = Start-Process -FilePath "$($Codex.Executable)" -ArgumentList $argumentLine `
-    -PassThru -ErrorAction Stop
+  $options=@{FilePath=$Codex.Executable;PassThru=$true;ErrorAction='Stop'}
+  if($Arguments.Count){$options.ArgumentList=ConvertTo-DreamSkinArgumentLine -Arguments $Arguments}
+  $process=Start-Process @options
   try {
     if ($process.Id -le 0) { throw 'Windows did not return a Codex process ID after direct launch.' }
+    # Electron can show the original window before the transient second
+    # process has finished forwarding its request. Never count that process
+    # as a new owner or relax any identity check while it is exiting.
+    if($Activation -and !$process.WaitForExit(6500)){
+      throw '唤回请求尚未结束。未连接其他实例，请使用 ChatGPT 原生托盘打开。'
+    }
     return $process.Id
   } finally {
     $process.Dispose()
@@ -422,6 +429,15 @@ function Stop-DreamSkinRecordedInjector {
     throw "The recorded injector PID $processId is running, but its identity cannot be inspected. State was preserved."
   }
 
+  # The cache is shared by logons to the same Windows account. A matching
+  # executable, start time and command are not consent to stop a different
+  # desktop's watcher, even after its loopback listener has disappeared.
+  $currentSession=(Get-Process -Id $PID -ErrorAction Stop).SessionId
+  if ($null -eq $currentSession -or $process.SessionId -ne $currentSession -or
+      $processHandle.SessionId -ne $currentSession) {
+    throw '记录中的主题助手不属于当前 Windows 会话，已保留原记录。'
+  }
+
   $expectedInjector = if ($State.injectorPath) {
     "$($State.injectorPath)"
   } elseif ($State.skillRoot) {
@@ -469,15 +485,6 @@ function Stop-DreamSkinRecordedInjector {
     throw "The recorded Dream Skin injector did not stop: PID $processId"
   }
   return $true
-}
-
-function Get-DreamSkinCodexProcesses {
-  param([Parameter(Mandatory = $true)][object]$Codex)
-  return @(Get-CimInstance Win32_Process -Filter "Name = 'ChatGPT.exe'" -ErrorAction SilentlyContinue |
-    Where-Object {
-      $processPath = Get-DreamSkinProcessExecutablePath -ProcessInfo $_
-      Test-DreamSkinPathEqual -Left $processPath -Right $Codex.Executable
-    })
 }
 
 function Assert-DreamSkinNoReparseComponents {

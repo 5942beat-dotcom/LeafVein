@@ -1,7 +1,7 @@
-﻿# LeafVein for Windows x64. No writes to the installation or the normal profile.
+﻿# LeafVein for Windows x64. All public entry points share the same explicit mode selection.
 [CmdletBinding(SupportsShouldProcess=$true)]
 param(
-  [ValidateSet('Open','Apply','Default','Settings','Check','Restore','Doctor')]
+  [ValidateSet('Open','Apply','Default','Settings','Check','Restore','Doctor','Original')]
   [string]$Action='Open',
   [ValidateSet('Ask','On','Off')][string]$Meter='Ask',
   [string]$ImageFile,
@@ -14,8 +14,9 @@ $ErrorActionPreference='Stop'
 # pipeline then returns no digest. Decide before loading the desktop modules.
 if($WhatIfPreference -or $Action -notin 'Doctor','Check'){
   $operation=switch($Action){
-    'Restore' {'退出独立主题窗口'}
-    'Settings' {'设置额度显示'}
+    'Original' {'使用本机原版 ChatGPT 配置启动主题'}
+    'Restore' {'暂停工作区主题或退出独立窗口'}
+    'Settings' {'设置启动方式和额度显示'}
     'Doctor' {'检查运行环境'}
     'Check' {'验证主题状态'}
     'Apply' {'导入壁纸并加载主题'}
@@ -31,15 +32,34 @@ $env:NODE_USE_ENV_PROXY=''
 . (Join-Path $PSScriptRoot 'Windows.ps1')
 . (Join-Path $PSScriptRoot 'Theme.ps1')
 . (Join-Path $PSScriptRoot 'Session.ps1')
+. (Join-Path $PSScriptRoot 'Instances.ps1')
+. (Join-Path $PSScriptRoot 'Workspace.ps1')
 $root=Split-Path -Parent $PSScriptRoot
 $templates=Join-Path $root 'themes'
 $cache=Join-Path $env:LOCALAPPDATA 'LeafVein'
 $managed=Join-Path $cache 'profile'
 $active=Join-Path $cache 'active'
 $pref=Join-Path $cache 'consent-v1.txt'
+$modePath=Join-Path $cache 'launch-mode-v1.txt'
 $record=Join-Path $cache 'running.json'
 $port=9437
 $injector=Join-Path $PSScriptRoot 'scripts\injector.mjs'
+if($Action -eq 'Original'){
+  if($ImageFile){throw '仅 Apply 可指定图片。'}
+  if($ExpectedOwner){throw 'Original 不支持指定独立窗口归属。'}
+  if($Meter -ne 'Ask'){throw 'Original 不修改已保存的额度设置。'}
+  foreach($nativeFile in @(
+    (Join-Path $PSScriptRoot 'Native.ps1'),
+    (Join-Path $PSScriptRoot 'scripts\native-pipe.mjs'),
+    (Join-Path $PSScriptRoot 'scripts\native-session.mjs'),
+    (Join-Path $root 'native-preferences.json')
+  )){
+    Assert-DreamSkinNoReparseComponents $nativeFile
+    if(![IO.File]::Exists($nativeFile)){
+      throw '此目录未包含本机原版入口所需组件，无法使用 Original 模式。标准独立版仍可正常使用。'
+    }
+  }
+}
 
 function Get-LeafNode {
   $node=Join-Path $root 'runtime\node.exe'
@@ -69,10 +89,9 @@ function Read-LeafState {
   return $st
 }
 function Show-LeafQuestion($text,$buttons){
-  Add-Type -AssemblyName System.Windows.Forms
-  $initial=if($buttons -eq 'YesNo'){'Button2'}else{'Button1'}
-  return [System.Windows.Forms.MessageBox]::Show($text,'LeafVein',[System.Windows.Forms.MessageBoxButtons]$buttons,
-    [System.Windows.Forms.MessageBoxIcon]::Information,[System.Windows.Forms.MessageBoxDefaultButton]$initial)
+  . (Join-Path $PSScriptRoot 'Rhine.ps1')
+  if($buttons -ne 'YesNo'){throw '无法确认操作，已停止。'}
+  Show-LeafNotice -Heading '强制结束独立窗口？' -Text $text -Kind Warning -Confirm '强制结束' -Cancel '保留窗口'
 }
 function Test-LeafRender($identity,[switch]$Starting,[ref]$Waiting){
   # A cold app can replace its initial surface while the theme attaches.
@@ -108,7 +127,42 @@ function Select-LeafImage {
   } finally { $d.Dispose() }
 }
 
-Assert-DreamSkinNoReparseComponents $managed
+function Save-LeafLaunchChoice {
+  if($AcknowledgeLocalDebugging -or $ExpectedOwner){return}
+  if($saved -cne $Meter){Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))}
+  if($priorMode -cne $mode){Write-LeafBytes $modePath ([Text.Encoding]::ASCII.GetBytes($mode))}
+  if($makeShortcut){
+    try {
+      . (Join-Path $PSScriptRoot 'Shortcuts.ps1')
+      Add-LeafDesktopShortcut (Get-LeafShortcutContext)
+    } catch {
+      $reason=$_.Exception.Message
+      . (Join-Path $PSScriptRoot 'Rhine.ps1')
+      [void](Show-LeafNotice -Heading '叶脉已打开，未新建桌面入口' -Text (
+        $reason+[Environment]::NewLine+'可在对话栏右下角的双环 → 启动快捷方式里管理。'))
+    }
+  }
+}
+
+function Start-LeafTray($App){
+  try {
+    $tray=Join-Path $PSScriptRoot 'LeafVein.Tray.exe'
+    Assert-DreamSkinNoReparseComponents $tray
+    if(![IO.File]::Exists($tray)){throw 'Tray is not built'}
+    $client=Get-Process -Id $App.ProcessId -ErrorAction Stop
+    try {
+      Assert-LeafSingleInstance $codex $App
+      $owner=Get-LeafOwnerKey $client
+      $helper=Start-Process -FilePath $tray -ArgumentList $owner -WindowStyle Hidden -PassThru -ErrorAction Stop
+      try {
+        if($helper.WaitForExit(300) -and $helper.ExitCode -ne 0){throw 'Tray failed'}
+      } finally {$helper.Dispose()}
+    } finally {$client.Dispose()}
+  } catch {
+    Write-Warning '独立窗口托盘不可用。请用 Start.cmd 唤回，从 ChatGPT 托盘正常退出，或用 Restore.cmd 检查。'
+  }
+}
+
 $codex=Get-DreamSkinCodexInstall
 if($codex.AppUserModelId -cne 'OpenAI.Codex_2p2nqsd0c76g0!App' -or
     (Get-AuthenticodeSignature -LiteralPath $codex.Executable).Status -ne 'Valid'){throw '无法验证商店应用与签名。'}
@@ -117,9 +171,92 @@ $held=$false
 try {
   try {$held=$lock.WaitOne(0)} catch [Threading.AbandonedMutexException] {$held=$true}
   if(!$held){throw 'LeafVein 正在处理另一个操作，请稍后重试。'}
+  if($Action -eq 'Original'){
+    . (Join-Path $PSScriptRoot 'Native.ps1')
+    Open-LeafOriginal
+    return
+  }
+  if($ImageFile -and $Action -ne 'Apply'){throw '仅 Apply 可指定图片。'}
+  if($ExpectedOwner -and $Action -notin 'Open','Restore'){throw '无效的托盘操作。'}
+  Assert-DreamSkinNoReparseComponents $modePath
+  $priorMode=$null
+  if([IO.File]::Exists($modePath)){
+    $value=[IO.File]::ReadAllText($modePath).Trim()
+    if($value -cin 'Workspace','Isolated'){$priorMode=$value}
+  }
+  $mode=$priorMode
+  $makeShortcut=$false
+  $saved=$null
+  $choice=$null
+  if($ExpectedOwner){
+    # A tray operation must never fall through to a different launch mode.
+    $mode='Isolated'
+  }elseif($Action -in 'Open','Apply','Default','Settings'){
+    if($Action -eq 'Settings'){Assert-LeafSingleInstance $codex}
+    if($Action -eq 'Apply' -and !$ImageFile){$ImageFile=Select-LeafImage;if(!$ImageFile){return}}
+    Assert-DreamSkinNoReparseComponents $pref
+    if([IO.File]::Exists($pref)){
+      $saved=[IO.File]::ReadAllText($pref).Trim()
+      if($Meter -eq 'Ask' -and $saved -in 'On','Off'){$Meter=$saved}
+    }
+    if($AcknowledgeLocalDebugging -and $Action -ne 'Settings' -and $Meter -ne 'Ask'){
+      # Historical, noninteractive developer invocations authorize ONLY the
+      # isolated profile. They do not change or infer the user's mode.
+      $mode='Isolated'
+    }elseif(!$mode -or $Action -eq 'Settings' -or $Meter -eq 'Ask' -or $saved -notin 'On','Off'){
+      . (Join-Path $PSScriptRoot 'Welcome.ps1')
+      $initial=if($mode){$mode}else{'Workspace'}
+      $choice=Show-LeafWelcome $Action ($saved -eq 'On') $initial
+      if(!$choice){return}
+      if($choice.Mode -cnotin 'Workspace','Isolated' -or $choice.Meter -cnotin 'On','Off'){throw '无效的启动选择。'}
+      $mode=$choice.Mode
+      $Meter=$choice.Meter
+      $makeShortcut=$choice.Shortcut
+    }
+    # A running watcher keeps the quota consent it was started with.
+    # Never persist changed or renewed consent while reusing that watcher.
+    if($choice -or (!$AcknowledgeLocalDebugging -and $Meter -ine $saved)){
+      Assert-LeafSingleInstance $codex
+    }
+    if($Action -eq 'Settings'){
+      [void][IO.Directory]::CreateDirectory($cache)
+      Save-LeafLaunchChoice
+      Write-Host '设置已保存。下次打开叶脉时生效。'
+      return
+    }
+  }
+  if($mode -eq 'Workspace'){
+    if($Action -eq 'Doctor'){
+      $node=Get-LeafNode
+      $paths=Get-LeafWorkspacePaths
+      $apps=@(Get-LeafAppRoots $codex)
+      $own=$apps.Count -eq 1 -and (Test-LeafWorkspaceOwner $apps[0] (Read-LeafWorkspaceStatus $paths.Status) $node $paths.Script $codex)
+      [pscustomobject]@{App=$codex.Version;Node=(& $node --version);Mode=$mode;Port=$null;OwnWindow=$own;QuotaAvailable=[bool](Get-LeafVeinUsageClient $codex);Artwork=(Test-Path -LiteralPath (Join-Path $templates 'background.png'))}
+      return
+    }
+    Invoke-LeafWorkspace $Action $Meter $ImageFile
+    if($Action -in 'Open','Apply','Default'){Save-LeafLaunchChoice}
+    return
+  }
+  # Check/Restore from installations with no mode record keep the old
+  # isolated recovery path. Never start a client as part of diagnostics.
+  Assert-DreamSkinNoReparseComponents $managed
   $target=Get-ProfileOwner
-  if($ExpectedOwner -and (!$target -or (Get-LeafOwnerKey (Get-Process -Id $target.ProcessId)) -cne $ExpectedOwner)){
-    throw '原来的叶脉窗口已退出，未操作其他窗口。'
+  if($ExpectedOwner){
+    if(!$target){throw '原来的叶脉窗口已退出，未操作其他窗口。'}
+    $client=Get-Process -Id $target.ProcessId -ErrorAction Stop
+    try {
+      if((Get-LeafOwnerKey $client) -cne $ExpectedOwner){throw '原来的叶脉窗口已退出，未操作其他窗口。'}
+    } finally {$client.Dispose()}
+    $recorded=Read-LeafState
+    if(!$recorded -or $recorded.injectorPath -ine $injector){throw '此窗口不属于当前叶脉目录。'}
+    $confirmed=Get-LeafIdentity $target -OwnerOnly
+    if(!$confirmed -or $confirmed.BrowserId -cne $recorded.browserId){throw '原来的独立窗口已变化。'}
+    if($Action -eq 'Open'){
+      Assert-LeafSingleInstance $codex $target
+      $null=Open-LeafWindow $target (Get-LeafIsolatedArguments)
+      return
+    }
   }
   if($Action -eq 'Restore'){
     if($target -and !(Stop-LeafWindow $target)){
@@ -171,32 +308,13 @@ try {
     Write-Host '已验证 LeafVein 页面、资源和版本。'
     return
   }
-  if($Action -eq 'Apply' -and !$ImageFile){$ImageFile=Select-LeafImage;if(!$ImageFile){return}}
-  if($ImageFile -and $Action -ne 'Apply'){throw '仅 Apply 可指定图片。'}
-  if($Action -eq 'Settings' -and $target){throw '请先从 ChatGPT 原生托盘退出独立实例，再设置额度开关。'}
-  Assert-DreamSkinNoReparseComponents $pref
-  if($Meter -eq 'Ask' -and $Action -ne 'Settings' -and [IO.File]::Exists($pref)){
-    $value=[IO.File]::ReadAllText($pref).Trim()
-    if($value -in 'On','Off'){$Meter=$value}
-  }
-  if($Meter -eq 'Ask' -or (!$AcknowledgeLocalDebugging -and ![IO.File]::Exists($pref))){
-    $question='这会打开独立的 ChatGPT 主题窗口。窗口开启时，本机其他程序可能通过 127.0.0.1:9437 读取或控制页面。用完请从 ChatGPT 原生托盘退出。'
-    $question+=[Environment]::NewLine+[Environment]::NewLine+'允许叶脉用本机已登录的 Codex CLI 查询剩余额度吗？选“是”允许查询，选“否”不查询，选“取消”退出。以后可用 Settings.cmd 更改。输出测速需在叶脉设置里单独开启。'
-    $answer=Show-LeafQuestion $question 'YesNoCancel'
-    if($answer -eq 'Cancel'){return}
-    $Meter=if($answer -eq 'Yes'){'On'}else{'Off'}
-  }
+  Assert-LeafSingleInstance $codex $target
   [void][IO.Directory]::CreateDirectory($cache)
-  if($Action -eq 'Settings'){
-    Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))
-    Write-Host '设置已保存。请运行 Start.cmd。'
-    return
-  }
   $previous=Read-LeafState
   if($target -and $previous -and $previous.injectorPath -ine $injector){
     throw '另一份 LeafVein 正在运行，请先保存工作并从 ChatGPT 原生托盘退出。'
   }
-  $argsApp=@('--remote-debugging-address=127.0.0.1',"--remote-debugging-port=$port","--user-data-dir=$managed")
+  $argsApp=Get-LeafIsolatedArguments
   $id=$null
   $coldOpen=(!$target -and $Action -eq 'Open')
   # Bringing an already verified window forward needs no assets or CLI.
@@ -216,12 +334,13 @@ try {
     $tone=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
     $meta=& $node $injector --check-payload --theme-dir $active
     if($LASTEXITCODE -ne 0 -or !(($meta -join '')|ConvertFrom-Json).pass){throw '主题资源验证失败。'}
-    # An explicit, non-interactive test run never consents on behalf of the next user.
-    if(!$AcknowledgeLocalDebugging){Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))}
     [void][IO.Directory]::CreateDirectory($managed)
     # The verified client can start while the optional quota reader is
     # checked. Only the watcher needs its path, and only after verification.
-    if(!$target){$launchId=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp}
+    if(!$target){
+      Assert-LeafSingleInstance $codex
+      $launchId=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
+    }
     if($worker){
       try {$cli=$worker.EndInvoke($signatureJob) | Select-Object -First 1}
       catch {$cli=$null}
@@ -237,8 +356,7 @@ try {
       do {
         if($launched.WaitForExit(100)){
           if($launched.ExitCode -ne 0){throw 'ChatGPT 在启动期间异常退出，未启动主题助手。'}
-          Write-Host 'ChatGPT 已关闭，未启动主题助手。'
-          return
+          throw '未建立独立窗口。ChatGPT 已关闭或启动请求被其他实例接收，未启动主题助手。'
         }
         if(Test-DreamSkinPortAvailable $port){continue}
         $target=Get-ProfileOwner
@@ -253,6 +371,7 @@ try {
     if(!$fresh -or $fresh.BrowserId -cne $id.BrowserId){throw '主题窗口已改变，请重试。'}
   }
   if(!$id){throw '没有可验证的主题窗口。请运行 Restore.cmd 检查并关闭独立窗口。'}
+  Assert-LeafSingleInstance $codex $target
   $reuse=$previous -and $previous.browserId -ceq $id.BrowserId -and
     (Get-DreamSkinProcessStartedAt $previous.injectorPid) -ceq $previous.injectorStartedAt
   if(!$reuse){
@@ -267,6 +386,7 @@ try {
     if(!$new.injectorStartedAt){throw '主题助手未启动，请运行 Restore.cmd。'}
     Write-LeafBytes $record ([Text.Encoding]::UTF8.GetBytes(($new|ConvertTo-Json -Compress)))
   }
+  Start-LeafTray $target
   # Apply the taskbar property while the watcher prepares the first frame.
   try {Set-LeafTaskbarIdentity $target -Starting:$coldOpen}
   catch {Write-Warning ("未能确认任务栏图标。"+$_.Exception.Message)}
@@ -274,15 +394,16 @@ try {
   $verified=Test-LeafRender $id -Starting:$coldOpen -Waiting ([ref]$waiting)
   if($waiting -and $Action -eq 'Open'){
     $running=if($reuse){$previous}else{$new}
-    if((Get-DreamSkinProcessStartedAt $running.injectorPid) -ceq $running.injectorStartedAt){
-      Write-Host '请在 ChatGPT 窗口完成登录或初始设置。进入工作区后，叶脉会自动加载。'
-      return
+    if((Get-DreamSkinProcessStartedAt $running.injectorPid) -cne $running.injectorStartedAt){
+      throw '登录前主题助手已退出，请从 ChatGPT 托盘退出后重试。'
     }
-  }
-  if(!$verified -or (!$reuse -and $job.HasExited)){
+    Write-Host '请在 ChatGPT 窗口完成登录或初始设置。进入工作区后，叶脉会自动加载。'
+  } elseif(!$verified -or (!$reuse -and $job.HasExited)){
     throw '没有确认显示效果。请检查主题窗口，必要时运行 Restore.cmd。日常应用保持原样。'
+  } else {
+    Write-Host '已启用独立窗口。可用「叶脉 · 独立窗口」托盘或 Start.cmd 唤回。正常退出请使用 ChatGPT 托盘。'
   }
-  Write-Host '已启用 LeafVein。退出请使用 ChatGPT 原生托盘，无法退出时可运行 Restore.cmd。'
+  Save-LeafLaunchChoice
 } finally {
   if($held){$lock.ReleaseMutex()}
   $lock.Dispose()

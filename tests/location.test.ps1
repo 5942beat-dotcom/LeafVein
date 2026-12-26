@@ -1,6 +1,6 @@
-﻿# Windows PowerShell 5.1. Inspect the actual forms and WinRT task adapter
+﻿# Windows PowerShell 5.1. Inspect the WPF dialogs and WinRT task adapter
 # without a live position request or a desktop permission prompt.
-param([string]$Root=(Split-Path $PSScriptRoot -Parent),[switch]$HiddenHostProbe)
+param([string]$Root=(Split-Path $PSScriptRoot -Parent),[switch]$HiddenHostProbe,[switch]$SimulateClick)
 $ErrorActionPreference='Stop'
 . (Join-Path $Root 'engine\LocationDialog.ps1') -Inspect
 
@@ -20,19 +20,40 @@ function Request-LeafPositionOnce($State){
   New-TestValue @{Coordinate=@{Point=@{Position=@{Latitude=26.075302;Longitude=119.306239}};Accuracy=100}}
 }
 $accessCalls=$positionCalls=0
+if($SimulateClick){
+  # Run on an isolated desktop. UI events are real; both OS calls above are stubs.
+  $permission='Allowed'
+  $form=New-LeafLocationDialog $false
+  try {
+    $form.Opacity=0
+    $form.Add_ContentRendered({
+      $this.Tag.initialFocus=$this.Tag.cancel.IsKeyboardFocused
+      $this.Tag.allow.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+      if($this.Tag.phase -ne 'permission'){$this.Close()}
+    })
+    [void]$form.ShowDialog()
+    Assert-LocationTest ($form.Tag.initialFocus -and $accessCalls -eq 1 -and $positionCalls -eq 1) 'Allow did not reach the mock provider once'
+    Assert-LocationTest ($form.Tag.result.status -eq 'ok' -and !$form.Tag.timer.IsEnabled) 'Dispatch timer did not finish'
+    'PASS WPF permission click and simulated location'
+  }finally{Close-LeafLocationDialog $form}
+  return
+}
 if($HiddenHostProbe){
   # Match the production taskbar setting. Hiding the taskbar button creates
   # another owner HWND and can accidentally absorb the hidden first show.
   $form=New-LeafLocationDialog $true
   try{
     $form.Opacity=0
-    $form.Tag.allow.Enabled=$false
-    $form.Add_Shown({
-      $this.Tag.native=[LeafVein.DialogWindow]::IsWindowVisible($this.Handle)
-      $this.Tag.cancel.PerformClick()
+    $form.Tag.allow.IsEnabled=$false
+    $form.Add_ContentRendered({
+      $this.Tag.native=[LeafVein.DialogWindow]::IsWindowVisible([Windows.Interop.WindowInteropHelper]::new($this).Handle)
+      $this.Tag.initialFocus=$this.Tag.cancel.IsKeyboardFocused
+      $this.Close()
     })
     [void]$form.ShowDialog()
     Assert-LocationTest ($form.Tag.native -and $form.Tag.result.status -eq 'cancelled') 'Native HWND hidden by console startup'
+    Assert-LocationTest $form.Tag.initialFocus 'Default keyboard focus should be on refusal'
+    Assert-LocationTest (!$form.Tag.timer.IsEnabled -and $form.Tag.cancelSource.IsCancellationRequested) 'Closed request left pending'
     Assert-LocationTest (!$accessCalls -and !$positionCalls) 'Prompt opened without a grant'
     'PASS native consent window'
   }finally{Close-LeafLocationDialog $form}
@@ -42,14 +63,14 @@ foreach($night in $true,$false){
   $form=New-LeafLocationDialog $night
   try{
     $state=$form.Tag
-    Assert-LocationTest ($form.Text -eq '叶脉定位' -and $form.ShowInTaskbar) 'Picker title and task switcher'
-    $area=[Drawing.Rectangle]::new(-1920,-80,1920,1040)
-    $point=Get-LeafDialogOrigin $area ([Drawing.Size]::new(480,280))
+    Assert-LocationTest ($form.Title -eq '叶脉定位' -and $form.ShowInTaskbar) 'Picker title and task switcher'
+    $area=[Windows.Rect]::new(-1920,-80,1920,1040)
+    $point=Get-LeafDialogOrigin $area ([Windows.Size]::new(480,280))
     Assert-LocationTest ($point.X -eq -1200 -and $point.Y -eq 300) 'Secondary monitor work area'
-    $small=[Drawing.Rectangle]::new(240,32,400,210)
-    Assert-LocationTest ((Get-LeafDialogOrigin $small ([Drawing.Size]::new(480,280))) -eq $small.Location) 'Keep title bar reachable'
+    $small=[Windows.Rect]::new(240,32,400,210)
+    Assert-LocationTest ((Get-LeafDialogOrigin $small ([Windows.Size]::new(480,280))) -eq $small.Location) 'Keep title bar reachable'
     Assert-LocationTest ($state.phase -eq 'prompt' -and $state.result.status -eq 'cancelled') 'Default consent'
-    Assert-LocationTest ($form.CancelButton -eq $state.cancel -and $form.AcceptButton -ne $state.allow) 'Implicit consent'
+    Assert-LocationTest ($state.cancel.IsCancel -and !$state.allow.IsDefault -and [Windows.Input.FocusManager]::GetFocusedElement($form) -eq $state.cancel) 'Implicit consent'
     Assert-LocationTest ($state.timer.Tag -eq $state) 'Missing timer state'
     Start-LeafLocationConsent $state
     Assert-LocationTest (!$state.task -and !$accessCalls) 'Hidden dialog may not request access'
@@ -63,7 +84,7 @@ Assert-LocationTest ($job.Wait(4000) -and $job.GetAwaiter().GetResult().Path -ie
 
 foreach($permission in 'Denied','Unspecified','Allowed','Expired'){
   $accessCalls=$positionCalls=0
-  $window=[pscustomobject]@{ContainsFocus=$true;TopMost=$true;Closed=$false}
+  $window=[pscustomobject]@{IsActive=$true;IsKeyboardFocusWithin=$true;TopMost=$true;Closed=$false}
   Add-Member -InputObject $window -MemberType ScriptMethod -Name Close -Value {$this.Closed=$true}
   $state=@{form=$window;allow=@{};cancel=@{};note=@{};phase='prompt';clock=[Diagnostics.Stopwatch]::new();limit=90}
   if($permission -eq 'Expired'){
@@ -72,6 +93,13 @@ foreach($permission in 'Denied','Unspecified','Allowed','Expired'){
     Assert-LocationTest ($state.result.status -eq 'timeout' -and !$accessCalls -and !$positionCalls) 'Timed out prompt'
     continue
   }
+  $window.IsKeyboardFocusWithin=$false
+  Start-LeafLocationConsent $state
+  $window.IsKeyboardFocusWithin=$true
+  $window.IsActive=$false
+  Start-LeafLocationConsent $state
+  Assert-LocationTest (!$accessCalls -and !$positionCalls) 'Background dialog may not request access'
+  $window.IsActive=$true
   Start-LeafLocationConsent $state
   Start-LeafLocationConsent $state
   Assert-LocationTest (!$window.TopMost) 'Windows consent cannot be covered'

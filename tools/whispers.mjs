@@ -4,11 +4,13 @@ import { lstat, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const source = dirname(dirname(fileURLToPath(import.meta.url)));
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const [target, recordings, option] = process.argv.slice(2);
 const voiced = recordings !== '--captions';
-if (!target || !recordings || (option && option !== '--enabled')) {
-  throw Error('Usage: node tools/whispers.mjs <staged-desktop> <recordings|--captions> [--enabled]');
+const trilingual = option === '--trilingual';
+const source = trilingual ? join(root, 'editions/Trilingual') : root;
+if (!target || !recordings || (option && !['--enabled','--trilingual'].includes(option)) || (trilingual && !voiced)) {
+  throw Error('Usage: node tools/whispers.mjs <staged-desktop> <recordings|--captions> [--enabled|--trilingual]');
 }
 const template = 'engine/assets/renderer-inject.js';
 const output = join(target, template);
@@ -35,12 +37,22 @@ const lines = [
   ['pause',    '烦恼', '要是有烦心事，', '先放一放吧。', 2250],
   ['break',    '放松', '好好休息哦。']
 ];
-const clips = [];
-for (const [id, name, first, second, cue] of lines) {
-  const caption = {name, first, second, cue};
+async function makeClips(lang) {
+ const clips=[];
+ const folder=trilingual?join(recordings,lang):recordings;
+ const localized=lang!=='ja';
+ const cues=localized?JSON.parse(await readFile(join(folder,'cues.json'),'utf8')):null;
+ if(localized&&(!cues||Object.keys(cues).length!==lines.length))throw Error('Expected eight cues for '+lang);
+ const validLine=s=>typeof s==='string'&&s.trim().length>0&&s.length<=32&&!/[<>\x00-\x1f]/.test(s);
+ for (const [id, name, first, second, cue] of lines) {
+  const line=localized?cues[id]:{first,second,cue};
+  if(!line||!validLine(line.first)||(line.second!=null
+      ? !validLine(line.second)||!Number.isInteger(line.cue)||line.cue<1||line.cue>8500
+      : line.cue!=null))throw Error('Invalid caption: '+lang+'/'+id);
+  const caption = {name, first:line.first, second:line.second, cue:line.cue};
   clips.push(caption);
   if (!voiced) continue;
-  const file = join(recordings, id + '.mp3');
+  const file = join(folder, id + '.mp3');
   const stat = await lstat(file);
   if (!stat.isFile() || stat.size < 1024 || stat.size > 128 * 1024) throw Error('Invalid clip: ' + name + ' (' + id + ')');
   const bytes = await readFile(file);
@@ -49,9 +61,16 @@ for (const [id, name, first, second, cue] of lines) {
     throw Error('Expected MPEG-1 Layer III: ' + id);
   }
   caption.mp3 = bytes.toString('base64');
+ }
+ return clips;
 }
+const pack={enabled:option==='--enabled',voiced};
+if(trilingual){
+  pack.languages={};
+  for(const lang of ['ja','zh','en'])pack.languages[lang]=await makeClips(lang);
+}else pack.clips=await makeClips('ja');
 const module = await readFile(join(source, 'studio/whispers.js'), 'utf8');
 const slot = 'null /* LEAFVEIN_SPEECH */';
 if (module.split(slot).length !== 2) throw Error('Unexpected speech template.');
-const script = module.replace(slot, () => JSON.stringify({enabled:option === '--enabled', voiced, clips}));
+const script = module.replace(slot, () => JSON.stringify(pack));
 await writeFile(output, original.replace(marker, () => marker + '\n' + script));

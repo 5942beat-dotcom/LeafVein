@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="46" viewBox="0 0 154 46" role="img" aria-labelledby="title">
+  <title id="title">下载 Windows x64 日配版</title>
+  <rect x=".5" y=".5" width="153" height="45" rx="9" fill="#f2ede0" stroke="#d6b87b"/>
+  <path d="M13 21v4m4-8v12m4-16v20m4-14v8m4-6v4" stroke="#a86c25" stroke-width="1.8" stroke-linecap="round"/>
+  <text x="88" y="28" text-anchor="middle" font-family="Segoe UI,Arial,Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-size="14" font-weight="600" fill="#242620">下载日配版</text>
+</svg>

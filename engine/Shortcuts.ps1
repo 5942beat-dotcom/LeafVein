@@ -1,5 +1,23 @@
-﻿# Loaded only by ShortcutDialog.ps1. Never inspect or change links on ordinary startup.
+﻿# Loaded by the shortcut manager or after explicit opt-in on first launch.
+function Test-LeafOriginalContext($Context){
+  [bool]($Context -and $Context.PSObject.Properties['Original'] -and $Context.Original)
+}
+
+function Assert-LeafOriginalPackage([string]$BaseDir){
+  if(!$BaseDir){throw '无法确定本机原版入口目录。'}
+  foreach($rel in 'engine\Desktop.ps1','engine\Native.ps1','engine\scripts\native-pipe.mjs','engine\scripts\native-session.mjs','native-preferences.json'){
+    $item=Join-Path $BaseDir $rel
+    Assert-DreamSkinNoReparseComponents $item
+    if(![IO.File]::Exists($item)){
+      throw '此目录未包含本机原版入口所需组件，无法管理 Original 快捷方式。'
+    }
+  }
+}
+
 function Get-LeafShortcutContext {
+  param([switch]$Original)
+  $baseDir=Split-Path -Parent $PSScriptRoot
+  if($Original){Assert-LeafOriginalPackage $baseDir}
   $exe=$null
   try {
     $app=Get-DreamSkinCodexInstall
@@ -10,11 +28,12 @@ function Get-LeafShortcutContext {
     }
   } catch { } # An existing LeafVein link can still be removed without the app.
   [pscustomobject]@{
+    Original=[bool]$Original
     Desktop=[Environment]::GetFolderPath('DesktopDirectory')
     Programs=[Environment]::GetFolderPath('Programs')
     Startup=[Environment]::GetFolderPath('Startup','DoNotVerify')
     Store=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'LeafVein\shortcuts-v1'
-    Launcher=Join-Path (Split-Path -Parent $PSScriptRoot) 'Start.cmd'
+    Launcher=Join-Path $baseDir 'Start.cmd'
     Executable=$exe
   }
 }
@@ -33,28 +52,39 @@ function Read-LeafLinkFile($Path,$Limit=1048576){
   return ,([IO.File]::ReadAllBytes($Path))
 }
 
+function Get-LeafLinkDescription($Context){
+  if(Test-LeafOriginalContext $Context){return 'LeafVein · ChatGPT 原版配置'}
+  return 'LeafVein · 叶脉主题'
+}
+
 function Get-LeafLinkTarget($Context){
   # Launcher remains the stable package identity for existing v1 backups.
+  $isOriginal=Test-LeafOriginalContext $Context
   $dir=[IO.Path]::GetDirectoryName($Context.Launcher)
+  if($isOriginal){Assert-LeafOriginalPackage $dir}
   $entry=Join-Path $dir 'engine\Desktop.ps1'
   Assert-DreamSkinNoReparseComponents $entry
   if([IO.File]::Exists($entry)){
     $hostPath=Join-Path ([Environment]::GetFolderPath('System')) 'WindowsPowerShell\v1.0\powershell.exe'
     if(![IO.File]::Exists($hostPath)){throw '找不到 Windows PowerShell。'}
+    $mode=if($isOriginal){' -Action Original'}else{''}
     return [pscustomobject]@{
-      Target=$hostPath; Arguments='-NoLogo -NoProfile -STA -WindowStyle Hidden -File "'+$entry+'"'
+      Target=$hostPath; Arguments='-NoLogo -NoProfile -STA -WindowStyle Hidden -File "'+$entry+'"'+$mode
       Entry=$entry; WindowStyle=7
     }
   }
+  if($isOriginal){throw '本机试用启动脚本不存在。'}
   [pscustomobject]@{Target=$Context.Launcher;Arguments='';Entry=$Context.Launcher;WindowStyle=1}
 }
 
 function Get-LeafLinkType($Context,$Path){
+  $isOriginal=Test-LeafOriginalContext $Context
   $link=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)
   $target=[string]$link.TargetPath
   $arg=[string]$link.Arguments
-  if($link.Description -ceq 'LeafVein · 叶脉独立主题窗口'){
-    if($target -ieq $Context.Launcher -and !$arg){return 'LeafVein'}
+  if($link.Description -ceq (Get-LeafLinkDescription $Context) -or
+     (!$isOriginal -and $link.Description -ceq 'LeafVein · 叶脉独立主题窗口')){
+    if(!$isOriginal -and $target -ieq $Context.Launcher -and !$arg){return 'LeafVein'}
     $spec=Get-LeafLinkTarget $Context
     if($target -ieq $spec.Target -and $arg -ceq $spec.Arguments){return 'LeafVein'}
     return
@@ -93,6 +123,9 @@ function Get-LeafShortcut($Context,[string]$Key){
     Path=''; Record=$record; Digest=''; RecordDigest=''; Original=$null
   }
   try {
+    if(Test-LeafOriginalContext $Context){
+      Assert-LeafOriginalPackage ([IO.Path]::GetDirectoryName([string]$Context.Launcher))
+    }
     if(!$folder -or ![IO.Directory]::Exists($folder) -or !$Context.Startup -or
        ($folder.TrimEnd('\')+'\').StartsWith($Context.Startup.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
       throw '系统目录不可用，或指向登录启动目录。'
@@ -104,12 +137,33 @@ function Get-LeafShortcut($Context,[string]$Key){
       $data=Read-LeafLinkFile $record 2097152
       $row.RecordDigest=Get-LeafLinkDigest $data
       $saved=[Text.Encoding]::UTF8.GetString($data) | ConvertFrom-Json -ErrorAction Stop
-      if($saved.Version -ne 1 -or $saved.Path -ine $row.Path -or $saved.Launcher -ine $Context.Launcher){
-        throw '入口位置或叶脉目录已改变。请在原位置还原。'
+      if($saved.Version -ne 1){
+        throw '管理记录版本不受支持，已保留原备份。'
+      }
+      if($saved.Path -ine $row.Path){
+        throw '快捷方式位置与原记录不一致，已保留原备份。请回到原位置核对并还原。'
+      }
+      if($saved.Launcher -ine $Context.Launcher){
+        $oldDir=if($saved.Launcher){[IO.Path]::GetDirectoryName([string]$saved.Launcher)}else{''}
+        $actionName=if($dedicated){'移除'}else{'还原'}
+        if($oldDir){
+          throw ('此入口当前由旧目录管理，叶脉不会自动改写。请先打开旧目录的 Shortcut.cmd '+$actionName+'旧入口，再回到当前版本设置。'+[Environment]::NewLine+'旧目录：'+$oldDir)
+        }
+        throw ('此入口当前由其他叶脉目录管理，叶脉不会自动改写。请先回原目录运行 Shortcut.cmd '+$actionName+'旧入口。')
       }
       if(![IO.File]::Exists($row.Path)){throw '入口已被移走或删除，原备份已保留。'}
       $row.Digest=Get-LeafLinkDigest (Read-LeafLinkFile $row.Path)
       if($row.Digest -cne $saved.Digest -or (Get-LeafLinkType $Context $row.Path) -cne 'LeafVein'){
+        if($row.Digest -ceq $saved.Digest){
+          $existingDesc=[string]((New-Object -ComObject WScript.Shell).CreateShortcut($row.Path)).Description
+          $isOriginal=Test-LeafOriginalContext $Context
+          if($isOriginal -and $existingDesc -cin 'LeafVein · 叶脉独立主题窗口','LeafVein · 叶脉主题'){
+            throw '此入口当前由独立版管理，原版模式不会接管或修改它。请先在独立版 Shortcut.cmd 中还原或移除。'
+          }
+          if(!$isOriginal -and $existingDesc -ceq 'LeafVein · ChatGPT 原版配置'){
+            throw '此入口当前由原版配置模式管理，独立版不会接管或修改它。请先在原版快捷方式设置中还原或移除。'
+          }
+        }
         throw '入口已被改动，叶脉不会覆盖或删除它。'
       }
       if($dedicated){
@@ -167,7 +221,7 @@ function Invoke-LeafShortcut($Context,$Selection){
       $link.WindowStyle=$spec.WindowStyle
       $link.WorkingDirectory=[IO.Path]::GetDirectoryName($Context.Launcher)
       $link.IconLocation="$($Context.Executable),0"
-      $link.Description='LeafVein · 叶脉独立主题窗口'
+      $link.Description=Get-LeafLinkDescription $Context
       $link.Save()
       if((Get-LeafLinkType $Context $temp) -cne 'LeafVein'){throw '无法校验新快捷方式。'}
       $saved=@{
@@ -209,4 +263,13 @@ function Invoke-LeafShortcut($Context,$Selection){
       if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}
     }
   }
+}
+
+# First launch may only create the separate desktop entry. Never replace or
+# retarget an existing link, even if the user already owns the filename.
+function Add-LeafDesktopShortcut($Context){
+  $item=Get-LeafShortcut $Context 'Desktop-LeafVein'
+  if($item.Action -eq 'Remove'){return} # Already points to this package.
+  if($item.Action -ne 'Create'){throw $item.Reason}
+  Invoke-LeafShortcut $Context $item
 }

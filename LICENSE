@@ -1,21 +1,66 @@
-MIT License
+叶脉 LeafVein 禁止有偿再分发许可协议 1.0
+LeafVein No Paid Redistribution License 1.0
 
 Copyright (c) 2026 5942beat-dotcom and LeafVein contributors
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+首次采用本协议的是 LeafVein 0.4.0 β3 许可修订发行（Git 标签 v0.4.0-beta.3-license）。
+同号原发行 v0.4.0-beta.3 及更早发行的许可不变。请按标签与提交区分。
+项目主页 https://github.com/5942beat-dotcom/LeafVein
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+一、适用范围
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+“许可方”指有权授予本协议所列权利的相应权利人。“受许可内容”仅指本版或
+后续明确采用本协议的版本中，项目方有权按本协议授权的原创代码、文档及
+其他明确列入的原创内容。源文件、编译件、打包件和修改版中包含的这些内容
+均按本协议处理。仅因某项内容与本协议一同提供，不表示其受本协议约束。
+具体范围及例外见随附的 THIRD_PARTY_NOTICES.md。
+
+二、免费使用与分享
+
+在遵守本协议的条件下，许可方授予您全球范围、非独占、免许可费的权利，
+允许您使用、运行、复制、研究、修改受许可内容，以及免费分享、发布和
+再分发受许可内容及其修改版。个人、企业及其他组织均可用于办公、商业工作、
+内部部署和其他正常生产活动。您可以就自己的劳动、产品或服务收取报酬。
+仅因使用本软件完成工作，工作成果不受本协议约束。成果如包含受许可内容，
+其中该部分仍适用本协议。
+
+三、禁止有偿再分发
+
+未经相应权利人事先书面许可，不得直接或间接以金钱或其他对价为条件，
+向他人提供受许可内容或包含它的修改版的全部或部分。禁止的情形包括商品
+销售、转售、付费下载、付费会员或订阅权益、随付费产品或服务捆绑交付，
+以及其他有偿分发。即使标称免费或赠品，只要取得副本、下载资格或访问分发
+渠道须支付对价，仍属有偿分发。不得以改名、改包、代收费用等方式规避。
+本条不限制正常工作报酬或独立服务收费，前提是收费实际不以提供受许可内容
+为交易内容，且取得受许可内容无需为此付费。
+
+四、免费再分发的条件
+
+免费再分发时，须向接收者一同提供原版权声明、本协议全文及适用的第三方
+声明和许可全文。分发修改版时还须显著注明已作修改，并简述修改情况。
+不得冒充原作者、官方项目或官方发行版，也不得虚称获得认可、合作或背书。
+本协议仅就受许可内容授权，不授予使用任何商标或标志来表示认可的权利。
+
+五、历史版本、其他权利人与素材
+
+本协议不追溯。此前合法按 MIT 或其他许可授予的权利继续有效。只要遵守
+原许可，权利人已授予的使用、修改及再分发等权利不因停止下载、重新上传、
+改名、变更版本号、重新打包或本协议生效而丧失。可按原 MIT 许可使用的
+部分仍可依其条款使用，包括出售副本。历史 MIT 全文见 legal/leafvein-mit.txt。
+本协议不对您从其他有效许可独立取得的权利增加条件。
+
+第三方代码、数据及项目方无权另行许可的贡献继续适用其原有许可。不得修改
+或删除第三方版权声明及许可文本。对于另有许可的部分，按相应许可执行。
+游戏立绘、角色形象、标志、商标、壁纸、角色原声、表演、合成语音、音效、
+开屏短片及其中的素材等均不在本协议授权范围内。本协议不授予对这些素材
+的再分发权，免费分享也须另有合法依据。未取得授权的权利不因本协议产生。
+法律允许您无需许可行使的权利不受本协议限制。
+
+六、免责声明
+
+在适用法律允许的最大范围内，受许可内容按现状提供，许可方不就适销性、
+特定用途适用性、不侵权、可用性或无错误作明示或默示保证。对因使用或
+无法使用受许可内容产生的损失，许可方及贡献者仅在法律允许的范围内免责。
+本条不排除或限制依法不得排除或限制的责任。
+
+本协议为源码公开的自定义许可，不属于 MIT 许可或 OSI 认可的开源许可。

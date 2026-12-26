@@ -97,7 +97,14 @@ def check(page, fixture, payload):
     assert state()["landing"] == "new"
     off = state()
     ui("switch-preview").click()
-    assert plays() == ["pane"]*3 and state() == off
+    # The taller voice menu can cover the seam even at this resolution.
+    # Check the visible location, then test both extremes explicitly.
+    covered = page.evaluate("""()=>{
+        const dock=root.querySelector('.menu .dock').getBoundingClientRect();
+        const line=root.getElementById('lv-switch-track').getBoundingClientRect();
+        return dock.left<line.right && dock.right>line.left && dock.top<line.bottom && dock.bottom>line.top;
+    }""")
+    assert plays() == ["pane", "pane", "menu" if covered else "pane"] and state() == off
     ui("done").click()
     page.reload()
     page.evaluate(payload)
@@ -109,12 +116,15 @@ def check(page, fixture, payload):
     page.evaluate("select(2)")
     settle()
     assert not plays()
+    page.set_viewport_size({"width": 1920, "height": 1240})
+    settle()
     ui("trigger").click()
     ui("mode-trace").click()
     assert not ui("switch-motion").is_checked()
     ui("switch-motion").click()
     assert state() == {**off, "switchMotion": True, "mode": "trace"}
     ui("switch-preview").click()
+    assert plays() == ["pane"]
     ui("focus").click()
     assert page.evaluate("plays[0].animation.playState==='idle'")
     assert ui("switch-motion").is_disabled() and ui("switch-preview").is_disabled()

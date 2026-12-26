@@ -134,3 +134,25 @@ test('reject unknown selections, invalid tokens and removed files, then allow re
   f.request('short');
   assert.deepEqual(await sent,[id]);assert.deepEqual(calls,[f.short]);
 });
+
+test('language-specific openings transfer only the requested cut, even if missing',async t=>{
+  const f=await fixture(t);
+  for(const cut of ['short-zh','full-zh','short-en','full-en']){
+    const file=path.join(path.dirname(f.short),cut+'.mp4');
+    await fs.writeFile(file,f.bytes);
+    const sent=[];
+    const client={evaluate:async()=>({mode:cut,id})};
+    try{
+      await sendOpening(client,f.root,async(_session,clip)=>{sent.push(clip.mediaPath)});
+      assert.deepEqual(sent,[file]);
+    }finally{await fs.unlink(file)}
+    await sendOpening(client,f.root,async()=>sent.push('missing'));
+    assert.deepEqual(sent,[file]);
+  }
+  for(const mode of ['short-ja','full-fr','short-en/../short','short-zh.mp4',{},['short']]){
+    const client={evaluate:async()=>({mode,id})};
+    const sent=[];
+    await sendOpening(client,f.root,async()=>sent.push(mode));
+    assert.deepEqual(sent,[]);
+  }
+});

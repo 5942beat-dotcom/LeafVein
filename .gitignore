@@ -2,6 +2,10 @@
 /build/
 /runtime/
 /cinema/
+/audio/
+/engine/LeafVein.Tray.exe
+*.mp3
+*.mp4
 /engine/LeafVein.Audio.exe
 /.cache/
 /node_modules/

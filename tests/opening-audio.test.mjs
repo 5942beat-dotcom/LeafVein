@@ -22,7 +22,7 @@ function fixture(commands,ready='ready\r\n'){
 }
 
 test('desktop audio consumes a bounded millisecond clock and per-clip gain until release',async()=>{
-  for(const cut of ['short','full']){
+  for(const cut of ['short','full','short-zh','full-zh','short-en','full-en']){
     const f=fixture([{ms:0,gain:40},{ms:873,gain:0},{ms:1733,gain:40}]);
     await followAudio('root',cut,f.signal,f.start);
     assert.deepEqual(f.opens,[['root',cut]]);

@@ -19,7 +19,7 @@
   <div class="tools">
    <button id="open" data-icon="folder">打开工程</button>
    <button id="save" data-icon="save">保存工程</button>
-   <button class="primary" id="export" data-icon="download">导出</button>
+   <button class="primary" id="export" data-icon="download" aria-haspopup="dialog">导出</button>
   </div>
 </header>
 <div class="workspace">
@@ -81,14 +81,24 @@
    <p class="hint">预览使用示例数据。Windows 版从 Start.cmd 启动后可选读取本机额度。</p>
    <button class="secondary" id="copy" data-icon="copy">复制 Codex 配色</button>
   </div>
-  <button class="about" id="about"><span data-icon="info">使用说明与素材声明</span><span class="mono">0.4.0 β2</span></button>
+  <button class="about" id="about" aria-haspopup="dialog"><span data-icon="info">使用说明与素材声明</span><span class="mono">0.4.0 β3</span></button>
 </aside>
 </div>
 <input type="file" id="picture" hidden accept="image/png,image/jpeg,image/webp">
 <input type="file" id="project" hidden accept=".json,application/json">
-<dialog id="dialog">
- <div class="sectHead"><h2 id="dialogTitle"></h2><button data-icon="x" aria-label="关闭" id="close"></button></div>
- <div id="dialogBody"></div>
+<dialog id="dialog" aria-labelledby="dialogTitle">
+ <div class="dialogBar">
+  <span id="dialogMark" aria-hidden="true">LEAFVEIN</span><span>主题工坊</span>
+  <button data-icon="x" aria-label="关闭" title="关闭 (Esc)" id="close"></button>
+ </div>
+ <div class="dialogPage">
+  <h2 id="dialogTitle"></h2>
+  <div id="dialogBody"></div>
+ </div>
+ <div id="saveActions" hidden>
+  <button id="cancelSave">取消</button>
+  <button id="saveOriginal">包含原图并保存</button>
+ </div>
 </dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script>/* STUDIO_JS */</script>

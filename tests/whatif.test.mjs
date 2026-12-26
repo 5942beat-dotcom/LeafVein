@@ -14,7 +14,7 @@ test('PowerShell 5.1 dry runs stop before desktop checks and writes',
     const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
     copyFileSync(new URL('../engine/LeafVein.ps1',import.meta.url),script);
     try {
-      for(const action of ['Open','Apply','Default','Settings','Check','Doctor','Restore']){
+      for(const action of ['Open','Original','Apply','Default','Settings','Check','Doctor','Restore']){
         const run=spawnSync(shell,['-NoLogo','-NoProfile','-NonInteractive','-STA',
           '-File',script,'-Action',action,'-WhatIf'],{
           env:{...process.env,LOCALAPPDATA:dir},windowsHide:true,encoding:'utf8',timeout:12000
