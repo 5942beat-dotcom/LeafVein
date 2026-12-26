@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>晨露 · 开屏试映</title>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; min-height: 100vh; color: #30312f;
+  background: radial-gradient(ellipse at 85% 0%, #f9edd9, transparent 52%), #faf8f3;
+  font: 15px/1.7 system-ui, 'Microsoft YaHei', sans-serif;
+}
+main { width: min(92%, 960px, max(680px, 112vh)); margin: auto; padding: clamp(20px, 4vh, 48px) 0; }
+header, .options, .group, .choices { display: flex; align-items: center; }
+header, .options { justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+header { margin-bottom: 18px; }
+h1 { margin: 0; font: 600 clamp(32px, 5vw, 44px)/1.25 'Songti SC', SimSun, serif; letter-spacing: .12em; }
+h1 span { margin-left: 16px; padding-left: 18px; border-left: 1px solid #cfb890; font: 500 15px system-ui, sans-serif; letter-spacing: .16em; }
+#edition { color: #85571e; font-size: 13px; letter-spacing: .08em; }
+#edition::before { content: ''; display: inline-block; width: 24px; height: 2px; background: #c18b3c; vertical-align: middle; margin-right: 10px; }
+video {
+  display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain;
+  background: #232421; border-radius: 14px; box-shadow: 0 12px 32px #4b361b1a;
+}
+video:fullscreen { height: 100%; border-radius: 0; background: #000; }
+.options { padding: 22px 0 16px; }
+.group { gap: 12px; }
+.caption { color: #68665f; font-size: 14px; white-space: nowrap; }
+.choices { gap: 3px; padding: 4px; border-radius: 11px; background: #edeae2; }
+label { position: relative; flex: 1; cursor: pointer; white-space: nowrap; }
+input { position: absolute; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+label span { display: block; padding: 7px 16px; border-radius: 8px; text-align: center; font-size: 14px; }
+label:hover span { background: #f8f5ee; }
+input:checked + span { color: #714711; background: #fff8e9; box-shadow: inset 0 0 0 1px #d8b77c, 0 1px 3px #5f42151a; font-weight: 600; }
+input:focus-visible + span, video:focus-visible { outline: 3px solid #a56c20; outline-offset: 2px; }
+p { margin: 0; }
+#hint, footer { font-size: 14px; color: #66645e; }
+#error { margin-top: 14px; padding: 12px 16px; background: #fff0e7; color: #8b3e24; border-radius: 8px; overflow-wrap: anywhere; }
+footer { margin-top: 22px; padding-top: 18px; border-top: 1px solid #ded9ce; }
+footer p + p { margin-top: 6px; }
+kbd { white-space: nowrap; padding: 2px 7px; border: 1px solid #d8d0c1; border-bottom-width: 2px; border-radius: 5px; background: #fffdf8; color: #41413d; font: 600 13px system-ui, sans-serif; }
+@media (max-width: 720px) {
+  .options { gap: 12px; padding: 18px 0 14px; }
+  .group { width: 100%; }
+  .choices { flex: 1; }
+  label span { padding: 8px 6px; }
+  video { border-radius: 9px; }
+  header { gap: 8px; margin-bottom: 14px; }
+  h1 span { margin-left: 9px; padding-left: 11px; font-size: 14px; }
+  #edition::before { width: 14px; margin-right: 6px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>晨露<span>开屏试映</span></h1>
+    <div id="edition">离线影片</div>
+  </header>
+  <video id="film" controls muted playsinline preload="metadata" disableremoteplayback aria-describedby="hint">请使用支持 MP4 播放的浏览器打开此页面。</video>
+  <p id="error" role="alert" hidden></p>
+  <div class="options" id="options">
+    <div class="group" role="group" aria-labelledby="duration">
+      <span class="caption" id="duration">片长</span>
+      <div class="choices">
+        <label><input type="radio" name="cut" value="short" checked><span>6 秒 · 敬礼</span></label>
+        <label><input type="radio" name="cut" value="full"><span>14 秒 · 回眸</span></label>
+      </div>
+    </div>
+    <div class="group" id="voices" role="group" aria-labelledby="language" hidden>
+      <span class="caption" id="language">配音</span>
+      <div class="choices">
+        <label><input type="radio" name="voice" value="ja" checked><span>日语</span></label>
+        <label><input type="radio" name="voice" value="zh"><span>中文</span></label>
+        <label><input type="radio" name="voice" value="en"><span>英语</span></label>
+      </div>
+    </div>
+  </div>
+  <p id="hint">点击播放开始试映。默认静音，可在播放器中开启声音或切换全屏。</p>
+  <footer>
+    <p>本页仅播放随包附带的离线影片，不能修改宿主设置。</p>
+    <p>要设置开屏，请在 Antigravity 中按 <kbd>Alt + Shift + D</kbd> 打开晨露设置，进入「提醒开屏」。</p>
+  </footer>
+</main>
+<script>
+const effectsOnly=false /*__DEW_FX__*/;
+const film = document.getElementById('film');
+const error = document.getElementById('error');
+const folders = { ja: 'rhinelab-dew/media/', zh: 'rhinelab-dew/media/zh/', en: 'rhinelab-dew/media/en/' };
+const languages = { ja: '日语', zh: '中文', en: '英语' };
+document.getElementById('voices').hidden = effectsOnly;
+if (effectsOnly) document.getElementById('edition').textContent = '离线影片 · 仅音效';
+function selectFilm() {
+  film.pause();
+  error.hidden = true;
+  const voice = effectsOnly ? 'ja' : document.querySelector('input[name=voice]:checked').value;
+  const short = document.querySelector('input[name=cut]:checked').value === 'short';
+  const sound = effectsOnly ? '仅音效' : languages[voice] + '配音';
+  film.setAttribute('aria-label', `晨露开屏，${short ? 6 : 14} 秒，${sound}`);
+  film.src = folders[voice] + (short ? 'short.mp4' : 'full.mp4');
+  film.load();
+}
+film.addEventListener('error', () => {
+  if (!film.error) return;
+  error.textContent = `无法播放 ${film.getAttribute('src')}。请确认已完整解压离线包并保留原目录结构，或使用支持 MP4 的浏览器打开。`;
+  error.hidden = false;
+});
+document.getElementById('options').addEventListener('change', selectFilm);
+selectFilm();
+</script>
+</body>
+</html>

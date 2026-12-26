@@ -1,0 +1,4 @@
+# Keep supplied package notices verbatim. Windows dialog uses the root PS1 rules.
+plugin/LICENSE-*.txt -text -whitespace
+plugin/README.md -text whitespace=cr-at-eol
+plugin/**/*.json text eol=lf

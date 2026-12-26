@@ -1,0 +1,11 @@
+{
+  "command": "node",
+  "args": [
+    "--no-warnings",
+    "main.mjs",
+    "1.4.7"
+  ],
+  "restart_policy": "always",
+  "display_name": "晨露 · 开屏",
+  "description": "在本机 AGY 工作区显示开屏和壁纸，支持三语休息、任务完成与审批提醒。"
+}

@@ -1,0 +1,48 @@
+/* No rule for either default preset: keep the host's native font stacks. */
+[data-main-content-body][data-lv-agy-body-font="yahei"] {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+}
+[data-main-content-body][data-lv-agy-body-font="noto"] {
+  font-family: "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+}
+[data-main-content-body][data-lv-agy-body-font="wenkai"] {
+  font-family: "LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "Microsoft YaHei UI", serif;
+}
+[data-main-content-body][data-lv-agy-body-font="pingfang"] {
+  font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
+}
+
+[data-main-content-body][data-lv-agy-code-font="cascadia"] :is(pre, code, kbd, samp, .font-mono) {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  letter-spacing: 0;
+}
+[data-main-content-body][data-lv-agy-code-font="jetbrains"] :is(pre, code, kbd, samp, .font-mono) {
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0;
+}
+[data-main-content-body][data-lv-agy-code-font="sarasa"] :is(pre, code, kbd, samp, .font-mono) {
+  font-family: "Sarasa Mono SC", "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0;
+}
+
+/* Apply relative sizing once, not again on nested Markdown or code. */
+[data-main-content-body][data-lv-agy-font-scale="true"] {
+  font-size: var(--lv-agy-font-scale);
+}
+[data-main-content-body][data-lv-agy-font-scale="true"][data-lv-agy-font-measured="true"] {
+  font-size: calc(var(--lv-agy-font-base) * var(--lv-agy-font-ratio));
+}
+
+/* Tint only the backing, never the text. Keep theme images and borders. */
+[data-main-content-body][data-lv-agy-chat-backing="true"] {
+  background-color: color-mix(in srgb, var(--vscode-editor-background, Canvas) var(--lv-agy-chat-backing), transparent);
+}
+[data-main-content-body][data-lv-agy-code-backing="true"] pre {
+  background-color: color-mix(in srgb, var(--vscode-textCodeBlock-background, Canvas) var(--lv-agy-code-backing), transparent);
+}
+
+/* Keep thinking text legible even if a theme overrides the custom property. */
+[data-main-content-body][data-lv-agy-thinking-softness="true"] [data-testid="thinking-collapsible-content"] {
+  opacity: clamp(0.9, 1 - var(--lv-agy-thinking-softness) * 0.001, 1);
+  filter: contrast(clamp(0.95, 1 - var(--lv-agy-thinking-softness) * 0.0005, 1));
+}

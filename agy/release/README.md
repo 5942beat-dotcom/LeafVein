@@ -1,0 +1,46 @@
+# 晨露 Morning Dew 1.4.7 β1
+
+Windows x64 · Google Antigravity 桌面版。发行分支为 platform/agy，标签方案为 agy-v1.4.7-beta.1。插件和配套进程继续使用 1.4.7，两个版本共用 rhinelab-dew 标识与用户目录。此处只维护源码与测试，不包含录音、影片、壁纸、离线工坊成品、原生播放器或 Google 程序。
+
+## 发行范围
+
+本版沿用仓库[禁止有偿再分发许可 1.0](../../LICENSE)和[历史 MIT 许可](../../legal/leafvein-mit.txt)。两版都将新许可、第三方与素材声明和历史 MIT 全文放入插件目录。单文件工坊的「版权声明与许可全文」在原工坊说明之前列出这次修订的适用范围。原有的权利和第三方条款继续有效，素材不随代码授权。
+
+## 本地制作
+
+使用 Node 22 和 Python 3.11 以上版本。从仓库根目录执行以下命令。参数依次为已核验的 1.4.7 本地三语插件目录、无人声开屏目录、工坊单文件和尚不存在的输出目录。所有输入均须由使用者另备，输出父目录已存在，且位于仓库和输入目录之外。音效目录需有 short.mp4 和 full.mp4。
+
+```powershell
+python -X utf8 -B agy/release/build.py $localPlugin $effectsMedia $studioFile $releaseDir
+```
+
+程序先由 [插件构建器](../build.mjs) 限定源文件及素材，发布脚本再核对构建器返回的文件名和内存摘要。媒体摘要见 [本机素材表](../local-assets.sha256.json) 及 [build.py](build.py)。制包后回读 ZIP 内容，输出两个安装 ZIP、Studio-AGY.html 和 SHA256SUMS.txt。使用相同源文件字节和相同 Python、zlib 环境重建。ZIP 校验可查传输错误，不能代替可信的发布来源与代码签名。
+
+- Trilingual 提供中、日、英的 6 秒及 14 秒开屏、八句悄悄话和任务提示。新装默认日语。
+- Effects 移除影片人声、悄悄话录音与任务录音。保留开屏环境音、八句字幕和两种任务提示音。不会加载用户目录里的任务录音。
+- 两版都预设 6 秒静音开屏，定时提醒和任务提醒由使用者主动开启。显示偏好共用，两版的声音开关和定时悄悄话开关分别保存。更早的插件重写设置可能使音效版开关恢复为默认值。若设置文件无法解析，在首次保存时保留原始字节为 settings.json.invalid-*。
+- [使用说明模板](guide.txt) 和 [首次使用页](start.html) 填入版本文案后随包交付。安装依赖 Windows PowerShell 5.1，脚本用 RemoteSigned 启动，不写全局执行策略。安装工具可离线工作，组织强制签名时请遵守本机策略。
+- Check 读取常见路径的产品与版本信息，不能证明用户已登录、宿主提供了 Node 或插件已在当前工作区显示。安装与卸载不强制存在宿主。版本不同时需在实际工作区检查适配结果。额度组件导入仅用于默认数据目录，独立提供的 Google CLI 1.6.4 Windows x64 要匹配校验值和 Google LLC 签名。
+
+- 发行包的 `Start.cmd` 在 AGY 完全退出后检查插件内容与宿主签名。只在用户输入 `Y` 后启动原版客户端，为本次会话启用本机随机调试端口。自定义代理参数需沿用原启动器。若用户直接启动未开启调试的客户端，配套进程等待有限次数后正常退出。此时 `Check.cmd` 会提示从合适的入口重新启动。
+
+## 验证
+
+在独立临时目录分别解压，两个变量都指向含 Check.cmd 的文件夹。浏览器测试需要 Microsoft Edge 和 Python Playwright。冷启动测试单独运行，避免同时占用渲染资源。
+
+```powershell
+node --test tests/agy-*.test.mjs
+python -X utf8 -B tests/agy-opening-buffer.py
+python -X utf8 -B tests/agy-test-browser.py
+python -X utf8 -B tests/agy-release-install.py $releaseDir --cli $officialCli
+python -X utf8 -B tests/agy-release-ui.py $tri $triProof
+python -X utf8 -B tests/agy-release-ui.py $fx $fxProof
+python -X utf8 -B tests/agy-opening-cold.py "$tri/rhinelab-dew"
+python -X utf8 -B tests/agy-opening-cold.py "$fx/rhinelab-dew" --effects
+```
+
+安装测试的 --cli 参数可选。使用临时用户目录和真实文件系统，模拟宿主已退出或忙碌。仅 Check 和 Quota 经过 CMD 入口。界面测试在独立 Edge 配置中用模拟工作区加载真实 Node 配套进程。它们不代替实际新用户环境的桌面登录、Windows 下载标记、线上额度查询或实机通知验收。测试结果仅供本地核验，不要随包分发临时配置和调试数据。
+
+## 发布前
+
+源码许可和素材分开处理。查阅 [来源](credits.md)、[配音](voices.md) 与 [插件说明](../plugin/README.md)。首次公开分发前须核对各项授权范围、真实下载后安装与卸载、标签对应的提交和最终附件散列。不得将个人配置、项目日志、账号、私有代理、署名外的录音或 CLI 一并打入附件。

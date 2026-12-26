@@ -1,0 +1,60 @@
+/* Built-in presets only. Keep native fonts and sizes until explicitly enabled.
+   The renderer supplies a workspace scope that stops before native tools. */
+:scope[data-dream-cjk="true"] :is([data-ds-part="sidebar"], [data-ds-part="header"],
+  [data-ds-part="composer"], [data-ds-part="message"],
+  [data-ds-part="thread"] :is([data-markdown-text-style], [class*="MarkdownRoot"], [class*="_markdown"])) {
+  font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei UI", "Yu Gothic UI", "Malgun Gothic", system-ui, sans-serif !important;
+}
+
+/* The boolean-only renderer retains the body-font alias on theme changes. */
+:is(:scope[data-dream-font="yahei"], :scope[data-dream-font="true"][data-dream-body-font="yahei"])
+  :is([data-ds-part="sidebar"], [data-ds-part="header"], [data-ds-part="composer"], [data-ds-part="message"],
+    [data-ds-part="thread"] :is([data-markdown-text-style], [class*="MarkdownRoot"], [class*="_markdown"])) {
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif !important;
+}
+:is(:scope[data-dream-font="noto"], :scope[data-dream-font="true"][data-dream-body-font="noto"])
+  :is([data-ds-part="sidebar"], [data-ds-part="header"], [data-ds-part="composer"], [data-ds-part="message"],
+    [data-ds-part="thread"] :is([data-markdown-text-style], [class*="MarkdownRoot"], [class*="_markdown"])) {
+  font-family: "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei UI", sans-serif !important;
+}
+:is(:scope[data-dream-font="wenkai"], :scope[data-dream-font="true"][data-dream-body-font="wenkai"])
+  :is([data-ds-part="sidebar"], [data-ds-part="header"], [data-ds-part="composer"], [data-ds-part="message"],
+    [data-ds-part="thread"] :is([data-markdown-text-style], [class*="MarkdownRoot"], [class*="_markdown"])) {
+  font-family: "LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "Microsoft YaHei UI", serif !important;
+}
+:is(:scope[data-dream-font="pingfang"], :scope[data-dream-font="true"][data-dream-body-font="pingfang"])
+  :is([data-ds-part="sidebar"], [data-ds-part="header"], [data-ds-part="composer"], [data-ds-part="message"],
+    [data-ds-part="thread"] :is([data-markdown-text-style], [class*="MarkdownRoot"], [class*="_markdown"])) {
+  font-family: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif !important;
+}
+
+/* Don't depend on Geist Mono being installed or inherit its tracking. */
+:scope[data-dream-mono="true"] [data-ds-part="thread"] :is(pre, code, kbd, samp, .font-mono),
+:scope[data-dream-mono-font="cascadia"] [data-ds-part="thread"] :is(pre, code, kbd, samp, .font-mono) {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace !important;
+  letter-spacing: 0 !important;
+}
+:scope[data-dream-mono-font="jetbrains"] [data-ds-part="thread"] :is(pre, code, kbd, samp, .font-mono) {
+  font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace !important;
+  letter-spacing: 0 !important;
+}
+:scope[data-dream-mono-font="sarasa"] [data-ds-part="thread"] :is(pre, code, kbd, samp, .font-mono) {
+  font-family: "Sarasa Mono SC", "Cascadia Mono", Consolas, monospace !important;
+  letter-spacing: 0 !important;
+}
+
+/* One absolute base per reading surface; nested Markdown and code must not
+   multiply the zoom or scale rem-based controls and pane dimensions. */
+:scope[data-dream-scale="true"] [data-ds-part="thread"]
+  :is([data-ds-part="message"], [data-markdown-text-style], [class*="MarkdownRoot"], [class*="_markdown"], pre, code) {
+  font-size: calc(14px * var(--ds-theme-font-scale)) !important;
+}
+
+:scope[data-dream-message="true"] [data-ds-part="thread"]
+  :is([data-ds-part="message"], [data-response-annotation-conversation][data-response-annotation-target]):not([data-ds-part="message"] *) {
+  background-color: var(--ds-theme-color-panel) !important;
+}
+:scope[data-dream-code="true"] [data-ds-part="thread"]
+  :is([data-markdown-copy="code-block"], pre:not([data-markdown-copy="code-block"] *)) {
+  background-color: var(--ds-theme-color-panel-alt) !important;
+}

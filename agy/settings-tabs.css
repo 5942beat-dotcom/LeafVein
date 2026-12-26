@@ -1,0 +1,36 @@
+:host{
+  --paper:#fffefa;--field:#f3f2ec;--ink:#272923;--muted:#66685e;--line:#dfdfd6;
+  --solid:#2c2e29;--on:#fffef9;--accent:#e9762a;--hover:#eeeee5;
+}
+:host([data-dark]),:host([data-theme="dark"]){
+  --paper:#1f1f1f;--field:#282828;--ink:#dfdfdf;--muted:#bcbcbc;--line:#414141;
+  --solid:#ededed;--on:#181818;--accent:#f59c58;--hover:#363636;
+}
+.agy-settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none;
+  position:sticky;top:0;z-index:1;gap:2px;margin:8px 16px 0;padding:3px;
+  border-radius:5px;background:var(--field)}
+.agy-settings-tabs>button{position:relative;min-width:0;min-height:30px;padding:0 4px;
+  font:inherit;font-size:12.5px;line-height:1.4;letter-spacing:.02em;white-space:normal;overflow-wrap:anywhere;
+  color:var(--muted);background:transparent;border:0;border-radius:3px;cursor:pointer}
+.agy-settings-tabs>button:hover{color:var(--ink)}
+.agy-settings-tabs>button[aria-selected=true],.agy-settings-tabs>button[aria-selected=true]:hover{
+  background:var(--solid);color:var(--on);font-weight:600}
+.agy-settings-tabs>button[aria-selected=true]::after{content:"";position:absolute;
+  bottom:0;left:7px;width:15px;height:2px;background:var(--accent);pointer-events:none}
+.agy-settings-tabs>button:focus-visible,.agy-settings-panel:focus-visible{
+  outline:2px solid var(--solid);outline-offset:-3px}
+@media(forced-colors:none){
+  .agy-settings-tabs>button[aria-selected=true]:focus-visible{outline-color:var(--on)}
+}
+.agy-settings-panel{min-width:0;padding:15px 20px 17px;color:var(--ink);background:var(--paper)}
+.agy-settings-tabs[hidden],.agy-settings-panel[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){
+  .agy-settings-tabs>button{transition:background-color .14s ease-out,color .14s ease-out}
+}
+@media(forced-colors:active){
+  .agy-settings-tabs>button[aria-selected=true]{border-bottom:3px solid Highlight}
+}
+@media(max-width:365px){
+  .agy-settings-tabs{margin-inline:8px}
+  .agy-settings-tabs>button{padding-inline:0;letter-spacing:0}
+}

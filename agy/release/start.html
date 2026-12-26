@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>从这里开始 · 晨露 {{EDITION}}</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#272b23;background:#f5f4ee;font:16px/1.75 "Microsoft YaHei UI",sans-serif}
+main{max-width:1090px;margin:auto;padding:clamp(22px,5vw,64px)}header,nav,footer{display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+header,footer{justify-content:space-between;font:13px/1.6 Consolas,monospace;letter-spacing:.07em}
+header{border-bottom:1px solid #cecec2;padding-bottom:19px}header img{width:64px;height:31px;object-fit:contain}
+strong{color:#865019}a{color:#784309;text-underline-offset:4px}h1{font-size:clamp(48px,7vw,82px);line-height:1.12;letter-spacing:.08em;margin:0 0 20px}
+h1 b{color:#9e5617}h1 small{margin-left:14px;font-size:18px;letter-spacing:.04em;vertical-align:middle}
+.lead{padding:46px 0 33px;background:radial-gradient(circle at 94% 46%,#f7e3be65,transparent 43%);position:relative;overflow:hidden}
+.lead p{max-width:65%;margin:7px 0}.leaf{position:absolute;top:0;bottom:0;right:0;width:33%;background:url('rhinelab-dew/assets/day.png') right center/auto 100% no-repeat;pointer-events:none;mask-image:linear-gradient(90deg,transparent,#000 27%);opacity:.92}
+h2{font-size:23px;line-height:1.45;margin:5px 0 15px}p{margin:6px 0}section{border-top:1px solid #cccec1;padding:27px 0}
+ol{padding:0;counter-reset:steps;list-style:none;margin:0}li{position:relative;padding:8px 0 10px 48px}
+li:before{counter-increment:steps;content:counter(steps,decimal-leading-zero);position:absolute;left:0;top:12px;color:#97551a;font:bold 16px Consolas}
+code,kbd{font:600 .97em/1.55 Consolas,monospace;background:#e8e9dd;white-space:nowrap;padding:2px 6px}
+nav{margin-top:22px;gap:14px;position:relative}nav a{display:inline-block;background:#30362c;color:white;text-decoration:none;padding:9px 20px;border-radius:4px}nav a+a{background:#e6e5da;color:#34392d}
+aside{color:#5a604d}footer{border-top:1px solid #cccec1;padding-top:18px}summary{font-weight:bold;cursor:pointer}details p{margin:12px 0}
+@media(max-width:690px){.leaf{display:none}.lead p{max-width:100%}header,footer{gap:4px}.lead{padding:32px 0 20px}li{padding-left:33px}nav a{padding:8px 12px}h1 small{font-size:15px}}
+</style>
+<main>
+<header><img src="rhinelab-dew/assets/logo.svg" alt="莱茵生命"><span>MORNING DEW　/　1.4.7 β1</span><span>WINDOWS x64　·　ANTIGRAVITY</span></header>
+<div class="lead"><div class="leaf"></div><h1>晨<b>露</b><small>{{EDITION}}</small></h1>
+<p>{{FEATURES}}</p><p>想先看一眼？试映和壁纸工坊都可以离线打开。</p>
+<nav><a href="开屏预览.html">开屏试映　↗</a><a href="Studio-AGY.html">壁纸工坊　↗</a></nav></div>
+<section><h2>第一次使用</h2>
+<ol><li><b>核对版本。</b> Trilingual 为三语版，Effects 为无人声音效版，下载一个即可。先打开一次 Google Antigravity 桌面版。按 <code>SHA256SUMS.txt</code> 核对 ZIP，完整解压后双击 <code>Check.cmd</code>。本版按 AGY 2.43.1 适配。</li>
+<li><b>安装晨露。</b> 保存工作，从系统托盘退出 AGY。在解压后的文件夹里双击 <code>Install.cmd</code>。无需管理员权限。若提示脚本未签名，请先阅读<a href="使用说明.txt">使用说明</a>，遵守本机安全策略。</li>
+<li><b>启动晨露。</b> 原版请双击 <code>Start.cmd</code>，阅读提示后输入 Y 确认。每次启动时使用随机本机调试端口，其他本机程序可能读取或操作窗口。只在可信电脑上使用，不要转发端口。已有调试入口可沿用。依赖代理启动器请先看<a href="使用说明.txt">使用说明</a>。</li>
+<li><b>打开双环。</b> 登录 AGY，等开屏结束或按 Esc 跳过，进入工作区后按 <kbd>Alt + Shift + D</kbd>。若没有反应，请到「插件 → 已安装」确认晨露已启用。</li></ol></section>
+<section><h2>先去「提醒开屏」听一听</h2>
+<p>{{SWITCH}}</p><p>新装默认 6 秒静音开屏。选好片长，勾选「{{OPENING}}」，点「开屏动效」旁的「预览」。</p>
+<p>打开「任务完成提醒」右侧开关，再点标题展开。要听到声音请勾选「{{SOUND}}」。默认只在后台提醒，审批仍由你确认。</p></section>
+<section><details><summary>升级、切换版本与卸载</summary>
+<p>两版共用安装位置、壁纸和布局，分别记住开屏声音、悄悄话定时和任务声音开关。新包解压到空文件夹，退出 AGY 后在新包里运行 <code>Install.cmd</code>。退回最近备份用 <code>Restore.cmd</code>。卸载用 <code>Uninstall.cmd</code>，保留设置和导入图。</p></details>
+<details><summary>如何换成自己的壁纸？</summary><p>打开离线壁纸工坊，导出 3840 × 2160 PNG。按 <kbd>Alt + Shift + D</kbd>，在「外观排版」中选择「导入 4K PNG」。文件不超过 10 MiB。</p></details>
+<details><summary>额度显示横杠怎么办？</summary><p>额度需要可选的 Google CLI 1.6.4 和有效的本机登录。安装包不含 Google 程序。导入方法见<a href="使用说明.txt">使用说明</a>。没有额度组件，主题、计时、测速和提醒仍可使用。</p></details>
+<details><summary>运行方式和隐私</summary><p>通过 AGY 的本机配套进程和已有调试接口适配工作区。测速在内存中处理新增助手文字。任务提醒依据界面状态，定位仅在单次同意后运行。安装工具保留原有客户端、代理、账号和快捷方式。</p></details></section>
+<footer><span>非官方同人　·　素材仅供个人学习与非商业交流</span><a href="使用说明.txt">使用说明</a><a href="rhinelab-dew/THIRD_PARTY_NOTICES.md">素材与代码许可</a></footer>
+</main></html>
