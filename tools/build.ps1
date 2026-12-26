@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+﻿#Requires -Version 7.2
 # Build the Windows ZIP and a standalone HTML file using pre-verified inputs.
 [CmdletBinding()]
 param(
@@ -7,9 +7,11 @@ param(
   [string]$Day,
   [string]$Night,
   [string]$Cinema,
-  [ValidateSet('Effects','Japanese')][string]$Edition='Effects',
+  [ValidateSet('Effects','Japanese','Trilingual')][string]$Edition='Effects',
   [string]$Whispers,
-  [string]$Version='0.4.0-beta.2'
+  [string]$CompletionAudio,
+  [switch]$OneClick,
+  [string]$Version='0.4.0-beta.3'
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -20,15 +22,19 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
    $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=OpenJS Foundation'){
   throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
 }
-if($Whispers -and $Edition -ne 'Japanese'){throw 'In-app recordings require the Japanese edition.'}
+if($Whispers -and $Edition -eq 'Effects'){throw 'The effects edition cannot contain speech.'}
+if($Edition -ne 'Trilingual' -and $CompletionAudio){throw 'Only Trilingual accepts task notifications.'}
+if($Edition -eq 'Trilingual' -and (!$Whispers -or !$Cinema -or !$CompletionAudio)){throw 'Trilingual requires -Cinema, -Whispers and -CompletionAudio.'}
 if($Edition -eq 'Japanese' -and !$Cinema){throw 'The Japanese edition needs both films in -Cinema.'}
 $parsedVersion=$Version -as [semver]
 if(!$parsedVersion -or $parsedVersion.ToString() -cne $Version){throw 'Invalid semantic version.'}
-$editionName=if($Edition -eq 'Japanese'){'-JP'}else{''}
+$editionName=@{Effects='';Japanese='-JP';Trilingual='-Voice'}[$Edition]
 $buildName="LeafVein-${Version}${editionName}-win-x64"
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
 $dir=Join-Path $target $buildName
 $zip=$dir+'.zip'
+$exe=$dir+'.exe'
+if($OneClick -and (Test-Path -LiteralPath $exe)){throw "Launcher target already exists: $exe"}
 foreach($path in $dir,$zip,(Join-Path $target 'SHA256SUMS'),(Join-Path $target 'Studio.html')){
   if(Test-Path -LiteralPath $path){throw "Build target already exists. Choose an empty output directory. $path"}
 }
@@ -37,7 +43,9 @@ $films=@()
 if($Cinema){
   $folder=Get-Item -LiteralPath $Cinema
   if(!$folder.PSIsContainer -or $folder.LinkType){throw 'Expected a local film directory.'}
-  foreach($cut in 'short.mp4','full.mp4'){
+  $cuts=@('short.mp4','full.mp4')
+  if($Edition -eq 'Trilingual'){$cuts+=@('short-zh.mp4','full-zh.mp4','short-en.mp4','full-en.mp4')}
+  foreach($cut in $cuts){
     $movie=Get-Item -LiteralPath (Join-Path $folder.FullName $cut)
     if($movie.PSIsContainer -or $movie.LinkType -or $movie.Length -lt 64 -or $movie.Length -gt 48MB){throw "Invalid film file $cut"}
     $inputStream=[IO.File]::OpenRead($movie.FullName)
@@ -59,16 +67,45 @@ if($Day){
 if((Read-LeafImage $Day).Tone -ne 'light' -or (Read-LeafImage $Night).Tone -ne 'dark'){
   throw 'Expected a light and a dark 3840 x 2160 PNG.'
 }
+$alerts=@{}
+if($Edition -eq 'Trilingual'){
+  # External, opt-in input. Ignore any other recordings and sidecars.
+  $audioRoot=Get-Item -LiteralPath $CompletionAudio
+  if(!$audioRoot.PSIsContainer -or $audioRoot.LinkType){throw 'Expected a task recordings directory.'}
+  foreach($lang in '','en','zh'){
+    $folder=if($lang){Get-Item -LiteralPath (Join-Path $audioRoot.FullName $lang)}else{$audioRoot}
+    if(!$folder.PSIsContainer -or $folder.LinkType){throw "Invalid task recording directory $lang"}
+    $takes=@('approval-01','complete-01','complete-02')
+    if($lang -eq 'zh'){$takes+=@('approval-02','approval-03')}
+    foreach($take in $takes){
+      $file=Get-Item -LiteralPath (Join-Path $folder.FullName "$take.mp3")
+      if($file.PSIsContainer -or $file.LinkType -or $file.Length -lt 1024 -or $file.Length -gt 512KB){
+        throw "Invalid task recording: $lang/$take"
+      }
+      $stream=$file.OpenRead()
+      try{
+        $header=[byte[]]::new(3)
+        if($stream.Read($header,0,3) -ne 3 -or
+           ([Text.Encoding]::ASCII.GetString($header) -cne 'ID3' -and
+            !($header[0] -eq 0xff -and ($header[1] -band 0xfe) -eq 0xfa))){
+          throw "Expected an MP3 task recording: $lang/$take"
+        }
+      }finally{$stream.Dispose()}
+      $alerts[(('audio/completion',$lang,$file.Name | Where-Object {$_}) -join '/')]=$file.FullName
+    }
+  }
+}
 # An explicit manifest avoids carrying logs, profiles, user artwork and other
 # working files from the development machine into the release.
 $manifest=@(
   'README.md','SECURITY.md','LICENSE','THIRD_PARTY_NOTICES.md','快速开始.txt',
-  'docs/development.md','docs/guide.md','docs/download.svg','docs/voice.svg','docs/workbench.svg',
+  'docs/development.md','docs/guide.md','docs/download.svg','docs/download-dark.svg','docs/voice.svg','docs/voice-dark.svg','docs/workbench.svg',
   'docs/cover-light.png','docs/cover-dark.png','docs/workspace.png','docs/workspace-dark.png',
   'docs/layout.png','docs/studio.png','docs/settings.png','docs/appearance.png','docs/whispers.png',
   'Start.cmd','Check.cmd','Apply.cmd','Default.cmd','Settings.cmd','Restore.cmd','Shortcut.cmd',
   'legal/engine.txt','legal/node.txt','legal/rhinelab-ui.txt','legal/reference-notice.txt','legal/china-cities.txt',
-  'engine/LeafVein.ps1','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
+  'engine/Instances.ps1','engine/Workspace.ps1','engine/scripts/workspace-pipe.mjs','engine/scripts/workspace-session.mjs',
+  'engine/LeafVein.ps1','engine/Welcome.ps1','engine/Rhine.ps1','engine/Rhine.xaml','engine/Theme.ps1','engine/Session.ps1','engine/Windows.ps1',
   'engine/Shortcuts.ps1','engine/ShortcutDialog.ps1','engine/Desktop.ps1','engine/Listener.cs',
   'engine/Shell.cs','engine/scripts/opening-audio.mjs',
   'engine/assets/dream-skin.css','engine/assets/renderer-inject.js',
@@ -84,16 +121,50 @@ $manifest=@(
   'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
   'themes/dark/theme.css','themes/dark/codex-theme.txt'
 )
+$editionDocs=@('README.md','SECURITY.md','THIRD_PARTY_NOTICES.md','快速开始.txt','docs/guide.md')
+$overlay=@()
+if($Edition -ne 'Japanese'){
+  $overlay+=$editionDocs
+  $manifest+=@('docs/welcome-light.png','docs/welcome-dark.png')
+  $manifest+=if($Edition -eq 'Trilingual'){'docs/first-voice.png'}else{'docs/first-effects.png'}
+}
+if($Edition -eq 'Trilingual'){
+  $overlay+=@(
+    'engine/assets/renderer-inject.js','engine/scripts/print.mjs',
+    'studio/appearance.js','studio/layout.js','studio/leaf-usage.css','studio/leaf-usage.js',
+    'studio/movie.js','studio/settings.css','studio/settings.js'
+  )
+  $modules=@(
+    'studio/appearance-mode.js','studio/break-schedule.js','studio/completion-alert.js',
+    'studio/health-ui.js','studio/hotkeys-ui.js','studio/hotkeys.js','studio/pacing.js',
+    'studio/quiet-hours-ui.js','studio/theme-slots-ui.js','studio/typography.css','studio/typography.js',
+    'engine/scripts/completion-voices.mjs','engine/scripts/theme-lint.mjs',
+    'engine/scripts/theme-slot-summary.mjs','engine/scripts/theme-slots.mjs'
+  )
+  $overlay+=$modules
+  $manifest+=$modules
+}
 function Copy-LeafFile([string]$Source,[string]$Relative) {
   $out=Join-Path $dir $Relative
   [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($out))
   [IO.File]::Copy($Source,$out,$false)
 }
-foreach($file in $manifest){Copy-LeafFile (Join-Path $root $file) $file}
+foreach($file in $manifest){
+  $base=if($file -in $overlay){Join-Path $root "editions/$Edition"}else{$root}
+  Copy-LeafFile (Join-Path $base $file) $file
+}
+foreach($file in ($alerts.Keys | Sort-Object)){
+  Copy-LeafFile $alerts[$file] $file
+  $manifest+=$file
+}
+& (Join-Path $PSScriptRoot 'build-tray.ps1') -Output (Join-Path $dir 'engine/LeafVein.Tray.exe')
+$manifest+='engine/LeafVein.Tray.exe'
 # Both desktop editions include foreground timing and captions. Only an
-# explicitly supplied Japanese recording pack may enable speech.
+# explicitly supplied recording pack may enable speech.
 $takes=if($Whispers){(Get-Item -LiteralPath $Whispers).FullName}else{'--captions'}
-& $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes
+$options=@()
+if($Edition -eq 'Trilingual'){$options+='--trilingual'}
+& $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes @options
 if($LASTEXITCODE){throw 'Could not package the in-app reminders.'}
 if($films.Count){
   & (Join-Path $PSScriptRoot 'build-audio.ps1') -Output (Join-Path $dir 'engine/LeafVein.Audio.exe')
@@ -109,7 +180,7 @@ foreach($film in $films){
 Copy-LeafFile $node 'runtime/node.exe'
 Copy-LeafFile (Get-Item -LiteralPath $Day).FullName 'themes/background.png'
 Copy-LeafFile (Get-Item -LiteralPath $Night).FullName 'themes/dark/background.png'
-& $node (Join-Path $PSScriptRoot 'studio.mjs') $dir @prints
+& $node (Join-Path $PSScriptRoot 'studio.mjs') --packaged $dir @prints
 if($LASTEXITCODE){throw 'Studio build failed.'}
 $index=Join-Path $target 'Studio.html'
 [IO.File]::Copy((Join-Path $dir 'Studio.html'),$index,$false)
@@ -126,9 +197,14 @@ try {
     } finally {$sourceStream.Dispose()}
   }
 } finally { $archive.Dispose() }
-$hashes=foreach($file in $zip,$index){
+$artifacts=@($zip,$index)
+if($OneClick){
+  & (Join-Path $PSScriptRoot 'build-launcher.ps1') -Zip $zip
+  $artifacts+=$exe
+}
+$hashes=foreach($file in $artifacts){
   # Publish the shared standalone Studio once, alongside the effects edition.
-  if($Edition -eq 'Japanese' -and $file -eq $index){continue}
+  if($Edition -ne 'Effects' -and $file -eq $index){continue}
   (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($file)
 }
 [IO.File]::WriteAllText((Join-Path $target 'SHA256SUMS'),($hashes -join [char]10)+[char]10)

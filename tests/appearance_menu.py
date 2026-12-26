@@ -35,8 +35,8 @@ def manual_and_location(p, fixture, payload):
     native = lambda: p.locator('html').get_attribute('data-theme')
     p.evaluate("window.firstPrint=carrier();window.originalStartup=localStorage['leafvein.startup.v1']")
     ui('trigger').click()
-    assert ui('tone-follow').get_attribute('aria-pressed') == 'true'
-    assert native() is None and p.evaluate(PREFS) is None
+    assert ui('tone-light').get_attribute('aria-pressed') == 'true'
+    assert native() == 'light' and p.evaluate(PREFS) is None
     ui('tone-dark').click()
     assert_tone(p, 'dark')
     assert native() == 'dark' and p.evaluate("getComputedStyle(document.documentElement).colorScheme") == 'dark'
@@ -255,7 +255,7 @@ def storage(p, fixture, payload):
     for invalid in ('{','{"mode":"solar","place":[999,1]}','{"mode":"solar","place":"unknown"}','{"mode":"__proto__"}',None):
         external(invalid)
         assert_tone(p, 'light')
-        assert ui('tone-follow').get_attribute('aria-pressed') == 'true'
+        assert ui('tone-light').get_attribute('aria-pressed') == 'true'
     p.evaluate("()=>{Storage.prototype.setItem=function(){throw new Error('read only')}}")
     ui('tone-dark').click()
     assert_tone(p, 'dark')

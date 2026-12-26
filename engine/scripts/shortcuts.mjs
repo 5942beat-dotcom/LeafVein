@@ -5,13 +5,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 let dialogOpen=false;
-async function launch(root,opened){
+async function launch(root,opened,original){
   if(process.platform!=='win32')throw Error('Windows only');
   const script=path.resolve(root,'ShortcutDialog.ps1');
   if(!(await fs.lstat(script)).isFile())throw Error('Missing dialog');
   const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
   await new Promise((resolve,reject)=>{
-    const child=spawn(shell,['-NoLogo','-NoProfile','-NonInteractive','-STA','-File',script],{
+    const child=spawn(shell,['-NoLogo','-NoProfile','-NonInteractive','-STA','-File',script,...(original?['-Original']:[])],{
       windowsHide:true,shell:false,stdio:'ignore',cwd:path.dirname(script),
       env:{...process.env,PSModulePath:'',NODE_OPTIONS:'',LEAFVEIN_USAGE_CLI:''}
     });
@@ -37,7 +37,7 @@ export function shortcutRequest(session,root,open=launch){
       if(dialogOpen){report('false');return}
       dialogOpen=true;
       try{
-        await open(root,()=>report('"open"'));
+        await open(root,()=>report('"open"'),session.nativeProfile===true);
         report('true');
       }catch{report('false')}
       finally{dialogOpen=false}

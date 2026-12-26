@@ -1385,20 +1385,30 @@ export function earlyPayloadFor(payload, revision) {
     if (window.top !== window.self || !${workspaceUrl}.test(location.href)) return;
     const route = new URLSearchParams(location.search).get("initialRoute") || "";
     if (route === "/avatar-overlay" || route.startsWith("/avatar-overlay/")) return;
+    const cancelKey = "__CODEX_DREAM_SKIN_EARLY_CANCEL__";
+    if (typeof window[cancelKey] === "function") window[cancelKey]();
     const generationKey = "__CODEX_DREAM_SKIN_EARLY_GENERATION__";
     const appliedKey = "__CODEX_DREAM_SKIN_EARLY_APPLIED__";
     const generation = ${JSON.stringify(revision)};
     window[generationKey] = generation;
+    delete window[appliedKey];
+    let observer = null;
     let bootstrapTimer = null;
     let timeout = null;
+    let stopped = false;
     const stop = () => {
+      stopped = true;
+      observer?.disconnect();
+      observer = null;
+      document.removeEventListener?.("DOMContentLoaded", install);
+      if (window[cancelKey] === stop) delete window[cancelKey];
       if (bootstrapTimer) clearInterval(bootstrapTimer);
       bootstrapTimer = null;
       if (timeout) clearTimeout(timeout);
       timeout = null;
     };
     const install = () => {
-      if (window[generationKey] !== generation) { stop(); return true; }
+      if (stopped || window[generationKey] !== generation) { stop(); return true; }
       const root = document.documentElement;
       // The shared renderer can install against documentElement before body is
       // committed; requiring body here would create a visible unskinned first
@@ -1412,11 +1422,27 @@ export function earlyPayloadFor(payload, revision) {
       window[appliedKey] = generation;
       return true;
     };
+    window[cancelKey] = stop;
     if (install()) return;
+    // A restored shell may be inserted in one commit, several seconds after
+    // DOMContentLoaded. Apply before the first paint of the new workspace.
+    if (typeof MutationObserver === "function") {
+      observer = new MutationObserver(install);
+      observer.observe(document, { childList: true, subtree: true });
+    }
     document.addEventListener?.("DOMContentLoaded", install, { once: true });
     bootstrapTimer = setInterval(install, 250);
     timeout = setTimeout(stop, 10000);
   })()`;
+}
+
+// Resolve the race in one renderer task. Once the watcher takes over, a
+// queued bootstrap must never replace the layout that adopted the playing film.
+export function finishEarlyPayload(session, revision) {
+  return session.evaluate(`(() => {
+    window.__CODEX_DREAM_SKIN_EARLY_CANCEL__?.();
+    return window.__CODEX_DREAM_SKIN_EARLY_APPLIED__ === ${JSON.stringify(revision)};
+  })()`);
 }
 
 async function registerEarlyPayload(session, payload, revision) {
@@ -1429,6 +1455,9 @@ async function registerEarlyPayload(session, payload, revision) {
 async function removeEarlyPayload(session, identifier) {
   if (!identifier || session.closed) return;
   await session.send("Page.removeScriptToEvaluateOnNewDocument", { identifier }).catch(() => {});
+  // Removing the registration only affects future documents. A current
+  // document awaiting the shell must not be able to re-apply after detach.
+  await session.evaluate("window.__CODEX_DREAM_SKIN_EARLY_CANCEL__?.()").catch(() => {});
 }
 
 
@@ -1604,6 +1633,9 @@ async function presentOperationUi(session, token, state, message, timeoutMs = 10
 async function removeFromSession(session) {
   try {
     return await session.evaluate(`(() => {
+      window.__CODEX_DREAM_SKIN_EARLY_CANCEL__?.();
+      delete window.__CODEX_DREAM_SKIN_EARLY_GENERATION__;
+      delete window.__CODEX_DREAM_SKIN_EARLY_APPLIED__;
       window.__CODEX_DREAM_SKIN_DISABLED__ = true;
       const state = window.__CODEX_DREAM_SKIN_STATE__;
       let cleaned = false;
@@ -1654,7 +1686,8 @@ async function verifyRemovedSession(session) {
     return !hasAttributes && !hasVariables && !hasParts && !hasSheets &&
       !document.getElementById('codex-dream-skin-style') &&
       !document.getElementById('codex-dream-skin-media') &&
-      !window.__CODEX_DREAM_SKIN_STATE__;
+      !document.getElementById('leafvein-print') && !document.getElementById('leafvein-layout') &&
+      !window.__CODEX_DREAM_SKIN_EARLY_CANCEL__ && !window.__CODEX_DREAM_SKIN_STATE__;
   })()`);
 }
 
@@ -2079,16 +2112,332 @@ async function runOneShot(options) {
   if (failed) process.exitCode = 2;
 }
 
-async function runWatch(options) {
-  const identityAnchor = await connectBrowserIdentityAnchor(options.port, options.browserId);
-  // A hidden app still owns its browser socket. Only losing that exact
-  // connection ends this watch, including any in-flight quota request.
+const coldArrivalStateExpr = `(() => ({
+  hidden: document.hidden === true,
+  focused: typeof document.hasFocus === "function" ? document.hasFocus() : true,
+  hasBeenActive: globalThis.navigator?.userActivation?.hasBeenActive === true,
+  timeOrigin: globalThis.performance?.timeOrigin,
+  seen: Boolean(document[Symbol.for("leafvein.intro.v1")] || document[Symbol.for("leafvein.arrival.v1")]),
+}))()`;
+
+const markOpeningSeen = 'document[Symbol.for("leafvein.intro.v1")] = true';
+
+export function createColdOpeningGate({enabled,port,native=false,now=Date.now,windowMs=10000,maxPlateRetries=1}={}){
+  const allowed=native===true||port===9437;
+  let until=enabled&&allowed?now()+windowMs:0;
+  let claimed=false,inFlight=false,failures=0,ownerTargetId=null;
+  const isMainLaunchUrl=url=>{
+    if(typeof url!=='string'||!/^app:\/\/-\/index\.html(?:[?#]|$)/.test(url))return false;
+    try{
+      return !/^\/avatar-overlay(?:\/|$)/.test(new URL(url).searchParams.get('initialRoute')||'');
+    }catch{return false}
+  };
+  const appliesTo=(url,paused,themeId)=>Boolean(enabled && allowed && !paused && themeId==='leafvein' && isMainLaunchUrl(url));
+  return {
+    appliesTo,
+    tryBegin(url,paused,themeId,targetId=null){
+      if(claimed||inFlight||now()>=until||!appliesTo(url,paused,themeId))return false;
+      if(ownerTargetId!==null&&targetId!==null&&targetId!==ownerTargetId)return false;
+      if(ownerTargetId===null&&targetId!==null)ownerTargetId=targetId;
+      inFlight=true;
+      return true;
+    },
+    withinWindow:()=>until>0&&now()<until,
+    remainingMs:()=>until>0?Math.max(0,until-now()):0,
+    markOnboarding(){claimed=true;until=0;inFlight=false},
+    markSettled(){claimed=true;until=0;inFlight=false},
+    recordFailure({alreadyShown=false}={}){
+      inFlight=false;
+      if(alreadyShown||++failures>maxPlateRetries||now()>=until){
+        claimed=true;until=0;return false;
+      }
+      return true;
+    },
+    release(){inFlight=false},
+    state:()=>({until,claimed,inFlight,failures,ownerTargetId})
+  };
+}
+
+export async function attemptColdArrival({
+  session,
+  target,
+  root: arrivalRoot = root,
+  coldGate,
+  paused = false,
+  themeId = "leafvein",
+  isClosed: isWatchClosed = () => false,
+  signal = null,
+  prepareFn = null,
+  loadArrivalFn = loadArrival,
+  sendOpeningFn = sendOpening,
+  transferFn = transferVideoToSession,
+  retryDelayMs = 250,
+  sleep = null,
+} = {}) {
+  const targetId = target?.id ?? null;
+  const isClosed = () => signal?.aborted || isWatchClosed();
+  if (!coldGate.tryBegin(target?.url, paused, themeId, targetId)) {
+    return { status: "not-claimed", first: false };
+  }
+  const suppressLateOpening = async () => {
+    if (!session?.closed) {
+      await session.evaluate(markOpeningSeen).catch(() => {});
+    }
+  };
+  const waitFor = async (wait) => {
+    if (wait <= 0) return true;
+    try {
+      if (sleep) await sleep(wait);
+      else await delay(wait, undefined, signal ? { signal } : undefined);
+      return true;
+    } catch (error) {
+      if (error?.name === "AbortError") return false;
+      throw error;
+    }
+  };
+  const isValidWatchProbe = (value) => Boolean(
+    value && typeof value === "object" && typeof value.onboarding === "boolean",
+  );
+  const isValidHostState = (value) => Boolean(
+    value && typeof value === "object"
+    && typeof value.hidden === "boolean"
+    && typeof value.focused === "boolean"
+    && typeof value.seen === "boolean",
+  );
+  let initialHost = null;
+  const hostStopReason = (state) => {
+    if (!isValidHostState(state)) return "unknown-state";
+    if (state.seen) return "already-shown";
+    initialHost ??= state;
+    if (state.hasBeenActive || state.timeOrigin !== initialHost.timeOrigin ||
+        (target?.id ?? null) !== targetId) return "skipped";
+    return null;
+  };
+  const settleWithoutOpening = async (status) => {
+    coldGate.markSettled();
+    if (status !== "already-shown") await suppressLateOpening();
+    return { status, first: false };
+  };
+  const retryOrStop = async (alreadyShown = false) => {
+    const expiredBefore = !coldGate.withinWindow();
+    if (!coldGate.recordFailure({ alreadyShown })) {
+      if (!alreadyShown) await suppressLateOpening();
+      return { retry: false, status: expiredBefore ? "expired" : "failed" };
+    }
+    const slept = await waitFor(Math.min(retryDelayMs, Math.floor(coldGate.remainingMs() / 2)));
+    if (!slept || isClosed() || session.closed) return { retry: false, status: "closed" };
+    const expiredAfterSleep = !coldGate.withinWindow();
+    if (!coldGate.tryBegin(target?.url, paused, themeId, targetId)) {
+      if (!coldGate.state().claimed) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+      }
+      return { retry: false, status: expiredAfterSleep ? "expired" : "failed" };
+    }
+    return { retry: true, status: null };
+  };
+  try {
+    let prepared = false;
+    // The first document can precede native window activation. Bound grace
+    // by both the gate clock and requested sleeps, even with a frozen clock.
+    let focusGrace = { budget: 1500, floor: null };
+    for (;;) {
+      if (isClosed() || session.closed) {
+        coldGate.release();
+        return { status: "closed", first: false };
+      }
+      if (!coldGate.withinWindow()) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "expired", first: false };
+      }
+      const probe = await session.evaluate(watchProbe).catch(() => null);
+      if (isClosed() || session.closed) {
+        coldGate.release();
+        return { status: "closed", first: false };
+      }
+      if (!coldGate.withinWindow()) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "expired", first: false };
+      }
+      if (!isValidWatchProbe(probe)) {
+        const outcome = await retryOrStop(false);
+        if (!outcome.retry) return { status: outcome.status, first: false };
+        continue;
+      }
+      if (probe.onboarding) {
+        coldGate.markOnboarding();
+        return { status: "onboarding", first: false };
+      }
+      if (probe.excludedPetSurface) {
+        coldGate.release();
+        return { status: "excluded", first: false };
+      }
+      const state = await session.evaluate(coldArrivalStateExpr).catch(() => null);
+      if (isClosed() || session.closed) {
+        coldGate.release();
+        return { status: "closed", first: false };
+      }
+      if (!coldGate.withinWindow()) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "expired", first: false };
+      }
+      const reason = hostStopReason(state);
+      if (reason) return settleWithoutOpening(reason);
+      if (state.hidden || !state.focused) {
+        if (!focusGrace) return settleWithoutOpening("unfocused");
+        const remaining = coldGate.remainingMs();
+        focusGrace.floor ??= Math.max(0, remaining - focusGrace.budget);
+        const budget = Math.min(focusGrace.budget, remaining - focusGrace.floor);
+        if (!(budget > 0)) return settleWithoutOpening("unfocused");
+        const wait = Math.min(80, budget);
+        focusGrace.budget = budget - wait;
+        if (!await waitFor(wait)) {
+          coldGate.release();
+          return { status: "closed", first: false };
+        }
+        // Keep ownership and repeat all surface checks without spending a retry.
+        continue;
+      }
+      if (focusGrace?.floor != null && coldGate.remainingMs() < focusGrace.floor) {
+        return settleWithoutOpening("unfocused");
+      }
+      // Once foreground was observed, even a plate retry must not wait for refocus.
+      focusGrace = null;
+      if (prepareFn && !prepared) {
+        try {
+          await prepareFn(session);
+        } catch (error) {
+          if (isClosed() || session.closed) {
+            coldGate.release();
+            return { status: "closed", first: false };
+          }
+          coldGate.markSettled();
+          throw error;
+        }
+        prepared = true;
+        if (isClosed() || session.closed) {
+          coldGate.release();
+          return { status: "closed", first: false };
+        }
+        if (!coldGate.withinWindow()) {
+          coldGate.markSettled();
+          await suppressLateOpening();
+          return { status: "expired", first: false };
+        }
+      }
+      let plate = null;
+      try {
+        plate = await loadArrivalFn(arrivalRoot);
+      } catch {
+        plate = null;
+      }
+      if (!plate) {
+        const outcome = await retryOrStop(false);
+        if (!outcome.retry) return { status: outcome.status, first: false };
+        continue;
+      }
+      // Re-check original 10 s deadline and host state right after reading the plate.
+      if (isClosed() || session.closed) {
+        coldGate.release();
+        return { status: "closed", first: false };
+      }
+      if (!coldGate.withinWindow()) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "expired", first: false };
+      }
+      const postProbe = await session.evaluate(watchProbe).catch(() => null);
+      if (isClosed() || session.closed) {
+        coldGate.release();
+        return { status: "closed", first: false };
+      }
+      if (!coldGate.withinWindow()) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "expired", first: false };
+      }
+      if (!isValidWatchProbe(postProbe)) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "unknown-state", first: false };
+      }
+      if (postProbe.onboarding) {
+        coldGate.markOnboarding();
+        return { status: "onboarding", first: false };
+      }
+      if (postProbe.excludedPetSurface) {
+        coldGate.release();
+        return { status: "excluded", first: false };
+      }
+      const postState = await session.evaluate(coldArrivalStateExpr).catch(() => null);
+      // Final synchronous gate right after the last await and before evaluate(plate).
+      if (isClosed() || session.closed) {
+        coldGate.release();
+        return { status: "closed", first: false };
+      }
+      if (!coldGate.withinWindow()) {
+        coldGate.markSettled();
+        await suppressLateOpening();
+        return { status: "expired", first: false };
+      }
+      const postReason = hostStopReason(postState);
+      if (postReason) return settleWithoutOpening(postReason);
+      if (postState.hidden || !postState.focused) {
+        return settleWithoutOpening("unfocused");
+      }
+      let shown = false;
+      let evalFailed = false;
+      try {
+        shown = Boolean(await session.evaluate(plate));
+      } catch {
+        evalFailed = true;
+      }
+      if (evalFailed) {
+        const alreadyShown = Boolean(await session.evaluate(
+          'Boolean(document[Symbol.for("leafvein.intro.v1")]||document[Symbol.for("leafvein.arrival.v1")])',
+        ).catch(() => true));
+        if (alreadyShown) {
+          coldGate.markSettled();
+          return { status: "already-shown", first: false };
+        }
+        const outcome = await retryOrStop(false);
+        if (!outcome.retry) return { status: outcome.status, first: false };
+        continue;
+      }
+      coldGate.markSettled();
+      if (shown) {
+        // Do not wait for the film to reach the renderer before probing
+        // the workspace. Only the verified surface gets native bindings.
+        void sendOpeningFn(session, arrivalRoot, transferFn, true);
+        return { status: "shown", first: true };
+      }
+      return { status: "skipped", first: true };
+    }
+  } finally {
+    if (coldGate.state().inFlight && coldGate.state().ownerTargetId === targetId) {
+      coldGate.release();
+    }
+  }
+}
+
+export async function runWatch(options, native = null) {
+  const identityAnchor = native?.pipe ?? await connectBrowserIdentityAnchor(options.port, options.browserId);
+  const desktop = Boolean(native) || options.port === 9437;
+  // A hidden app still owns its connection. Its loss cancels this
+  // watch, including any in-flight quota request.
   const { signal } = identityAnchor;
   // A slow first workspace can take longer than the ordinary surface probe.
   // Keep that session alive, so the opening bridge cannot arrive a retry late.
-  let firstUntil = options.coldOpening && options.port === 9437 ? Date.now() + 10000 : 0;
+  const coldGate = createColdOpeningGate({
+    enabled: Boolean(options.coldOpening),
+    port: options.port,
+    native: Boolean(native),
+  });
   const sessions = new Map();
-  const usage = options.port === 9437 && process.env.LEAFVEIN_USAGE_CLI
+  const usage = desktop && process.env.LEAFVEIN_USAGE_CLI
     ? makeUsageMonitor(process.env.LEAFVEIN_USAGE_CLI) : null;
   const earlyScripts = new Map();
   const fallbackTargets = new Map();
@@ -2122,6 +2471,7 @@ async function runWatch(options) {
     session.on("Page.loadEventFired", () => {
       if (!fallbackTargets.get(id) && loadedPayload?.mediaType !== "video" && !loadedPayload?.mediaStreamUrl) return;
       setTimeout(() => {
+        if (session.closed || sessions.get(id) !== session) return;
         const operation = paused ? removeFromSession(session) : applyToSession(session, loadedPayload);
         operation.catch((error) => {
           if (Date.now() - lastReinjectErrorLogAt >= 30000) {
@@ -2142,7 +2492,7 @@ async function runWatch(options) {
     while (!identityAnchor.closed) {
       let targets = [];
       try {
-        targets = await listAppTargets(options.port, null, signal);
+        targets = native ? await native.pipe.listAppTargets() : await listAppTargets(options.port, null, signal);
         listFailures = 0;
       } catch (error) {
         if (signal.aborted) break;
@@ -2156,7 +2506,34 @@ async function runWatch(options) {
         continue;
       }
 
-      const nextPaused = await fileExists(options.pauseFile);
+      // The standard workspace child has its own control channel. When the
+      // user asks to suspend the theme, detach only the sessions we created.
+      // Never acknowledge a pause until styles and early hooks are gone.
+      const command = await native?.readControl?.();
+      if (command?.paused) {
+        for (const [id, session] of sessions) {
+          if (!session.closed && targets.some(target => target.id === id)) {
+            const identifier = earlyScripts.get(id);
+            if (identifier) {
+              await session.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+              earlyScripts.delete(id);
+            }
+            if (!await cleanupExcludedSurface(session)) throw new Error("Workspace reset did not verify");
+          }
+          session.close();
+        }
+        sessions.clear();
+        earlyScripts.clear();
+        fallbackListeners.clear();
+        fallbackTargets.clear();
+        targetFailures.clear();
+        paused = true;
+        coldGate.markSettled();
+        await native.progress(sessions);
+        await delay(1200, undefined, { signal });
+        continue;
+      }
+      const nextPaused = command ? false : await fileExists(options.pauseFile);
       let nextPayload = loadedPayload;
       if (!nextPaused) {
         try {
@@ -2272,28 +2649,55 @@ async function runWatch(options) {
         let session;
         let earlyScriptId = null;
         try {
-          session = await connectTarget(target, options.port);
+          session = native ? await native.pipe.connectTarget(target) : await connectTarget(target, options.port);
           if (identityAnchor.closed) throw new CdpIdentityMismatchError("Original CDP browser identity closed");
-          const first = !paused && Date.now() < firstUntil && loadedPayload.theme.id === "leafvein" &&
-            /^app:\/\/-\/index\.html(?:[?#]|$)/.test(target.url) &&
-            !/^\/avatar-overlay(?:\/|$)/.test(new URL(target.url).searchParams.get("initialRoute") || "");
-          if (first) firstUntil = 0;
           // Check before sending the large early payload. Account setup is a
           // normal waiting state. Recheck at the watch cadence, without the
           // exponential failure delay or a new opening on every attempt.
-          if ((await session.evaluate(watchProbe).catch(() => null))?.onboarding) {
+          const arrival = await attemptColdArrival({
+            session,
+            target,
+            root,
+            coldGate,
+            paused,
+            themeId: loadedPayload.theme.id,
+            isClosed: () => identityAnchor.closed,
+            signal,
+            prepareFn: native?.prepare ?? null,
+          });
+          if (arrival.status === "closed") {
+            session.close();
+            if (identityAnchor.closed) break;
+            continue;
+          }
+          if (arrival.status === "onboarding") {
             targetFailures.delete(target.id);
             session.close();
             continue;
           }
-          if (first) {
-            const plate = await loadArrival(root).catch(() => null);
-            if (plate && !identityAnchor.closed && await session.evaluate(plate).catch(() => false)) {
-              // Do not wait for the film to reach the renderer before probing
-              // the workspace. Only the verified surface gets native bindings.
-              void sendOpening(session, root, transferVideoToSession, true);
+          if (arrival.status === "excluded") {
+            if (!await cleanupExcludedSurface(session)) {
+              throw new Error("Excluded Pet surface cleanup did not verify");
+            }
+            rejectTarget(target, 5000);
+            session.close();
+            continue;
+          }
+          if (arrival.status === "not-claimed") {
+            const initialProbe = await session.evaluate(watchProbe).catch(() => null);
+            if (initialProbe?.onboarding) {
+              targetFailures.delete(target.id);
+              session.close();
+              continue;
+            }
+            // The renderer can start a film or trace as soon as the theme mounts.
+            // Late, post-login and secondary windows must still get the theme.
+            if (coldGate.appliesTo(target.url, paused, loadedPayload.theme.id) && !initialProbe?.excludedPetSurface) {
+              if (!initialProbe) throw new Error("Waiting for a stable workspace before attaching the theme");
+              await session.evaluate(markOpeningSeen);
             }
           }
+          const first = arrival.first;
           let earlyInjectionFallback = false;
           if (!paused) {
             try {
@@ -2313,7 +2717,10 @@ async function runWatch(options) {
           }
           // The skippable plate can expire first. Still attach the theme to
           // a late workspace without re-showing a dismissed introduction.
-          const probe = await waitForCodexProbe(session, first ? 35000 : 1800);
+          // Suppressing a background/used opening must not detach the early
+          // theme from the same slowly restored shell. No film or landing.
+          const skippedCold = arrival.status === "unfocused" || arrival.status === "skipped";
+          const probe = await waitForCodexProbe(session, first ? 35000 : skippedCold ? 10000 : 1800);
           if (!probe?.codex) {
             await removeEarlyPayload(session, earlyScriptId);
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
@@ -2342,9 +2749,7 @@ async function runWatch(options) {
           if (identityAnchor.closed) throw new CdpIdentityMismatchError("Original CDP browser identity closed");
           let earlyApplied = false;
           if (!paused && !earlyInjectionFallback) {
-            earlyApplied = await session.evaluate(
-              `window.__CODEX_DREAM_SKIN_EARLY_APPLIED__ === ${JSON.stringify(loadedPayload.fingerprint)}`,
-            ).catch(() => false);
+            earlyApplied = await finishEarlyPayload(session, loadedPayload.fingerprint);
           }
           if (paused) await removeFromSession(session);
           // Stream themes always go through applyToSession even when the
@@ -2353,11 +2758,12 @@ async function runWatch(options) {
           else if (!earlyApplied || loadedPayload.mediaType === "video" || streamEnabledAtAttach) {
             await applyToSession(session, loadedPayload);
           }
-          if (!identityAnchor.closed && options.port === 9437 && loadedPayload?.theme?.id === "leafvein") {
+          if (!identityAnchor.closed && desktop && loadedPayload?.theme?.id === "leafvein") {
             await attachOpening(session, root, transferVideoToSession, first)
               .catch(() => console.warn('[LeafVein] opening playback unavailable'));
           }
           sessions.set(target.id, session);
+          if (native) native.attached?.(session);
           if (earlyScriptId) earlyScripts.set(target.id, earlyScriptId);
           targetFailures.delete(target.id);
           console.log(`[dream-skin] injected target ${target.id}`);
@@ -2373,7 +2779,11 @@ async function runWatch(options) {
       if (usage && !paused && !identityAnchor.closed && loadedPayload?.theme?.id === "leafvein") {
         void usage(sessions, Date.now(), signal).catch(() => console.warn("[LeafVein] usage temporarily unavailable"));
       }
-      await delay(1200, undefined, { signal });
+      await native?.progress?.(sessions);
+      // An empty native target list is normal while the first document
+      // is being created. Never spend a full steady-state tick on it.
+      const starting = Boolean(native) && !targets.length && coldGate.withinWindow();
+      await delay(starting ? 120 : 1200, undefined, { signal });
     }
   } catch (error) {
     if (!signal.aborted || error.name !== "AbortError") throw error;

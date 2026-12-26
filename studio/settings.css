@@ -6,7 +6,7 @@
 .trigger svg.rhine{width:24px}
 .trigger::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:6px;
   border:solid var(--accent);border-width:0 2px 2px 0;border-bottom-right-radius:5px}
-.trigger:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--on);background:var(--solid);border-color:var(--solid)}
+.trigger:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--hover);border-color:var(--solid)}
 .trigger span{position:absolute;bottom:39px;right:0;padding:6px 10px;border-radius:4px;background:var(--solid);color:var(--on);
   font-size:12px;white-space:nowrap;pointer-events:none;visibility:hidden}
 .trigger:is(:hover,:focus-visible):not([aria-expanded=true]) span{visibility:visible}
@@ -23,7 +23,8 @@
   background:repeating-linear-gradient(90deg,var(--accent) 0 3px,transparent 3px 6px)}
 .menu::backdrop,:host([data-dark]) .menu::backdrop{background:transparent}
 .menu .dock{right:var(--dock-right,16px);bottom:var(--dock-bottom,58px);
-  width:min(358px,calc(100% - 20px));max-height:calc(100% - 12px - var(--dock-bottom,58px))}
+  --caption-edge:calc(env(titlebar-area-y,0px) + env(titlebar-area-height,0px) + 6px);
+  width:min(358px,calc(100% - 20px));max-height:calc(100% - max(12px,var(--caption-edge)) - var(--dock-bottom,58px))}
 .menu header{cursor:auto;height:70px}
 .menu header .thread-track{left:0;right:0;bottom:-4px}
 .section-code{display:flex;align-items:center;gap:9px;font:11px var(--mono);letter-spacing:.08em;color:var(--muted);margin-right:10px}
@@ -81,8 +82,8 @@
 .rl09-whisper[data-compact]{transform:none;padding:9px 16px 10px 25px;
   font-size:13px;box-shadow:var(--shadow);border-radius:6px;border:1px solid var(--line);background:var(--paper)}
 .rl09-whisper[data-compact]::before{top:17px;left:10px}
-#lv-whisper-retry{pointer-events:auto;margin:4px 0 0 -4px;padding:0 5px;min-height:24px;
-  color:var(--outline);font-size:12px;background:var(--field)}
+#lv-whisper-retry{pointer-events:auto;margin:6px 0 0 -4px;padding:0 8px;min-height:24px;
+  color:var(--outline);font-size:12px;background:var(--field);border:1px solid var(--line)}
 #lv-whisper-retry svg{width:14px}
 :host .trigger:has(~ .rl09-whisper:not([hidden])) span{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
@@ -113,7 +114,17 @@
 :host([data-dark]) .tone-status::before{background:transparent;box-shadow:inset 3px -2px var(--ink)}
 .menu .tones{display:grid;grid-template-columns:1.45fr 1fr 1fr 1.35fr}
 .menu .tones button{padding:0 3px}
-.daylight,.place-editor{margin-top:9px;font-size:12px;color:var(--muted);line-height:1.55}
+.tone-sync{font-size:12px;line-height:1.55;color:var(--muted);text-wrap:pretty}
+.tone-sync button{color:var(--outline);font-size:12px;min-height:24px;padding:0 4px}
+.tone-help{display:none;text-wrap:balance}
+/* A native theme switch can repaint before JS media notifications arrive. */
+@media (forced-colors:none) and (prefers-color-scheme:light){
+  :host([data-dark]) .tone-help:not(:empty){display:block}
+}
+@media (forced-colors:none) and (prefers-color-scheme:dark){
+  :host(:not([data-dark])) .tone-help:not(:empty){display:block}
+}
+.tone-help,.daylight,.place-editor{margin-top:9px;font-size:12px;color:var(--muted);line-height:1.55}
 .skyline,.place-header,.place-footer{display:flex;gap:6px;align-items:center}
 .skyline strong,.place-header strong{font-size:13px;color:var(--ink);font-weight:600}
 .skyline span{font-variant-numeric:tabular-nums;white-space:pre-wrap}
@@ -253,12 +264,12 @@
   .menu[open] .dock{animation:unfold .18s ease-out}
   @keyframes unfold{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
   .cinema[open]{animation:lv-curtain-in .32s cubic-bezier(.22,.65,.35,1)}
-  .cinema[open] .film-dial::after{animation:lv-orbit 5.4s linear infinite}
-  .cinema[open] .film-dial circle{transition:stroke-dashoffset 110ms linear}
-  /* Keep the scanning arc moving until the first bytes actually arrive. */
+  .cinema[open] .film-dial::after{animation:lv-orbit var(--film-lap) linear both}
+  /* A faint leading arc completes one pass as the transfer stroke fills. */
   .cinema[open] .film-dial .film-search{
-    transition:opacity .18s ease-out;animation:lv-search 2.8s linear infinite paused}
-  .cinema[open][data-seeking] .film-dial .film-search{opacity:1;animation-play-state:running}
+    transition:opacity .18s ease-out;animation:lv-search var(--film-lap) linear both}
+  .cinema[open]:not([data-playing]) .film-dial .film-search{opacity:.26}
+  .cinema[open][data-seeking] .film-dial .film-search{opacity:1;animation-iteration-count:infinite}
   @keyframes lv-search{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}
   .cinema[open] .film-mark path:first-child{animation:lv-signature .64s cubic-bezier(.32,0,.21,1) backwards}
   .cinema[open] .film-mark path+path,.cinema[open] .film-mark strong,.cinema[open] .film-mark span{
@@ -304,7 +315,7 @@
 }
 @media(max-height:360px){
   .menu header{height:44px}.menu footer{padding:6px 18px}
-  .menu .dock{bottom:6px;max-height:calc(100% - 12px)}
+  .menu .dock{bottom:6px;max-height:calc(100% - max(6px,var(--caption-edge)) - 6px)}
 }
 @media(max-width:365px){
   .section-code{display:none}

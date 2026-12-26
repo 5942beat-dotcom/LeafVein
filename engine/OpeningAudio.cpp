@@ -22,7 +22,9 @@ void require(bool valid) { if (!valid) throw E_INVALIDARG; }
 void check(HRESULT hr) { if (FAILED(hr)) throw hr; }
 
 std::wstring localFilm(const wchar_t* cut) {
-    require(!wcscmp(cut, L"short") || !wcscmp(cut, L"full"));
+    require(!wcscmp(cut, L"short") || !wcscmp(cut, L"full") ||
+            !wcscmp(cut, L"short-zh") || !wcscmp(cut, L"full-zh") ||
+            !wcscmp(cut, L"short-en") || !wcscmp(cut, L"full-en"));
     wchar_t location[32768];
     const auto n = GetModuleFileNameW(nullptr, location, ARRAYSIZE(location));
     require(n > 0 && n < ARRAYSIZE(location));
@@ -102,6 +104,21 @@ class Output {
     std::unique_ptr<IXAudio2MasteringVoice, DropVoice> master;
     std::unique_ptr<IXAudio2SourceVoice, DropVoice> voice;
     DWORD origin = 0;
+    DWORD lastAheadFrame = 0;
+    bool running = false;
+    bool ahead = false;
+    bool finished = false;
+
+    void pause() {
+        if (running) check(voice->Stop());
+        running = false;
+    }
+
+    void resume(unsigned gain) {
+        check(voice->SetVolume(gain / 100.f));
+        if (!running) check(voice->Start());
+        running = true;
+    }
 public:
     explicit Output(const Track& source) : track(source) {
         check(XAudio2Create(&engine));
@@ -114,30 +131,60 @@ public:
         require(ms <= 16000 && gain <= 100);
         const auto& f = track.format;
         const DWORD frame = ms * f.nSamplesPerSec / 1000;
-        if (!gain || frame >= track.samples.size() / f.nBlockAlign) {
-            voice.reset();
+        if (finished) return;
+        if (frame >= track.samples.size() / f.nBlockAlign) {
+            pause();
+            finished = true;
+            return;
+        }
+        if (!gain) {
+            // Keep the source cursor across mute, buffering and pause.
+            pause();
+            ahead = false;
             return;
         }
         if (voice) {
             XAUDIO2_VOICE_STATE state{};
             voice->GetState(&state);
-            // Let the hardware clock run. Re-seek only after a real stall.
-            const auto actual = origin + state.SamplesPlayed;
+            // END_OF_STREAM can reset SamplesPlayed. A delayed clock must
+            // never enqueue another copy of a completed opening.
+            if (!state.BuffersQueued) return;
+            auto actual = origin + state.SamplesPlayed;
             const DWORD tolerance = f.nSamplesPerSec / 10;
-            if (actual + tolerance >= frame && actual <= frame + tolerance) return;
+            if (running && actual + tolerance < frame) {
+                // The mixer can advance while this thread is descheduled.
+                // Recheck the cursor after stopping, before replacing the buffer.
+                pause();
+                voice->GetState(&state);
+                if (!state.BuffersQueued) return;
+                actual = origin + state.SamplesPlayed;
+            }
+            if (actual > frame + tolerance) {
+                // Consecutive clock messages can be late while the video advances.
+                // Wait in place only when the video stops making progress.
+                if (ahead && frame <= lastAheadFrame) pause();
+                lastAheadFrame = frame;
+                ahead = true;
+                return;
+            }
+            ahead = false;
+            if (actual + tolerance >= frame) {
+                resume(gain);
+                return;
+            }
+            // The opening has no backward seek control. Only jump forward.
             voice.reset();
         }
         IXAudio2SourceVoice* source = nullptr;
         check(engine->CreateSourceVoice(&source, &f));
         voice.reset(source);
-        check(voice->SetVolume(gain / 100.f));
         XAUDIO2_BUFFER buffer{};
         buffer.Flags = XAUDIO2_END_OF_STREAM;
         buffer.pAudioData = track.samples.data();
         buffer.AudioBytes = static_cast<UINT32>(track.samples.size());
         buffer.PlayBegin = origin = frame;
         check(voice->SubmitSourceBuffer(&buffer));
-        check(voice->Start());
+        resume(gain);
     }
 };
 

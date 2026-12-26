@@ -29,10 +29,11 @@ function leafFilmPlate(ui){
   const percent=el('span',readout,'film-percent');
   percent.setAttribute('aria-hidden','true');
   function progress(n){
-    const value=Math.floor(n*100);
+    // The arc and readout share the same sample, including the last frame.
+    arc.style.strokeDashoffset=String(100-n);
+    const value=Math.floor(n);
     if(percent.textContent===value+'%')return;
     screen.toggleAttribute('data-seeking',value===0);
-    arc.style.strokeDashoffset=String(100-value);
     percent.textContent=value+'%';
   }
   progress(0);
@@ -66,7 +67,7 @@ function leafArrival(css,modes){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   if(document[seen]||document[slot]||reduce.matches||document.hidden||!document.documentElement||
       document.querySelector('dialog[open],[aria-modal=true],main'))return false;
-  const prefs=leafStartupOptions().read(),film=modes.includes(prefs.mode);
+  const startup=leafStartupOptions(),prefs=startup.read(),film=modes.includes(prefs.mode);
   if(!film&&prefs.mode!=='trace')return false;
   const host=document.createElement('div');
   host.id='leafvein-arrival';
@@ -124,7 +125,7 @@ function leafArrival(css,modes){
       const movie=pending.movie=leafMovie(ui,{watch,finished:(_preview,_error,completed)=>{
         if(!completed)dismiss();
       }});
-      movie.play(prefs.mode,prefs,false);
+      movie.play(prefs.mode,{...prefs,voice:startup.readVoice()},false);
     }
     return true;
   }catch{
@@ -137,6 +138,8 @@ function leafArrival(css,modes){
 function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
   const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=leafFilmPlate(ui);
   const motion=matchMedia('(prefers-reduced-motion: no-preference)');
+  const lap=2800,loadLimit=8000;
+  screen.style.setProperty('--film-lap',lap+'ms');
   const problem='这次未能播放《晨露》。请检查 cinema 文件夹，或改用双环。';
   let job=null;
   const updateSound=()=>{
@@ -218,6 +221,7 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
   function stop(error='',resume=true){
     if(!job)return;
     const prev=job;job=null;
+    prev.cancelLoading?.();
     prev.output?.release();
     prev.mark?.finish();
     clearTimeout(prev.timer);
@@ -244,6 +248,46 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     if(job&&!job.handedOff)job.mark=mark;
     else mark?.start();
   }
+  function armTimeout(current,ms){
+    clearTimeout(current.timer);
+    current.timer=setTimeout(()=>{if(current===job)stop(problem)},ms);
+  }
+  // Start the dial on the first painted frame, concurrently with byte transfer.
+  // Neither the media clock nor the Windows sound clock runs under the seal.
+  function loading(current){
+    return new Promise(resolve=>{
+      const deadline=performance.now()+loadLimit;
+      let first,last,frame,completeAt,value=0,buffered=false;
+      current.cancelLoading=()=>{cancelAnimationFrame(frame);resolve(false)};
+      function tick(now){
+        first??=now;
+        last??=now;
+        const elapsed=now-first;
+        if(!buffered&&current.video.readyState>=HTMLMediaElement.HAVE_CURRENT_DATA){
+          buffered=true;
+          // A late first frame still needs time to close the ring, start the
+          // sound helper (up to 1600 ms) and receive the playing event.
+          const grace=3200;
+          if(now+grace>deadline)armTimeout(current,grace);
+        }
+        // Never outrun delivered bytes or show 100% before the first frame.
+        // Ease late data into the dial at most four times as fast as a normal lap.
+        const target=Math.min(current.received,buffered?100:99,elapsed*100/lap);
+        const next=Math.min(target,value+(now-last)*400/lap);
+        last=now;
+        if(next!==value){value=next;progress(value)}
+        if(value===100)completeAt??=now;
+        // Let the completed circle remain visible briefly before the wave.
+        if(!motion.matches||(completeAt!=null&&now-completeAt>=180)){
+          current.cancelLoading=null;
+          resolve(true);
+          return;
+        }
+        frame=requestAnimationFrame(tick);
+      }
+      frame=requestAnimationFrame(tick);
+    });
+  }
   function play(mode,prefs,preview){
     if(job?.handedOff)stop('',false);
     if(job||screen.open)return;
@@ -255,14 +299,18 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     screen.dataset.cut=mode;
     paper.prepend(video);
     const id=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
-    const current=job={id,mode,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
+    // Snapshot the selection before a transfer. Framing still uses only the cut length.
+    const cut=mode+(prefs.voice==='zh'?'-zh':prefs.voice==='en'?'-en':'');
+    const current=job={id,mode,cut,video,preview,frame:prefs.frame,live:prefs.live,taken:false,offset:0};
+    current.received=offline?100:0;
     current.autoSound=!preview&&!video.muted&&video.volume>0;
     updateSound();
     screen.showModal();
+    if(motion.matches)current.loading=loading(current);
     skip.focus({preventScroll:true});
-    current.timer=setTimeout(()=>{if(current===job)stop(problem)},8000);
+    armTimeout(current,loadLimit);
     // The standalone preview is opened from the extracted directory. It has
-    // no desktop signal or native audio helper. Keep both filenames fixed.
+    // no desktop signal or native audio helper. Only local, predefined cuts are available.
     if(offline){
       void run(current,false);
       return;
@@ -389,7 +437,7 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     const reveal=()=>{
       if(current!==job||current.shown)return;
       current.shown=true;
-      if(offline)progress(1);
+      progress(100);
       current.mark??=prepareMark?.();
       clearTimeout(current.paintTimer);
       unseal(current);
@@ -421,8 +469,7 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
       current.playing=true;
       current.output?.wake();
       if(resumed){current.effects?.forEach(effect=>{if(effect.playState==='paused')effect.play()});sync();return}
-      clearTimeout(current.timer);
-      current.timer=setTimeout(()=>{if(current===job)stop(problem)},current.mode==='full'?18500:10500);
+      armTimeout(current,current.mode==='full'?18500:10500);
       current.observer=new ResizeObserver(()=>compose(current));
       compose(current);
       current.observer.observe(screen);
@@ -432,8 +479,9 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
       else current.paintTimer=setTimeout(reveal,100);
     };
     try{
+      v.preload='auto';
       if(offline){
-        v.src=current.mode==='short'?'cinema/short.mp4':'cinema/full.mp4';
+        v.src='cinema/'+current.cut+'.mp4';
       }else{
         current.url=URL.createObjectURL(new Blob([current.bytes],{type:'video/mp4'}));
         current.bytes=null;
@@ -444,6 +492,10 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
         current.decoded=true;
         if(current.playing)reveal();
       });
+      if(current.loading){
+        const complete=await current.loading;
+        if(!complete||current!==job)return false;
+      }
       try{await v.play()}catch(error){
         if(current!==job)return;
         if(v.muted||error.name!=='NotAllowedError')throw error;
@@ -459,7 +511,7 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
   }
   function take(){
     if(!job||job.taken)return null;
-    job.taken=true;return {id:job.id,mode:job.mode,sound:job.autoSound};
+    job.taken=true;return {id:job.id,mode:job.cut,sound:job.autoSound};
   }
   function receiver(id){
     if(!job||job.id!==id||!job.taken||job.url)return null;
@@ -473,7 +525,8 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
         const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));
         if(!bytes.length||job.offset+bytes.length>job.bytes.length)return false;
         job.bytes.set(bytes,job.offset);job.offset+=bytes.length;
-        progress(job.offset/job.bytes.length);
+        job.received=Math.floor(job.offset*100/job.bytes.length);
+        if(!job.loading)progress(job.received);
         return true;
       },
       commitMedia(allowAudio=false){

@@ -66,6 +66,9 @@ Assert-Rejected {Invoke-LeafShortcut $ctx $remove} 'a missing link cannot be sil
 [IO.File]::Move("$($remove.Path).moved",$remove.Path)
 $bytes=[IO.File]::ReadAllBytes($remove.Path)
 New-TestLink $remove.Path $explorer '--custom'
+$foreignDigest=Get-LeafLinkDigest (Read-LeafLinkFile $remove.Path)
+Assert-Rejected {Add-LeafDesktopShortcut $ctx} 'opt-in cannot claim a different target'
+Assert-Result ((Get-LeafLinkDigest (Read-LeafLinkFile $remove.Path)) -ceq $foreignDigest) 'changed target remains intact'
 Assert-Rejected {Invoke-LeafShortcut $ctx $remove} 'edited dedicated link cannot be deleted'
 Assert-Result ((Get-LeafShortcut $ctx $create.Key).Action -eq 'Blocked') 'changed ownership is visible'
 [IO.File]::WriteAllBytes($remove.Path,$bytes)
@@ -81,8 +84,10 @@ if($ExpectedOwner){$Action+=" $ExpectedOwner $($ConfirmClose.IsPresent)"}
 [IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) "opened.ok"), $Action)
 '@
 [IO.File]::WriteAllText((Join-Path $support 'LeafVein.ps1'),$fake)
-Invoke-LeafShortcut $ctx (Get-LeafShortcut $ctx 'Desktop-LeafVein')
+Add-LeafDesktopShortcut $ctx
 $quiet=Get-LeafShortcut $ctx 'Desktop-LeafVein'
+Add-LeafDesktopShortcut $ctx
+Assert-Result ((Get-LeafShortcut $ctx 'Desktop-LeafVein').Digest -eq $quiet.Digest) 'first-launch opt-in does not replace a dedicated link that already works'
 $quietLink=(New-Object -ComObject WScript.Shell).CreateShortcut($quiet.Path)
 Assert-Result ($quietLink.IconLocation -match ('^'+[regex]::Escape($ctx.Executable)+',\s*0$')) 'desktop link keeps the original ChatGPT application icon'
 Assert-Result ($quiet.Action -eq 'Remove' -and $quietLink.WindowStyle -eq 7 -and
@@ -100,6 +105,13 @@ $testLink.Description=$quietLink.Description
 $testLink.Arguments=$quietLink.Arguments+' -Extra'
 $testLink.Save()
 Assert-Result (!(Get-LeafLinkType $ctx $other)) 'a similar PowerShell shortcut with extra arguments is foreign'
+Assert-Result ($quietLink.Description -ceq 'LeafVein · 叶脉主题') 'a new shortcut does not promise a specific mode'
+$testLink.Description='LeafVein · 叶脉独立主题窗口'
+$testLink.Save()
+Assert-Result (!(Get-LeafLinkType $ctx $other)) 'a legacy description never authorizes different arguments'
+$testLink.Arguments=$quietLink.Arguments
+$testLink.Save()
+Assert-Result ((Get-LeafLinkType $ctx $other) -ceq 'LeafVein') 'unchanged historical target and arguments keep the old managed type'
 Invoke-LeafShortcut $ctx $quiet
 New-TestLink $create.Path $explorer $app
 Assert-Rejected {Invoke-LeafShortcut $ctx $create} 'a foreign same-name file cannot be replaced'

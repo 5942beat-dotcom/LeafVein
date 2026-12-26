@@ -63,10 +63,21 @@ function leafWhisperClock(due,paint,active){
   return {setLimit,touch,pause};
 }
 
-function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}){
+function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,custom=false,voice}){
   const pack=null /* LEAFVEIN_SPEECH */;
   const {el,button}=ui;
-  const {clips,voiced}=pack;
+  const {voiced}=pack;
+  let clips=pack.languages?.[voice]??pack.clips;
+  const edition=()=>voice==='zh'?'中配':voice==='en'?'英配':'日配';
+  let repeatSample=false;
+  function setLanguage(id){
+    if(!pack.languages||id===voice||!Object.hasOwn(pack.languages,id))return;
+    stop();
+    voice=id;clips=pack.languages[id];repeatSample=cursor>=0;
+    // Keep the timer, shuffle order and chosen line while dropping stale playback state.
+    result.hidden=true;result.textContent='';delete document[reportKey];
+    describe();
+  }
   // Never let enabling silent reminders opt someone into scheduled audio.
   const key=voiced?'leafvein.whispers.v1':'leafvein.whispers.captions.v1';
   const intervals=[30,45,50,60,90];
@@ -173,29 +184,34 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
   const note=el('div',ui.root,'rl09-whisper');
   note.hidden=true;note.setAttribute('role','status');
   const first=el('span',note),second=el('span',note);
-  const retry=button(note,'whisper-retry','点此播放日配','speaker',true);
+  const retry=button(note,'whisper-retry','点此播放语音','speaker',true);
   retry.hidden=true;
-  let compact='',mounted=false,frameReady=false;
+  let compact='',art='',mounted=false,frameReady=false;
+  function position(){
+    const before=room;
+    room=!!(art&&!custom);
+    const card=!room||!retry.hidden;
+    note.toggleAttribute('data-compact',card);
+    const style=card?compact:art;
+    if(note.getAttribute('style')!==style)note.setAttribute('style',style);
+    if(before!==room&&menu.open)describe();
+  }
   function anchor(x,y,width,small){
     compact='right:'+Math.max(4,x)+'px;bottom:'+(y+(small?47:43))+'px;max-width:'+Math.max(1,width-(small?12:32))+'px';
+    position();
   }
   function place(geo,v){
-    let css='';
+    art='';
     if(geo&&!geo.compact&&v.show&&!v.missing&&v.opacity>0&&!ui.dialog.open){
       const w=v.width/.96,h=v.height/.92;
       const x=v.left+v.width/2-.3924*w,y=v.top+v.height/2+.3062*h;
       const size=Math.min(16,Math.max(12,w*.035));
       if(w>=204&&x>=geo.w/2+378&&x+w*.788<=geo.w&&y>size*2&&y+size*2<=geo.h){
         const s=geo.scale||1;
-        css='left:'+(geo.left+x*s)+'px;top:'+(geo.top+y*s)+'px;width:'+w*.788*s+'px;font-size:'+size*s+'px';
+        art='left:'+(geo.left+x*s)+'px;top:'+(geo.top+y*s)+'px;width:'+w*.788*s+'px;font-size:'+size*s+'px';
       }
     }
-    const before=room;
-    room=!!css;
-    note.toggleAttribute('data-compact',!room);
-    const style=css||compact;
-    if(note.getAttribute('style')!==style)note.setAttribute('style',style);
-    if(before!==room&&menu.open)describe();
+    position();
     mounted=!!geo;
     const ready=mounted&&!blocked();
     if(ready===frameReady)return;
@@ -209,7 +225,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     onPrint.lastChild.textContent=caption;
     onPrint.setAttribute('aria-label',caption);
     hint.textContent=blocked()?'专注期间暂停提醒。':
-      !prefs.enabled?(prefs.volume?'提醒已关闭。试听会播放日配。':'提醒已关闭，仍可预览字幕。'):
+      !prefs.enabled?(prefs.volume?'提醒已关闭。试听会播放'+edition()+'。':'提醒已关闭，仍可预览字幕。'):
       (voiced?'':'仅字幕 · ')+'空闲 3 分钟暂停，10 分钟后重算提醒间隔。';
     where.textContent=room?'生态科上方':'双环旁';
   }
@@ -271,6 +287,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
       clearTimeout(job.finish);clearTimeout(job.cue);release(job);
     }
     retry.hidden=note.hidden=sample.hidden=true;
+    position();
     playLabel(false);
   }
   function speak(clip,manual){
@@ -297,9 +314,9 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
       if(current!==job||job.fallback)return;
       job.fallback=true;release(job);
       if(reason){
-        report(clip,'未能播放日配，'+reason);
-        if(manual)words.textContent+='（未能播放日配）';
-        else retry.hidden=false;
+        report(clip,'未能播放'+edition()+'，'+reason);
+        if(manual)words.textContent+='（未能播放'+edition()+'）';
+        else {retry.hidden=false;position()}
       }else report(clip,'仅字幕');
       after(reason?10500:Math.max(4400,(clip.cue||0)+3500));
     }
@@ -308,14 +325,14 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
     if(!voiced||!prefs.volume){captionOnly('');return}
     function playing(){
       if(current!==job||job.fallback)return;
-      clearTimeout(job.watchdog);cue();report(clip,'日配播放中');
+      clearTimeout(job.watchdog);cue();report(clip,edition()+'播放中');
     }
     function ended(){
       if(current!==job||job.fallback)return;
-      clearTimeout(job.watchdog);job.done=true;showSecond();report(clip,'日配已播完');
+      clearTimeout(job.watchdog);job.done=true;showSecond();report(clip,edition()+'已播完');
       after(manual?600:2400);
     }
-    report(clip,'正在准备日配');
+    report(clip,'正在准备'+edition());
     after(10500);
     job.watchdog=setTimeout(()=>captionOnly('音频未就绪'),1800);
     let bytes;
@@ -357,12 +374,13 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
   retry.onclick=()=>{
     if(current&&!current.manual&&foreground())speak(current.clip,false);
   };
-  function preview(){
+  function preview(advance){
     if(!menu.open||document.hidden)return;
-    cursor=(cursor+1)%clips.length;describe();speak(clips[cursor],true);
+    if(advance||!repeatSample)cursor=(cursor+1)%clips.length;
+    repeatSample=false;describe();speak(clips[cursor],true);
   }
   test.onclick=()=>current?stop():preview();
-  next.onclick=preview;
+  next.onclick=()=>preview(true);
   onPrint.onclick=()=>{
     if(!menu.open||blocked())return;
     const clip=clips[Math.max(0,cursor)];
@@ -418,8 +436,8 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics}
   }
   for(const type of ['keydown','pointerdown','wheel'])watch(window,type,activity,true);
   return {
-    place,anchor,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored,
-    open(){stop();cursor=-1;expand(false);describe()},
+    place,anchor,setLanguage,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored,
+    open(){stop();cursor=-1;repeatSample=false;expand(false);describe()},
     close(){stop()}
   };
 }

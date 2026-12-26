@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {shortcutRequest} from './shortcuts.mjs';
 import {locationRequest} from './location.mjs';
-import {followAudio} from './opening-audio.mjs';
+import {followAudio,openingCuts} from './opening-audio.mjs';
 
 const signalName='__leafVeinOpeningReady';
 const bridge='window.__CODEX_DREAM_SKIN_STATE__?.opening';
@@ -12,7 +12,7 @@ const arrival='document[Symbol.for("leafvein.arrival.v1")]?.movie?.bridge';
 const kinds=['short','full'];
 
 async function movie(root, mode) {
-  if (!kinds.includes(mode)) return null;
+  if (!openingCuts.includes(mode)) return null;
   const dir=path.resolve(root,'..','cinema');
   const filename=path.join(dir,mode+'.mp4');
   let handle;
@@ -43,7 +43,7 @@ export async function sendOpening(session,root,transfer,early=false,cold=early) 
   let id;
   try {
     const job=await session.evaluate((early?arrival:bridge)+'?.take()');
-    if (!job || !kinds.includes(job.mode) || typeof job.id!=='string' || !/^[a-f0-9]{24}$/.test(job.id)) return;
+    if (!job || !openingCuts.includes(job.mode) || typeof job.id!=='string' || !/^[a-f0-9]{24}$/.test(job.id)) return;
     id=job.id;
     const clip=await movie(root,job.mode);
     if (!clip || session.closed) throw Error('Missing opening');

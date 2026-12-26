@@ -4,6 +4,7 @@ python tests/studio.py dist/Studio.html
 Requires Playwright and its Chromium browser. No live app or login is needed.
 """
 import argparse
+import base64
 import json
 from pathlib import Path
 import struct
@@ -31,12 +32,55 @@ def export(page, kind, output):
     dl.value.save_as(output)
 
 
+def confirm_project(page, pictures):
+    dialog = page.get_by_role("dialog", name="将原图保存到工程中？")
+    cancel = page.get_by_role("button", name="取消", exact=True)
+    include = page.get_by_role("button", name="包含原图并保存", exact=True)
+    downloads = []
+    page.on("download", lambda item: downloads.append(item))
+    for tone, key in (("light", "Enter"), ("dark", "Escape")):
+        page.locator(f'.tones [data-tone="{tone}"]').click()
+        page.locator("#save").click()
+        expect(dialog).to_have_attribute("data-tone", tone)
+        expect(dialog).to_contain_text("完整原图")
+        expect(dialog).to_contain_text("授权")
+        expect(cancel).to_be_focused()
+        if pictures:
+            dialog.screenshot(path=pictures / f"save-{tone}.png")
+        page.keyboard.press(key)
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#save")).to_be_focused()
+    original_size = page.viewport_size
+    page.set_viewport_size(dict(width=320, height=280))
+    page.locator("#save").click()
+    expect(cancel).to_be_in_viewport(ratio=1)
+    expect(include).to_be_in_viewport(ratio=1)
+    assert dialog.evaluate("d=>[d,d.querySelector('.dialogPage')].every(e=>e.scrollWidth<=e.clientWidth+1)")
+    page.locator("#close").click()
+    page.set_viewport_size(original_size)
+    page.locator("#export").click()
+    expect(page.locator("#saveActions")).to_be_hidden()
+    page.keyboard.press("Escape")
+    assert not downloads, "A dismissed prompt downloaded the original image"
+    page.locator("#save").click()
+    page.keyboard.press("Tab")
+    expect(include).to_be_focused()
+    with page.expect_download(timeout=15000) as dl:
+        page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    assert len(downloads) == 1
+    return dl.value
+
+
 def check(page, work, infile, sample, pictures):
     errors, network = [], []
     page.on("pageerror", lambda e: errors.append(str(e)[:160]))
     page.on("request", lambda r: network.append(r.method)
             if r.url.startswith(("https:", "http:", "ws:", "wss:")) else None)
-    page.on("dialog", lambda d: d.accept())
+    def unexpected_dialog(dialog):
+        errors.append(f"Unexpected native prompt: {dialog.type}")
+        dialog.dismiss()
+    page.on("dialog", unexpected_dialog)
     page.context.set_offline(True)
     page.goto(infile.resolve().as_uri())
     expect(page.locator("#projection")).to_have_attribute("data-tone", "light")
@@ -52,6 +96,7 @@ def check(page, work, infile, sample, pictures):
     expect(page.locator("#dialog pre")).to_contain_text("MIT License")
     expect(page.locator("#dialog pre")).to_contain_text("鹰角")
     page.locator("#close").click()
+    expect(page.locator("#about")).to_be_focused()
     page.locator('.tones [data-tone="dark"]').click()
     expect(page.locator("#projection")).to_have_attribute("data-tone", "dark")
     if not is_print:
@@ -84,6 +129,15 @@ def check(page, work, infile, sample, pictures):
     assert struct.unpack(">II",png[16:24]) == (3840,2160)
     assert len(png) <= 10485760
     color = (work/"palette.txt").read_text("utf-8")
+    # Exercise manual copying without reading or writing the desktop clipboard.
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:undefined})")
+    page.locator("#copy").click()
+    field = page.get_by_role("textbox", name="Codex 配色")
+    expect(field).to_be_focused()
+    expect(field).to_have_value(color)
+    assert field.evaluate("e=>e.selectionStart===0 && e.selectionEnd===e.value.length")
+    page.keyboard.press("Escape")
+    expect(page.locator("#copy")).to_be_focused()
     assert color.startswith("codex-theme-v1:")
     palette = json.loads(color.split(":",1)[1])
     assert palette["variant"] == "dark"
@@ -107,12 +161,11 @@ def check(page, work, infile, sample, pictures):
     page.locator("#label").fill("TEST 03")
     page.locator("#dots").uncheck()
     page.locator("#opacity").press("ArrowRight")
-    with page.expect_download(timeout=15000) as dl:
-        page.locator("#save").click()
     doc = work/"local.json"
-    dl.value.save_as(doc)
+    confirm_project(page, pictures).save_as(doc)
     model = json.loads(doc.read_text(encoding="utf-8"))
     assert model["settings"]["opacity"] == 43 and model["picture"].startswith("data:image/")
+    assert base64.b64decode(model["picture"].split(",",1)[1]) == sample.read_bytes()
     page.locator("#reset").click()
     page.locator("#project").set_input_files(doc)
     expect(page.locator("#label")).to_have_value("TEST 03",timeout=12000)
@@ -138,7 +191,7 @@ def check(page, work, infile, sample, pictures):
         page.set_viewport_size(dict(width=width,height=height))
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),width
     assert not errors and not network,(errors,network)
-    print("PASS  offline Studio, light/dark, 3 exports, engine, round trip, invalid inputs, reduced motion, 2.8 s reveal, layout")
+    print("PASS  offline Studio, light/dark, copy fallback, 3 exports, engine, cancel/confirm, original image, round trip, invalid inputs, reduced motion, 2.8 s reveal, layout")
 
 
 if __name__=="__main__":

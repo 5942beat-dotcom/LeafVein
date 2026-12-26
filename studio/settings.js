@@ -2,6 +2,18 @@
 // wallpaper. Focus mode is temporary and never changes CLI permission.
 function leafStartupOptions(){
   const key='leafvein.startup.v1';
+  // Keep the voice outside the existing startup/clock preferences. Trying a
+  // captions-only package or a previous version cannot reset this choice.
+  const languages=null /* VOICE_LANGUAGES */;
+  const voiceKey='leafvein.voice.v1';
+  function readVoice(){
+    if(!languages)return null;
+    try{
+      const id=localStorage.getItem(voiceKey);
+      if(Object.hasOwn(languages,id))return id;
+    }catch{}
+    return 'ja';
+  }
   const defaults={mode:'trace',sound:false,volume:45,frame:'auto',live:true,switchMotion:true,landing:'resume'};
   const frames={auto:'自适应',contain:'完整',cover:'铺满'};
   function read(){
@@ -17,13 +29,14 @@ function leafStartupOptions(){
     }catch{}
     return {...defaults};
   }
-  return {key,frames,read};
+  return {key,frames,read,voiceKey,languages,readVoice};
 }
-function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue,arrival,print}){
+function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone},{watch,enable,queue,arrival,print}){
   const {root,trigger,el,button,icon,get}=ui;
   const seen=Symbol.for('leafvein.intro.v1');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const {key,frames,read}=leafStartupOptions();
+  const {key,frames,read,voiceKey,languages,readVoice}=leafStartupOptions();
+  let voice=readVoice(),voiceStored=true;
   let prefs=read(),quiet=false,trace=null,toastTimer=0,stored=true,disposed=false;
   function makeTrack(parent){
     const line=el('div',parent,'thread-track');
@@ -103,8 +116,26 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
   tryMotion.setAttribute('aria-label','试播切换对话动效');
   const motionHint=el('div',body,'note');
   motionHint.id='lv-motion-hint';motion.setAttribute('aria-describedby',motionHint.id);
+  if(languages){
+    const row=el('div',body,'framing voice-choice','配音');
+    const group=el('div',row,'tabs');
+    group.setAttribute('role','group');group.setAttribute('aria-label','开屏和提醒配音');
+    el('div',body,'frame-hint','开屏与休息提醒共用，字幕保持中文。');
+    for(const [id,label] of Object.entries(languages)){
+      const option=button(group,'voice-'+id,label);
+      option.onclick=()=>{
+        voice=id;
+        try{localStorage.setItem(voiceKey,id);voiceStored=localStorage.getItem(voiceKey)===id}
+        catch{voiceStored=false}
+        sync();
+      };
+    }
+    watch(window,'storage',e=>{
+      if(e.key===voiceKey||e.key===null){voice=readVoice();voiceStored=true;sync()}
+    });
+  }
   const whispers=typeof leafWhispers==='function'?leafWhispers({
-    ui,body,menu,print,watch,syncSaved,close,metrics,
+    ui,body,menu,print,watch,syncSaved,close,metrics,custom,voice,
     blocked:()=>disposed||quiet||ui.dialog.open||movie.active()
   }):null;
   const landing=el('div',body,'framing landing','启动后');
@@ -152,7 +183,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
   const shortcuts=button(body,'shortcuts','启动快捷方式','shortcut',true);
   shortcuts.className='action';shortcuts.setAttribute('aria-haspopup','dialog');
   el('span',shortcuts,'','管理');icon(shortcuts,'next');
-  const shortcutText='新建、替换或还原，确认后生效。';
+  const shortcutText='点「管理」可查看启动设置位置。更改快捷方式前会再次确认。';
   const entry=el('div',body,'shortcut-info',shortcutText);
   entry.setAttribute('role','status');
   let shortcutUntil=0,shortcutTimer=0;
@@ -244,6 +275,10 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     const missing=film&&!modes.includes(prefs.mode);
     for(const k of Object.keys(choices))get('mode-'+k).setAttribute('aria-pressed',String(prefs.mode===k));
     for(const k of Object.keys(landings))get('landing-'+k).setAttribute('aria-pressed',String(prefs.landing===k));
+    if(languages){
+      for(const id of Object.keys(languages))get('voice-'+id).setAttribute('aria-pressed',String(voice===id));
+      whispers?.setLanguage(voice);
+    }
     focus.checked=quiet;
     if(menu.open)whispers?.describe();
     note.hidden=!quiet;
@@ -269,7 +304,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     syncSaved();
   }
   function syncSaved(){
-    const ok=stored&&metricStored&&(!appearance||appearance.stored())&&(!whispers||whispers.stored());
+    const ok=stored&&voiceStored&&metricStored&&(!appearance||appearance.stored())&&(!whispers||whispers.stored());
     saved.textContent=ok?'偏好自动保存在本机':'无法保存，仅本次生效';
     saved.classList.toggle('warning',!ok);
   }
@@ -306,7 +341,7 @@ function leafSettings(ui,{artUrl,modes,meter,metrics,onTone},{watch,enable,queue
     if(prefs.mode==='trace'){
       if(!quiet){trace=rhineEntry(artUrl,true,arrival?.reveal);trace?.start()}
     }else if(modes.includes(prefs.mode)){
-      movie.play(prefs.mode,prefs,preview);
+      movie.play(prefs.mode,{...prefs,voice},preview);
     }else message('未找到《晨露》影片。可在右下角切换开屏动效。');
   }
   function start(){

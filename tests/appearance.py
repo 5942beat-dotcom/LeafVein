@@ -180,6 +180,7 @@ if __name__ == '__main__':
         p = b.new_page(viewport={'width':1920,'height':1032}, reduced_motion='reduce', color_scheme='light')
         p.context.set_offline(True)
         p.set_default_timeout(5000)
+        p.add_init_script("""localStorage.setItem('leafvein.appearance.v1',JSON.stringify({mode:'follow'}))""")
         check(p, directory, Path(t))
         check_import(p, directory, Path(t))
         b.close()

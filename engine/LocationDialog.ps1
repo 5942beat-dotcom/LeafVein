@@ -6,10 +6,8 @@ if($WhatIfPreference){[void]$PSCmdlet.ShouldProcess('LeafVein','显示 Windows �
 
 # The renderer can open this dialog, but cannot answer it. No location call
 # until the user clicks Allow on the foreground UI thread.
-Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Runtime.WindowsRuntime
-[Windows.Forms.Application]::EnableVisualStyles()
-
-. (Join-Path $PSScriptRoot 'Windows.ps1')
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+. (Join-Path $PSScriptRoot 'Rhine.ps1')
 
 function Get-LeafLocationTask($Operation,[Type]$Type,[Threading.CancellationToken]$Token){
   $asTask=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -56,10 +54,10 @@ function Request-LeafPositionOnce($State){
 }
 
 function Start-LeafLocationConsent($State){
-  if($State.phase -ne 'prompt' -or !$State.form.ContainsFocus){return}
+  if($State.phase -ne 'prompt' -or !$State.form.IsActive -or !$State.form.IsKeyboardFocusWithin){return}
   $State.form.TopMost=$false  # Keep the Windows permission prompt in front.
-  $State.allow.Enabled=$false
-  $State.cancel.Text='取消'
+  $State.allow.IsEnabled=$false
+  $State.cancel.Content='取消'
   $State.phase='permission'
   $State.clock.Restart()
   $State.note.Text='正在等待 Windows 授权…'
@@ -104,100 +102,45 @@ function Update-LeafLocationRequest($State){
   $State.form.Close()
 }
 
-function Get-LeafDialogOrigin([Drawing.Rectangle]$Area,[Drawing.Size]$Size){
-  # Working areas can have negative origins on multi-monitor desktops.
-  [Drawing.Point]::new(
-    $Area.Left + [Math]::Max(0,[int](($Area.Width-$Size.Width)/2)),
-    $Area.Top + [Math]::Max(0,[int](($Area.Height-$Size.Height)/2)))
-}
-
 function New-LeafLocationDialog([bool]$Night){
-  $form=[Windows.Forms.Form]::new()
-  $form.SuspendLayout()
-  $form.Text='叶脉定位'
-  $form.ShowInTaskbar=$true
-  $form.FormBorderStyle='FixedDialog'
-  $form.ShowIcon=$false
-  $form.MaximizeBox=$false
-  $form.MinimizeBox=$false
-  $form.StartPosition='Manual'
-  $area=[Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
-  $form.Font=[Drawing.Font]::new('Microsoft YaHei UI',9)
-  $form.ClientSize=[Drawing.Size]::new(430,248)
-  $form.AutoScaleDimensions=[Drawing.SizeF]::new(96,96)
-  $form.AutoScaleMode='Dpi'
-  if($Night){$paper='#1f1f1f';$ink='#eeeeec';$muted='#c0c1bd';$accent='#ff9d52';$line='#575756'}
-  else{$paper='#fffefa';$ink='#272923';$muted='#5e6259';$accent='#bf5215';$line='#d2d3c9'}
-  $form.BackColor=[Drawing.ColorTranslator]::FromHtml($paper)
-  $form.ForeColor=[Drawing.ColorTranslator]::FromHtml($ink)
-  function Add-LocationLabel($text,$y,$height,$size,$color,[bool]$bold=$false){
-    $label=[Windows.Forms.Label]::new()
-    $label.SetBounds(24,$y,382,$height)
-    $label.Text=$text
-    $label.ForeColor=[Drawing.ColorTranslator]::FromHtml($color)
-    $label.UseMnemonic=$false
-    $weight=if($bold){[Drawing.FontStyle]::Bold}else{[Drawing.FontStyle]::Regular}
-    $label.Font=[Drawing.Font]::new('Microsoft YaHei UI',[single]$size,$weight)
-    $form.Controls.Add($label)
-    $label
-  }
-  [void](Add-LocationLabel 'RHINE LAB     /     日照设置' 19 23 9 $accent $true)
-  [void](Add-LocationLabel '允许叶脉使用当前位置吗？' 46 37 14 $ink $true)
-  [void](Add-LocationLabel "仅向 Windows 请求一次位置，用来计算日出和日落。`n本机只保留取整到 0.1° 的坐标，不持续跟踪。" 93 48 10 $ink)
-  $note=Add-LocationLabel '也可以不用定位，直接在菜单中选择城市。' 145 27 9 $muted
-  $allow=[Windows.Forms.Button]::new()
-  $allow.Text='允许本次定位'
-  $allow.SetBounds(270,187,136,38)
-  $allow.TabIndex=1
-  $cancel=[Windows.Forms.Button]::new()
-  $cancel.Text='不用定位'
-  $cancel.SetBounds(148,187,110,38)
-  $cancel.TabIndex=0
-  foreach($button in $cancel,$allow){
-    $button.FlatStyle='Flat'
-    $button.FlatAppearance.BorderColor=[Drawing.ColorTranslator]::FromHtml($line)
-    $button.Cursor=[Windows.Forms.Cursors]::Hand
-    $form.Controls.Add($button)
-  }
-  $allow.BackColor=$form.ForeColor
-  $allow.ForeColor=$form.BackColor
-  $allow.FlatAppearance.BorderSize=0
-  $form.CancelButton=$cancel
-  $form.ActiveControl=$cancel
-  $timer=[Windows.Forms.Timer]::new()
-  $timer.Interval=150
-  $state=@{form=$form;area=$area;timer=$timer;note=$note;allow=$allow;cancel=$cancel;phase='prompt';limit=90
+  $form=New-LeafDialog -Section '日照设置' -Heading '允许叶脉使用当前位置吗？' -Primary '允许本次定位' -Secondary '不用定位' -Dark $Night -Width 520
+  $form.Title='叶脉定位'
+  $body=$form.FindName('Body')
+  [void]$body.Children.Add((New-LeafText -Text '叶脉只向 Windows 请求一次位置，用来计算当地的日出和日落。'))
+  [void]$body.Children.Add((New-LeafText -Text '本机只保留取整到 0.1° 的坐标，不会持续跟踪。' -Margin '0,6,0,0'))
+  $card=[Windows.Controls.Border]::new()
+  $card.Style=$form.FindResource('CardStyle')
+  $card.Margin='0,16,0,0'
+  $note=New-LeafText -Text '也可以点「不用定位」，回到菜单手动选择城市。' -Muted
+  [Windows.Automation.AutomationProperties]::SetLiveSetting($note,'Polite')
+  $card.Child=$note
+  [void]$body.Children.Add($card)
+  $allow=$form.FindName('Primary')
+  $cancel=$form.FindName('Secondary')
+  $allow.IsDefault=$false
+  [Windows.Input.FocusManager]::SetFocusedElement($form,$cancel)
+  $timer=[Windows.Threading.DispatcherTimer]::new()
+  $timer.Interval=[TimeSpan]::FromMilliseconds(150)
+  $state=@{form=$form;timer=$timer;note=$note;allow=$allow;cancel=$cancel;phase='prompt';limit=90
     clock=[Diagnostics.Stopwatch]::new();cancelSource=[Threading.CancellationTokenSource]::new()
     result=@{status='cancelled'}}
   $form.Tag=$timer.Tag=$state
-  $form.Add_Load({
-    $this.Location=Get-LeafDialogOrigin $this.Tag.area $this.Size
-    $this.TopMost=$true
-  })
-  $form.Add_Shown({
-    if(!(Show-LeafDialogWindow $this)){
-      $this.Tag.result=@{status='unavailable'}
-      $this.Close()
-      return
-    }
+  $form.TopMost=$true
+  $form.Add_Loaded({
+    if(!$this.IsVisible){$this.Tag.result=@{status='unavailable'};return}
     $this.Tag.clock.Start()
     $this.Tag.timer.Start()
-    $this.BringToFront()
-    $this.Activate()
   })
-  $form.Add_Deactivate({$this.TopMost=$false})
-  $allow.Add_Click({Start-LeafLocationConsent $this.FindForm().Tag})
-  $cancel.Add_Click({$this.FindForm().Close()})
+  $form.Add_Deactivated({$this.TopMost=$false})
+  $allow.Add_Click({Start-LeafLocationConsent ([Windows.Window]::GetWindow($this).Tag)})
   $timer.Add_Tick({Update-LeafLocationRequest $this.Tag})
-  $form.Add_FormClosing({$this.Tag.timer.Stop();$this.Tag.cancelSource.Cancel()})
-  $form.ResumeLayout()
+  $form.Add_Closed({$this.Tag.timer.Stop();$this.Tag.cancelSource.Cancel()})
   $form
 }
 
 function Close-LeafLocationDialog($Dialog){
-  $Dialog.Tag.timer.Dispose()
+  $Dialog.Tag.timer.Stop()
   $Dialog.Tag.cancelSource.Dispose()
-  $Dialog.Dispose()
 }
 
 if($Inspect){

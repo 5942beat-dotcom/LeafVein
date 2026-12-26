@@ -1,9 +1,12 @@
-﻿function Get-ProfileOwner {
-  $roots=@(Get-DreamSkinCodexProcesses -Codex $codex | Where-Object { $_.CommandLine -and $_.CommandLine -notmatch '--type=' })
-  $matched=@($roots | Where-Object {
-    (Test-DreamSkinCommandLineToken -CommandLine $_.CommandLine -Token "--user-data-dir=$managed") -and
-    (Test-DreamSkinCommandLineToken -CommandLine $_.CommandLine -Token "--remote-debugging-port=$port") -and
-    (Test-DreamSkinCommandLineToken -CommandLine $_.CommandLine -Token '--remote-debugging-address=127.0.0.1')
+﻿function Get-LeafIsolatedArguments {
+  @('--remote-debugging-address=127.0.0.1',"--remote-debugging-port=$port","--user-data-dir=$managed")
+}
+function Get-ProfileOwner {
+  # Both released editions use this fixed argument list. Check the actual
+  # session as well as the command, even for a direct Check or Restore.
+  $tokens=@($codex.Executable)+(Get-LeafIsolatedArguments)
+  $matched=@(Get-LeafAppRoots $codex | Where-Object {
+    Test-LeafLaunchCommand $_.CommandLine $tokens
   })
   $listeners=@(Get-DreamSkinPortListeners -Port $port)
   if ($matched.Count -gt 1 -or ($listeners.Count -and ($matched.Count -ne 1 -or
@@ -36,9 +39,10 @@ function Open-LeafWindow($target,$argsApp){
     if($hidden){
       # Ask the original app to activate its own window. Never unhide an
       # arbitrary HWND, or attach to another instance if the original exits.
-      $null=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
+      Assert-LeafSingleInstance $codex $target
       $current=$null
       $timer=[Diagnostics.Stopwatch]::StartNew()
+      $null=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp -Activation
       do {
         Start-Sleep -Milliseconds 100
         $client.Refresh()
@@ -51,6 +55,7 @@ function Open-LeafWindow($target,$argsApp){
       if(!$current -or $identity.BrowserId -cne $current.BrowserId -or $client.HasExited){
         throw '未能唤回原窗口，请使用 ChatGPT 原生托盘打开，或运行 Restore.cmd 检查。'
       }
+      Assert-LeafSingleInstance $codex $target
       $identity=$current
     }
     Show-LeafVeinTrialWindow $target
@@ -69,8 +74,8 @@ function Stop-LeafWindow($target){
         throw '原来的独立实例已变化，未退出任何实例。'
       }
       if(!$p.HasExited -and !$p.WaitForExit(750)){
-        $question='ChatGPT 仍在运行。正常退出请先保存工作，再从 ChatGPT 原生托盘选择“退出”。'
-        $question+=[Environment]::NewLine+[Environment]::NewLine+'如果程序无法正常退出，是否强制结束叶脉对应的独立实例？未保存的内容可能丢失。选择“否”会保留正在运行的程序。'
+        $question='请先保存工作，再从任务栏右下角右键 ChatGPT，选择「退出」。'
+        $question+=[Environment]::NewLine+[Environment]::NewLine+'仅在无法正常退出时使用「强制结束」。独立窗口中未保存的内容可能丢失。选「保留窗口」可取消本次操作。'
         $force=$ConfirmClose -or (Show-LeafQuestion $question 'YesNo') -eq 'Yes'
         if(!$force -and !$p.HasExited){return $false}
         if(!$p.HasExited){

@@ -82,6 +82,7 @@ output{font:12px Consolas,monospace;color:var(--teal);white-space:nowrap}
 <button class="cut" data-cut="short"><video preload="auto" playsinline muted src="cinema/short.mp4"></video><div>眨眼敬礼<span>6 秒</span></div></button>
 <button class="cut" data-cut="full"><video preload="auto" playsinline muted src="cinema/full.mp4"></video><div>回眸与流形<span>14 秒</span></div></button>
 </div>
+<!-- VOICE_CHOICES -->
 <div class="opt"><span>窗口</span><div class="group" id="size" role="group" aria-label="预览窗口">
 <button data-value="0" aria-pressed="true">跟随窗口</button><button data-value="1.7777777777777777">16∶9</button><button data-value="1.6">16∶10</button><button data-value="2.33333333">21∶9</button><button data-value="0.93">分屏</button></div></div>
 <div class="opt"><span>画幅</span><div class="group" id="fit" role="group" aria-label="画幅偏好"><button data-value="auto" aria-pressed="true">自适应</button><button data-value="contain">完整</button><button data-value="cover">铺满</button></div></div>
@@ -169,7 +170,7 @@ for(const el of document.querySelectorAll('.cut')){
  el.onclick=()=>{
   last=el;$('error').textContent='';
   setup.hidden=true;showSetup=false;playing=true;$('desk').inert=false;
-  size();film.play(el.dataset.cut,{sound:$('sound').checked,frame:select('fit'),live:$('live').checked,volume:45},true);
+  size();film.play(el.dataset.cut,{voice:$('voice')?select('voice'):null,sound:$('sound').checked,frame:select('fit'),live:$('live').checked,volume:45},true);
  };
 }
 window.addEventListener('resize',size);

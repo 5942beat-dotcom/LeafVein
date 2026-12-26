@@ -4,6 +4,9 @@ import {spawn} from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+// Use the same finite list for file transfer and the Windows fallback.
+export const openingCuts=Object.freeze(['short','full','short-zh','full-zh','short-en','full-en']);
+
 async function launch(root,mode){
   const exe=path.resolve(root,'LeafVein.Audio.exe');
   if(process.platform!=='win32'||!(await fs.lstat(exe)).isFile())throw Error('No audio helper');
@@ -11,7 +14,7 @@ async function launch(root,mode){
 }
 
 export async function followAudio(root,mode,signal,start=launch){
-  if(mode!=='short'&&mode!=='full')return;
+  if(!openingCuts.includes(mode))return;
   let child,timeout;
   try{
     child=await start(root,mode);
@@ -31,7 +34,7 @@ export async function followAudio(root,mode,signal,start=launch){
     if(!await Promise.race([ready,failed]))throw Error('Invalid audio response');
     clearTimeout(timeout);
     if(await Promise.race([signal('start'),failed])!==true)return;
-    const until=Date.now()+(mode==='short'?10500:18500);
+    const until=Date.now()+(mode.startsWith('short')?10500:18500);
     while(Date.now()<until){
       // One request in flight. The renderer wakes it immediately for a
       // pause, mute or skip, and periodically to correct clock drift.

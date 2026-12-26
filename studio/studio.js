@@ -18,6 +18,7 @@ const icons={
 };
 const icon=name=>'<svg aria-hidden="true" class="ic" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
 document.querySelector('.brand path').setAttribute('d',rhineLoops().join(' '));
+$('dialogMark').prepend(document.querySelector('.brand svg').cloneNode(true));
 document.querySelectorAll('[data-icon]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.icon)));
 const defaultFor=source=>({source,tone:'light',opacity:source==='print'?100:source==='custom'?42:84,
   zoom:100,x:0,y:0,color:65,dots:true,meter:true,title:({print:'MUELSYSE',ginkgo:'GINKGO',custom:'ARCHIVE'})[source]});
@@ -39,11 +40,31 @@ function message(s){
   notice=setTimeout(()=>$('toast').hidden=true,3800);
 }
 const report=e=>message(e?.message||'操作未完成，请再试一次。');
-function showDialog(title,body){
-  $('dialogTitle').textContent=title;$('dialogBody').innerHTML=body;$('dialog').showModal();
+const studioDialog=$('dialog');
+function showDialog(title,body,confirmSave){
+  if(studioDialog.open)return false;
+  studioDialog.dataset.tone=state.tone;
+  $('dialogTitle').textContent=title;
+  $('dialogBody').innerHTML=body;
+  $('saveActions').hidden=!confirmSave;
+  $('cancelSave').autofocus=!!confirmSave;
+  $('saveOriginal').onclick=confirmSave?()=>{
+    studioDialog.close();
+    confirmSave();
+  }:null;
+  if(confirmSave)studioDialog.setAttribute('aria-describedby','dialogBody');
+  else studioDialog.removeAttribute('aria-describedby');
+  studioDialog.showModal();
+  studioDialog.querySelector('.dialogPage').scrollTop=0;
+  return true;
 }
-$('close').onclick=()=>$('dialog').close();
-$('dialog').onclick=e=>{if(e.target===$('dialog')&&e.offsetX<0)$('dialog').close()};
+$('cancelSave').onclick=$('close').onclick=()=>studioDialog.close();
+studioDialog.onclose=()=>{if(!studioDialog.open)$('saveOriginal').onclick=null};
+studioDialog.onclick=e=>{
+  if(e.target!==studioDialog)return;
+  const r=studioDialog.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)studioDialog.close();
+};
 function resize(){
   const place=$('drop'),p=$('projection'),device=$('device');
   const [x,y,w,h]=view==='portrait'?[1496,83,424,960]:[0,0,1920,1080];
@@ -130,6 +151,7 @@ function updateControls(){
   }
   $('meter').checked=state.meter;$('dots').checked=state.dots;
   $('status').textContent=({print:'缪尔赛思 · 叶脉 42%',ginkgo:'银杏 · 自然档案',custom:'本机立绘'})[state.source];
+  $('save').setAttribute('aria-haspopup',state.source==='custom'?'dialog':'false');
   selectView(view);
 }
 const MiB=1024*1024;
@@ -169,17 +191,22 @@ function bindPicker(id,kind,handler){
 }
 bindPicker('picture','pick',importPicture);
 bindPicker('project','open',openProject);
-document.addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('drag')});
+document.addEventListener('dragover',e=>{e.preventDefault();if(!studioDialog.open)$('drop').classList.add('drag')});
 document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classList.remove('drag')});
 document.addEventListener('drop',e=>{
   e.preventDefault();$('drop').classList.remove('drag');
+  if(studioDialog.open)return;
   const f=e.dataTransfer.files[0];if(f)(/\.json$/i.test(f.name)?openProject(f):importPicture(f)).catch(report);
 });
 $('save').onclick=()=>{
-  const custom=state.source==='custom';
-  if(custom&&!confirm('工程会包含原立绘。请保存在自己的设备上，转发前先确认素材授权。'))return;
-  const file={version:'leafvein/1',settings:state,layout:windowLayout.snapshot(),picture:custom?portrait.img.src:null};
-  saveBlob(new Blob([JSON.stringify(file)],{type:'application/json'}),'LeafVein.leafvein.json');
+  // Another import may finish during the prompt. Save only the exact image and
+  // settings in use when the user opened it.
+  const picture=state.source==='custom'?portrait.img.src:null;
+  const file={version:'leafvein/1',settings:{...state},layout:windowLayout.snapshot(),picture};
+  const download=()=>saveBlob(new Blob([JSON.stringify(file)],{type:'application/json'}),'LeafVein.leafvein.json');
+  if(!picture){download();return}
+  showDialog('将原图保存到工程中？',
+    '<div class="saveWarning"><p>工程文件会包含你导入的完整原图。拿到工程的人可以提取原图，包括预览中没显示的部分。</p><p>请保存在自己的设备上，分享前先确认素材授权。</p></div>',download);
 };
 $('meter').onchange=()=>{state.meter=$('meter').checked;selectView('app');document.querySelector('.rl09-usage').hidden=!state.meter};
 $('dots').onchange=()=>{state.dots=$('dots').checked;repaint()};
@@ -195,7 +222,10 @@ $('fullscreen').onclick=async()=>{
 $('copy').onclick=async()=>{
   const text=data.themes[state.tone].color;
   try{await navigator.clipboard.writeText(text);message('已复制配色。可在 Codex 设置的外观中导入。')}
-  catch{showDialog('复制配色','<p>请复制下列全部文字，在 Codex 的外观设置中导入。</p><textarea readonly rows="6" style="width:100%"></textarea>');const a=document.querySelector('textarea');a.value=text;a.select()}
+  catch{
+    if(!showDialog('复制配色','<p>请复制下列全部文字，在 Codex 的外观设置中导入。</p><textarea aria-label="Codex 配色" readonly rows="6"></textarea>'))return;
+    const a=$('dialogBody').querySelector('textarea');a.value=text;a.focus();a.select();
+  }
 };
 $('export').onclick=()=>{
   const modes=[['wallpaper','image','4K 壁纸 · PNG','用 Apply.cmd 导入，窗口布局同时生效。'],['colors','copy','Codex 配色 · TXT','只包含客户端原生配色。'],['skin','box','静态主题 · ZIP','三文件格式。其他工具可能忽略布局参数。']];
@@ -206,7 +236,7 @@ $('export').onclick=()=>{
   });
 };
 $('about').onclick=()=>{
-  showDialog('关于 LeafVein','<p>主题工坊完全离线，使用本机画布排版，不调用账号。额度和工作区仅为示意。</p><p>先导出 4K 壁纸，再在 Windows 包中运行 Apply.cmd 并选择 PNG。Default.cmd 换回初始壁纸。Restore.cmd 结束独立窗口。窗口使用本机调试端口 9437，请仅在可信电脑上使用。</p><p>自编代码采用 MIT 许可。《明日方舟》角色、立绘和标识等第三方素材不在代码许可内。相关权利归鹰角网络及各权利人所有。仅供个人非商业交流，未获官方背书。</p><details><summary>版权声明与许可全文</summary><pre></pre></details>');
+  showDialog('关于 LeafVein','<p>主题工坊完全离线，使用本机画布排版，不调用账号。额度和工作区仅为示意。</p><p>先导出 4K 壁纸，再在 Windows 包中运行 Apply.cmd 并选择 PNG。Default.cmd 换回初始壁纸。</p><p>原版工作区不开放调试端口，Restore.cmd 只暂停主题。独立窗口使用本机调试端口 9437，正常退出失败时才用 Restore.cmd 检查。请仅在可信电脑上使用。</p><p>自编代码采用 MIT 许可。《明日方舟》角色、立绘和标识等第三方素材不在代码许可内。相关权利归鹰角网络及各权利人所有。仅供个人非商业交流，未获官方背书。</p><details><summary>版权声明与许可全文</summary><pre></pre></details>');
   $('dialogBody').querySelector('pre').textContent=data.notices;
 };
 (async()=>{

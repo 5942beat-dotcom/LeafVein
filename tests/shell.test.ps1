@@ -24,7 +24,12 @@ internal class TestWindow : Form {
         if (m.Msg==0x10) { Hide(); return; } // fixture's own close-to-tray policy
         base.WndProc(ref m);
     }
-    [STAThread] static void Main() {
+    [STAThread] static void Main(string[] args) {
+        if (args.Length == 1 && args[0] == "--wake") {
+            System.Threading.Thread.Sleep(480);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "forwarded.ok"), "done");
+            return;
+        }
         var form = new TestWindow {
             StartPosition = FormStartPosition.Manual, Left = -26000, Top = -26000,
             Width = 64, Height = 64, Text = "LeafVein fixture"
@@ -81,17 +86,27 @@ public static class FixtureWindow {
   function Send-Fixture($msg){
     if(![FixtureWindow]::PostMessage($script:h,$msg,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'fixture message failed'}
   }
-  function Get-ProfileOwner {if(!$proc.HasExited){return $script:owner}}
+  $forwarded=Join-Path $work 'forwarded.ok'
+  function Get-ProfileOwner {
+    if($script:launches -and ![IO.File]::Exists($forwarded)){throw 'checked before activation finished'}
+    if(!$proc.HasExited){return $script:owner}
+  }
   function Test-DreamSkinCodexPortOwner {return $true}
   function Get-DreamSkinCdpBrowserIdentity {[pscustomobject]@{BrowserId=$script:browser}}
   function Get-DreamSkinCdpTargets {if([FixtureWindow]::IsWindowVisible($script:h)){'fixture'}}
   function Wait-DreamSkinPortAvailable {return $script:portFree}
   function Show-LeafVeinTrialWindow($target){$script:shown++}
-  function Start-DreamSkinCodexDirect {
+  function Assert-LeafSingleInstance($Codex,$Expected){
+    if($Expected -ne $script:owner){throw "activation must be pinned to this fixture"}
+  }
+  # The original window becomes visible before the forwarding process exits.
+  # Only replace Store validation. The test uses the real launch/wait path.
+  function Assert-DreamSkinCodexDirectLaunchTarget($Codex){
+    if($Codex.Executable -cne $file){throw 'not the owned test executable'}
+    if([IO.File]::Exists($forwarded)){[IO.File]::Delete($forwarded)}
     $script:launches++
     if($script:changeBrowser){$script:browser='changed'}
     Send-Fixture 0x8022
-    return $proc.Id
   }
   function Show-LeafQuestion {
     $script:questions++
@@ -104,7 +119,7 @@ public static class FixtureWindow {
     $script:h=Wait-Surface
     $script:owner=[pscustomobject]@{ProcessId=$proc.Id;CreationDate=$proc.StartTime}
   }
-  $codex=[pscustomobject]@{AppUserModelId='Fixture.Existing'}
+  $codex=[pscustomobject]@{AppUserModelId='Fixture.Existing';Executable=$file}
   $port=9674
   $script:browser='first'
   $script:shown=$script:launches=$script:questions=0
@@ -127,13 +142,14 @@ public static class FixtureWindow {
   Start-Sleep -Milliseconds 200
   Assert-Check (!$proc.HasExited -and ![FixtureWindow]::IsWindowVisible($h)) 'original close-to-tray behavior is untouched'
   Assert-Check ($null -eq (Get-LeafIdentity $owner)) 'no theme attachment without a verified renderer'
-  $id=Open-LeafWindow $owner @()
+  $id=Open-LeafWindow $owner @('--wake')
+  Assert-Check ([IO.File]::Exists($forwarded)) 'the forwarding process exits before checking the restored owner'
   Assert-Check ($script:launches -eq 1 -and $script:shown -eq 2 -and $id.BrowserId -ceq 'first' -and $id.TargetCount -eq 1) 'native activation rechecks the same identity and renderer'
   [void]$proc.CloseMainWindow()
   Start-Sleep -Milliseconds 200
   $script:changeBrowser=$true
   $failed=$false
-  try {$null=Open-LeafWindow $owner @()} catch {$failed=$true}
+  try {$null=Open-LeafWindow $owner @('--wake')} catch {$failed=$true}
   Assert-Check ($failed -and $script:shown -eq 2) 'changed browser cannot inherit this activation'
   $script:choice='No'
   $cancelled=Stop-LeafWindow $owner
@@ -165,6 +181,7 @@ public static class FixtureWindow {
     }
     $proc.Dispose()
   }
+  if($forwarded -and [IO.File]::Exists($forwarded)){[IO.File]::Delete($forwarded)}
   if([IO.File]::Exists($file)){[IO.File]::Delete($file)}
   [IO.Directory]::Delete($work)
 }

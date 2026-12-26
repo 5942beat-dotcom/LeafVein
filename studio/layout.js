@@ -415,7 +415,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   dialog.oncancel=e=>{e.preventDefault();close(false)};
   function keys(e){
     if(e.isComposing||e.defaultPrevented)return;
-    const cmd=e.ctrlKey||e.meta,ctrlL=e.ctrlKey&&e.altKey&&!e.shiftKey&&e.code==='KeyL';
+    const cmd=e.ctrlKey||e.metaKey,ctrlL=e.ctrlKey&&e.altKey&&!e.shiftKey&&e.code==='KeyL';
     if(!dialog.open){
       if(!ctrlL||e.repeat||!main?.isConnected||document.querySelector('dialog[open]'))return;
       e.preventDefault();e.stopImmediatePropagation();enable();return;
