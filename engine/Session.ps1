@@ -150,8 +150,13 @@ function Get-LeafVeinUsageClient {
   # component leaves the label unavailable, without blocking the wallpaper.
   if($Codex.AppUserModelId -cne 'OpenAI.Codex_2p2nqsd0c76g0!App'){return}
   $candidate=Join-Path ([IO.Path]::GetDirectoryName($Codex.Executable)) 'resources\codex.exe'
-  if(!(Test-Path -LiteralPath $candidate -PathType Leaf)){return}
-  $signature=Get-AuthenticodeSignature -LiteralPath $candidate
+  try {
+    if(!(Test-Path -LiteralPath $candidate -PathType Leaf -ErrorAction Stop)){return}
+    $signature=Get-AuthenticodeSignature -LiteralPath $candidate -ErrorAction Stop
+  } catch {
+    # CLI verification is optional. Never hand the watcher an unverified path.
+    return
+  }
   if($signature.Status -eq 'Valid' -and $signature.SignerCertificate.Subject -match 'CN="?OpenAI( OpCo)?[,"]'){
     return $candidate
   }

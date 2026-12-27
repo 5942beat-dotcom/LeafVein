@@ -128,6 +128,115 @@ def check_composer_menu(page):
         theme(page, 'light')
 
 
+def check_floating_surfaces(page):
+    # Keep the host's own paint, including the intentional file-drop dimmer.
+    # A docked pane or ordinary status line is still part of the wallpaper.
+    for tone in ('light','dark'):
+        theme(page, tone)
+        faults=page.evaluate("""() => {
+          const root=document.createElement('div');
+          root.innerHTML=[
+            '<div data-chatgpt-file-drop-overlay class="fixed bg-surface" style="background:rgb(25 35 45 / .8)"></div>',
+            '<aside data-app-shell-floating-left-panel class="fixed bg-surface"></aside>',
+            '<nav><div data-floating-navigation-rail-list></div><div class="bg-surface"></div></nav>',
+            '<div data-selection-popup-surface class="absolute bg-surface-elevated-secondary"></div>',
+            '<form data-codex-escape-boundary class="bg-surface"></form>',
+            '<form data-inline-composer><div class="bg-surface-elevated-secondary"></div></form>',
+            '<div data-overlay-owner="editor" role="presentation" class="bg-surface-elevated-secondary"></div>',
+            '<div role="status" class="absolute inset-0 z-10 pointer-events-none bg-surface"></div>',
+            '<div class="fixed"><div role="alert" class="bg-surface"></div></div>',
+            '<div data-page-touch-preview class="pointer-events-none absolute z-50 bg-surface"></div>',
+            '<div role="alert" class="absolute inset-0 z-10 bg-surface"></div>',
+            '<div role="status" class="sticky bg-surface"></div>',
+            '<div role="status" class="bg-surface" data-clear></div>',
+            '<aside class="bg-surface" data-clear></aside>',
+            '<nav><div class="bg-surface" data-clear></div></nav>',
+          ].join('');
+          current().querySelector('.lane').append(root);
+          const nodes=[...root.querySelectorAll('[class*="bg-surface"]')];
+          const faults=nodes.flatMap((node,i)=>{
+            const bg=getComputedStyle(node).backgroundColor;
+            const expected=node.hasAttribute('data-clear')?'rgba(0, 0, 0, 0)':
+              node.hasAttribute('data-chatgpt-file-drop-overlay')?'rgba(25, 35, 45, 0.8)':
+              node.classList.contains('bg-surface-elevated-secondary')?
+                (document.documentElement.dataset.theme==='light'?'rgb(253, 252, 251)':'rgb(40, 41, 42)'):
+                'rgb(78, 73, 70)';
+            return bg===expected?[]:[[i,bg,expected]];
+          });
+          root.remove();
+          return faults;
+        }""")
+        assert not faults, (tone,'floating surfaces',faults)
+    theme(page, 'light')
+
+
+def check_request_cards(page):
+    # The activity root spans the whole thread. Only the floating card itself
+    # should obscure messages. Embedded requests have no surface of their own.
+    page.evaluate("""() => {
+      const root=document.createElement('div');
+      root.id='request-fixture';
+      root.setAttribute('data-request-input-activity-root','');
+      root.style.cssText='position:fixed;left:400px;top:180px;width:420px;z-index:1001';
+      root.innerHTML='<div class="bg-surface" id="thread-neighbor"></div>'+
+        '<div id="behind-card" style="position:absolute;inset:0;background:#811532"></div>'+
+        '<div data-codex-composer-request class="contents">'+
+        '<div data-composer-request-card data-codex-composer-request-navigation '+
+            'style="position:relative;height:120px;overflow:auto;--color-surface-elevated:rgb(46 56 66 / .55)">'+
+          '<div class="bg-surface" style="height:28px">Question</div>'+
+          '<button data-request-input-submit>Send</button><input placeholder="Custom answer">'+
+          '<div style="height:120px">Options</div></div></div>';
+      current().querySelector('.lane').append(root);
+    }""")
+    panel = page.locator('#request-fixture [data-composer-request-card]')
+    try:
+        for tone in ('light','dark'):
+            theme(page, tone)
+            for kind in ('question','approval','connection','embedded'):
+                colors = panel.evaluate("""(el,kind)=>{
+                  el.toggleAttribute('data-codex-composer-request-navigation',kind==='question');
+                  el.toggleAttribute('data-codex-approval-surface',kind==='approval');
+                  el.className=kind==='embedded'?'':kind==='connection'?
+                    'bg-surface-elevated':'bg-surface-elevated-secondary';
+                  el.scrollTop=kind==='approval'?36:0;
+                  return [el,el.firstElementChild,document.getElementById('thread-neighbor')]
+                    .map(node=>getComputedStyle(node).backgroundColor);
+                }""", kind)
+                assert colors[1:] == ['rgb(78, 73, 70)','rgba(0, 0, 0, 0)'], (tone, kind, colors)
+                if kind=='question':
+                    answer=panel.locator('input')
+                    answer.click()
+                    assert answer.evaluate('e=>document.activeElement===e')
+                    page.keyboard.press('Control+a')
+                    page.keyboard.type(tone)
+                    assert answer.input_value()==tone, (tone,answer.input_value())
+                    panel.locator('button').evaluate("b=>{delete b.dataset.pressed;b.onclick=()=>b.dataset.pressed='true'}")
+                    panel.locator('button').click()
+                    assert panel.locator('button').get_attribute('data-pressed')=='true'
+                    page.mouse.move(1,1)
+                if kind=='approval':
+                    assert panel.evaluate('el=>el.scrollTop')==36
+                if kind=='embedded':
+                    assert colors[0]=='rgba(0, 0, 0, 0)', colors
+                    continue
+                for forced in ('none','active'):
+                    page.emulate_media(forced_colors=forced)
+                    first = panel.screenshot(animations='disabled')
+                    # Swap text as well as the fill. Forced colors can flatten both fills.
+                    page.locator('#behind-card').evaluate("""el=>{
+                      el.style.background='#1ad074'; el.textContent='Behind '.repeat(40)
+                    }""")
+                    assert panel.screenshot(animations='disabled') == first, (tone, kind, forced, 'leak')
+                    page.locator('#behind-card').evaluate("""el=>{
+                      el.style.background='#811532'; el.textContent=''
+                    }""")
+                page.emulate_media(forced_colors='none')
+    finally:
+        page.emulate_media(forced_colors='none')
+        page.locator('#request-fixture').evaluate('el=>el.remove()')
+        theme(page, 'light')
+
+
 def check(page, base, tmp):
     fixture = tmp / 'appearance.html'
     fixture.write_text(PAGE, encoding='utf8')
@@ -224,6 +333,8 @@ def check(page, base, tmp):
     theme(page, 'light')
     assert art() == day
     check_composer_menu(page)
+    check_request_cards(page)
+    check_floating_surfaces(page)
     page.evaluate("delete document.documentElement.dataset.theme")
     page.wait_for_function("document.documentElement.dataset.dreamShell==='dark'")
     assert art() == night

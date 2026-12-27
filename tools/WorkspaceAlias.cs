@@ -32,6 +32,12 @@ namespace LeafVein {
             return new IOException("Windows 拒绝直接启动，未能核实 ChatGPT 的商店入口。请检查系统的「应用执行别名」中是否启用了 chatgpt-desktop.exe，或先从开始菜单使用原版。");
         }
 
+        static bool IsApp(string value) {
+            // Only the family is case-insensitive. Keep the manifest's App ID exact.
+            return String.Equals(value, App, StringComparison.OrdinalIgnoreCase) &&
+                value.EndsWith("!App", StringComparison.Ordinal);
+        }
+
         // The AppExecLink payload is version-dependent. Fail closed on unknown layouts.
         internal static bool Matches(byte[] data, int length, string exe) {
             if (length < 16 || length > data.Length || length % 2 != 0 ||
@@ -39,7 +45,8 @@ namespace LeafVein {
                 BitConverter.ToUInt16(data, 4) != length - 8 || BitConverter.ToUInt32(data, 8) != 3)
                 return false;
             string[] fields = Encoding.Unicode.GetString(data, 12, length - 12).Split('\0');
-            return fields.Length == 5 && fields[0] == Family && fields[1] == App &&
+            return fields.Length == 5 && String.Equals(fields[0], Family, StringComparison.OrdinalIgnoreCase) &&
+                IsApp(fields[1]) &&
                 String.Equals(fields[2], exe, StringComparison.OrdinalIgnoreCase) &&
                 fields[3] == "0" && fields[4] == "";
         }
@@ -76,7 +83,7 @@ namespace LeafVein {
             using (var process = WorkspaceProcesses.OpenForQuery(child.Id)) {
                 if (GetPackageFullName(process, ref n, package) != 0 ||
                     !String.Equals(package.ToString(), installed, StringComparison.OrdinalIgnoreCase) ||
-                    GetApplicationUserModelId(process, ref m, id) != 0 || id.ToString() != App)
+                    GetApplicationUserModelId(process, ref m, id) != 0 || !IsApp(id.ToString()))
                     throw new IOException("无法确认商店程序的运行身份。未加载主题，请从原版托盘退出。");
             }
         }

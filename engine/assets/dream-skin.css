@@ -1759,11 +1759,13 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   background-image: none !important;
 }
 
-html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) .pointer-events-none.absolute.from-surface,
-html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) .pointer-events-none.absolute.bg-surface {
+/* @full-ui */
+html[data-dream-skin="active"][data-dream-ui="full"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) .pointer-events-none.absolute.from-surface,
+html[data-dream-skin="active"][data-dream-ui="full"] main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) .pointer-events-none.absolute.bg-surface {
   background: transparent !important;
   background-image: none !important;
 }
+/* @end-full-ui */
 
 /* Codex 26.1106 conversation cards (quota banner, thread composer) keep
    official solid paint, which stays glaring white once everything behind them
@@ -1801,8 +1803,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] main:is(.main-sur
    than a descendant, so it carries no shell-main prefix. Clear the nested painters
    only: the outer shell already paints the resolved alpha, and interactive
    children keep their own paint because this never targets descendants. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] nav[class*="sidebar-rail"],
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] .bg-surface.absolute.inset-0.z-10 {
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] nav[class*="sidebar-rail"] {
   background: transparent !important;
 }
 
@@ -1818,18 +1819,6 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell=
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"]
   :is(.composer-surface-chrome,[class*="ComposerLayoutRoot"],[data-composer-surface-variant][data-composer-radius-variant]) [class*="ComposerLayoutBody"] {
   background-color: var(--app-color-background-editor-opaque, var(--color-background-composer-action-bar, #282828)) !important;
-}
-
-/* 26.1111 footer-A8ZvKV paints the transcript fade with two pseudo layers:
-   ::before is linear-gradient(transparent -> #fff calc(100% - 22px)) and
-   ::after is a solid #fff fill, both spanning 1186x114 across the footer.
-   That is the gradient band and the white strip under the composer, and it
-   also bleeds into the sidebar column. Wallpaper-only needs no scrim, so both
-   pseudo layers stop painting. */
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="footer-"]::before,
-html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] [class*="footer-"]::after {
-  background: none !important;
-  background-image: none !important;
 }
 
 /* Measured on 26.1111 with --ds-user-surface-alpha forced 0.2 -> 0: the shell
@@ -2248,6 +2237,14 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
 @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
   dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"],
   [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
+  /* Preserve floating controls without affecting their thread or docked peers. */
+  [data-composer-request-card], [data-chatgpt-file-drop-overlay],
+  [data-app-shell-floating-left-panel], nav:has(> [data-floating-navigation-rail-list]),
+  [data-selection-popup-surface], [data-page-touch-preview],
+  form[data-inline-composer], form[data-codex-escape-boundary],
+  [role="presentation"][data-overlay-owner],
+  :is([role="status"], [role="alert"]):is(.absolute, .fixed, .sticky),
+  :is(.absolute, .fixed, .sticky) > :is([role="status"], [role="alert"]),
   /* The picker paints outside its optional listbox. It can float under
      body, mount above the composer or render inline with its own radius. */
   [data-composer-overlay-floating-ui],
@@ -2257,10 +2254,37 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
   .composer-surface-chrome, [class*="ComposerLayoutRoot"], [class*="ComposerLayoutBody"],
   [data-composer-surface-variant][data-composer-radius-variant]
 ) {
+  /* Host previews and status messages reuse the same inert plates and
+     pseudo-elements as the page and composer fades. Clear decorations
+     only on the page side of the boundary. */
+  :scope main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"])
+    .pointer-events-none.absolute:is(.from-surface, .bg-surface),
+  :scope [class*="footer-"]::before,
+  :scope [class*="footer-"]::after,
+  :scope .bg-surface.absolute.inset-0.z-10 {
+    background: transparent !important;
+  }
+
   :scope [class*="bg-surface"],
   :scope .bg-surface-elevated-secondary::before,
   :scope main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class*="bg-token-surface"] {
     background-color: transparent !important;
+  }
+}
+
+/* Questions, approvals and connection prompts share the same card. Keep
+   the native elevation color but block the conversation underneath it.
+   Embedded requests have neither surface class and stay unpainted. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
+  [data-composer-request-card]:is(.bg-surface-elevated-secondary, .bg-surface-elevated) {
+  --lv-request-surface: var(--color-surface-elevated-secondary, var(--lv-surface, Canvas));
+  &.bg-surface-elevated {
+    --lv-request-surface: var(--color-surface-elevated, var(--lv-surface, Canvas));
+  }
+  background-color: rgb(from var(--lv-request-surface) r g b / 1) !important;
+
+  @media (forced-colors: active) {
+    background-color: Canvas !important;
   }
 }
 

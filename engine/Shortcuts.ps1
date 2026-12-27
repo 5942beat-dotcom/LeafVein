@@ -85,6 +85,17 @@ function Get-LeafLinkTarget($Context,[switch]$Legacy){
   [pscustomobject]@{Target=$Context.Launcher;Arguments='';Entry=$Context.Launcher;WindowStyle=1}
 }
 
+# Only the package family is case-insensitive. Do not accept variations in
+# the shell command, quoting, app ID, or any additional command arguments.
+function Test-LeafStoreLinkId([string]$Value,[string]$Prefix='',[string]$Suffix=''){
+  $family='OpenAI.Codex_2p2nqsd0c76g0'
+  $end='!App'+$Suffix
+  return ($Value.Length -eq ($Prefix.Length+$family.Length+$end.Length) -and
+    $Value.StartsWith($Prefix,[StringComparison]::Ordinal) -and
+    $Value.EndsWith($end,[StringComparison]::Ordinal) -and
+    [string]::Equals($Value.Substring($Prefix.Length,$family.Length),$family,[StringComparison]::OrdinalIgnoreCase))
+}
+
 function Get-LeafLinkType($Context,$Path){
   $isOriginal=Test-LeafOriginalContext $Context
   $link=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)
@@ -101,18 +112,17 @@ function Get-LeafLinkType($Context,$Path){
     }
     return
   }
-  $appId='OpenAI.Codex_2p2nqsd0c76g0!App'
-  $shellTarget="shell:AppsFolder\$appId"
+  $prefix='shell:AppsFolder\'
   $shell=New-Object -ComObject Shell.Application
   $item=$shell.Namespace([IO.Path]::GetDirectoryName($Path)).ParseName([IO.Path]::GetFileName($Path))
   $identity=$item.ExtendedProperty('System.AppUserModel.ID')
-  if($identity -and $identity -cne $appId){return}
+  if($identity -and !(Test-LeafStoreLinkId $identity)){return}
   if(!$target -and !$arg){
     # Native AppsFolder links use a PIDL. WScript reports an empty TargetPath.
     $parsed=$item.ExtendedProperty('System.Link.TargetParsingPath')
-    if($parsed -ceq $appId -or $parsed -ceq $shellTarget){return 'AppsFolder'}
+    if((Test-LeafStoreLinkId $parsed) -or (Test-LeafStoreLinkId $parsed $prefix)){return 'AppsFolder'}
   } elseif($target -ieq (Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe') -and
-           ($arg -ceq $shellTarget -or $arg -ceq ('"'+$shellTarget+'"'))){
+           ((Test-LeafStoreLinkId $arg $prefix) -or (Test-LeafStoreLinkId $arg ('"'+$prefix) '"'))){
     return 'AppsFolder'
   } elseif($Context.Executable -and $target -ieq $Context.Executable -and !$arg){
     return 'Store'
@@ -189,15 +199,17 @@ function Get-LeafShortcut($Context,[string]$Key){
       }
       return $row
     }
-    if(Test-Path -LiteralPath $row.Path){
-      if($dedicated){throw '已有同名文件，无法确认归属，叶脉不会覆盖它。'}
+    $exists=Test-Path -LiteralPath $row.Path
+    if(!$exists -and !$dedicated){return}
+    if($exists -and $dedicated){throw '已有同名文件，无法确认归属，叶脉不会覆盖它。'}
+    if(!$Context.Executable){throw '无法验证商店版 ChatGPT 的安装与签名。'}
+    if($exists){
       $row.Original=Read-LeafLinkFile $row.Path
       $row.Digest=Get-LeafLinkDigest $row.Original
       if((Get-LeafLinkType $Context $row.Path) -notin 'Store','AppsFolder'){
         throw '此入口的目标或参数不符合要求，已跳过。'
       }
-    } elseif(!$dedicated){return}
-    if(!$Context.Executable){throw '无法验证商店版 ChatGPT 的安装与签名。'}
+    }
     Assert-DreamSkinNoReparseComponents $Context.Launcher
     if(![IO.File]::Exists($Context.Launcher)){throw '找不到叶脉发行目录中的 Start.cmd。'}
     $row.Action=if($dedicated){'Create'}else{'Replace'}

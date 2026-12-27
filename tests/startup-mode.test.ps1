@@ -40,9 +40,15 @@ try{
     [void][IO.Directory]::CreateDirectory("$appRoot\app")
     [IO.File]::WriteAllText("$appRoot\app\ChatGPT.exe",'fixture')
     $packageInfo=[pscustomobject]@{Name='OpenAI.Codex';InstallLocation=$appRoot;PackageFullName='fixture'
-      PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';Version='1.0.0.0';SignatureKind='Store';Status='Ok'}
+      PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';Version='1.0.0.0';Architecture='X64';SignatureKind='Store';Status='Ok'}
     function Get-AppxPackage {
       if($scenario -eq 'empty'){return}
+      if($scenario -eq 'multiple'){return $packageInfo,$packageInfo}
+      if($scenario -eq 'other'){
+        $unrelated=$packageInfo.PSObject.Copy()
+        $unrelated.PackageFamilyName='OpenAI.Codex_other'
+        return $unrelated,$packageInfo
+      }
       if($scenario -eq 'registration'){throw [UnauthorizedAccessException]::new('private account')}
       if($scenario -eq 'query'){throw [IO.IOException]::new('private account')}
       $packageInfo
@@ -50,10 +56,11 @@ try{
     function Get-AppxPackageManifest {
       if($scenario -eq 'denied'){throw [Runtime.InteropServices.COMException]::new('private file',[int]0x80070005)}
       if($scenario -eq 'missing'){throw [IO.FileNotFoundException]::new('private file')}
-      [xml]'<Package><Applications><Application Id="App" Executable="app\ChatGPT.exe"/></Applications></Package>'
+      [xml]'<Package><Applications><Application Id="App" Executable="app\ChatGPT.exe" EntryPoint="Windows.FullTrustApplication"><VisualElements DisplayName="ChatGPT"/></Application></Applications></Package>'
     }
     foreach($case in @(
         @('empty','当前用户未注册'),
+        @('multiple','多个主包'),
         @('registration','注册信息验证失败。读取权限不足'),
         @('query','注册信息验证失败。已停止操作'),
         @('denied','应用文件或清单验证失败。读取权限不足'),
@@ -64,8 +71,73 @@ try{
       Expect ($failure.Contains($case[1]) -and !$failure.Contains('private') -and
         ($failure.Contains('安装或更新') -eq ($scenario -eq 'empty'))) "Store discovery: $scenario"
     }
+    $scenario='other'
+    Expect ((Get-DreamSkinCodexInstall).AppUserModelId -ceq 'OpenAI.Codex_2p2nqsd0c76g0!App') 'Store: ignore unrelated family before counting main packages'
     $scenario='ok'
     Expect ((Get-DreamSkinCodexInstall).AppUserModelId -ceq 'OpenAI.Codex_2p2nqsd0c76g0!App') 'Store discovery: expected app'
+    function Get-AuthenticodeSignature {[pscustomobject]@{Status='Valid'}}
+    $packageInfo.Name='OPENAI.CODEX'
+    $packageInfo.PackageFamilyName='OPENAI.CODEX_2P2NQSD0C76G0'
+    $single=Get-AppxPackageManifest
+    $dual=[xml]$single.OuterXml
+    $apps=$dual.Package.Applications
+    $other=$apps.AppendChild($apps.Application.CloneNode($true))
+    $other.Id='Skydive'
+    $other.VisualElements.DisplayName='Skydive'
+    foreach($xml in $single,$dual){
+      $resolved=ConvertTo-DreamSkinCodexInstall $packageInfo $xml
+      Expect ($resolved.AppUserModelId -ceq 'OpenAI.Codex_2p2nqsd0c76g0!App') "Store: canonical family with $(@($xml.Package.Applications.Application).Count) entries"
+    }
+    foreach($field in 'Id','EntryPoint','DisplayName'){
+      $bad=[xml]$single.OuterXml
+      $app=$bad.Package.Applications.Application
+      if($field -eq 'DisplayName'){$app.VisualElements.DisplayName='Skydive'}else{$app.$field='Other'}
+      Expect ($null -eq (ConvertTo-DreamSkinCodexInstall $packageInfo $bad)) "Store: reject single app with wrong $field"
+    }
+    foreach($case in @(@('PackageFamilyName','OpenAI.Codex_other'),@('Name','Other'),@('Status','Modified'),@('Architecture','X86'),@('SignatureKind','None'))){
+      $bad=$packageInfo.PSObject.Copy()
+      $bad.($case[0])=$case[1]
+      $original=$packageInfo
+      $packageInfo=$bad
+      $message=''
+      try{$null=Get-DreamSkinCodexInstall}catch{$message=$_.Exception.Message}
+      $packageInfo=$original
+      $field=$case[0].Replace('PackageFamilyName','FamilyName')
+      Expect ($message.Contains("（$field）") -and !$message.Contains($case[1])) "Store: reject and redact wrong $field"
+    }
+  }
+
+  # The optional CLI may be absent or unreadable. Exercise the normal broker
+  # call without executing the CLI or creating a real workspace.
+  & {
+    . (Join-Path $source 'Session.ps1')
+    . (Join-Path $source 'Workspace.ps1')
+    $codex=[pscustomobject]@{AppUserModelId='OpenAI.Codex_2p2nqsd0c76g0!App';Executable=$clientPath}
+    $broker=[pscustomobject]@{Calls=0;Usage='';Checks=0}
+    $broker | Add-Member ScriptMethod OwnedProcess {return 0}
+    $broker | Add-Member ScriptMethod StartPrepared {param($path) $this.Calls++;$this.Usage=$path;return 'active'}
+    function Assert-DreamSkinCodexDirectLaunchTarget {}
+    function Get-LeafNode {'fixture'}
+    function Get-LeafPackageWorkspace {$broker}
+    function Initialize-LeafTheme {}
+    function Test-Path {
+      if($scenario -eq 'path'){throw [UnauthorizedAccessException]::new('private CLI path')}
+      return $scenario -ne 'missing'
+    }
+    function Get-AuthenticodeSignature {
+      $broker.Checks++
+      if($scenario -eq 'denied'){throw [UnauthorizedAccessException]::new('private signer')}
+      $issuer=if($scenario -eq 'wrong'){'CN=Other, Inc.'}else{'CN=OpenAI, Inc.'}
+      [pscustomobject]@{Status=if($scenario -eq 'unsigned'){'NotSigned'}else{'Valid'};SignerCertificate=[pscustomobject]@{Subject=$issuer}}
+    }
+    foreach($scenario in 'valid','off','missing','unsigned','wrong','denied','path'){
+      $meter=if($scenario -eq 'off'){'Off'}else{'On'}
+      $before=$broker.Calls
+      $probes=$broker.Checks
+      Invoke-LeafWorkspace 'Open' $meter '' 3>$null
+      Expect ($broker.Calls -eq $before+1 -and ([bool]$broker.Usage -eq ($scenario -eq 'valid')) -and
+        ($meter -eq 'On' -or $probes -eq $broker.Checks)) "Quota: $scenario never blocks workspace, only verified CLI passed"
+    }
   }
 
   # Exercise the real status reader and desktop notice without starting a client or UI.

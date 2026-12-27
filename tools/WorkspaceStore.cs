@@ -78,25 +78,47 @@ namespace LeafVein {
             return candidates[0];
         }
 
+        // No registry values, paths or native exception messages reach the notice.
+        // A value mismatch is not an OS failure and has no HRESULT.
+        static T IdentityField<T>(string field, Func<T> read, Predicate<T> valid, string reason) {
+            const string prefix = "商店版 ChatGPT 主包身份验证失败。";
+            T value;
+            try {
+                value = read();
+            } catch (Exception error) {
+                var cause = error.GetBaseException();
+                throw new InvalidOperationException(prefix + (AccessDenied(error) ? "读取权限不足。" : "") +
+                    "\n" + field + " 读取异常（" + cause.GetType().Name + "，HRESULT 0x" +
+                    cause.HResult.ToString("X8") + "）。已停止操作。");
+            }
+            if (!valid(value)) throw new InvalidOperationException(prefix + "\n" + reason + "（" + field + "）。已停止操作。");
+            return value;
+        }
+
         static XElement RegisteredApp(out string exe) {
             // An empty SID selects the current user. Never choose between competing main packages.
             var package = MainPackage(() => new PackageManager().FindPackagesForUser(String.Empty, Family)
                 .Where(p => !p.IsBundle && !p.IsFramework && !p.IsResourcePackage && !p.IsOptional));
-            string name, publisher, manifest;
-            Version version;
-            var stage = "商店版 ChatGPT 主包身份";
-            try {
-                var id = package.Id;
-                if (id.Name != "OpenAI.Codex" || id.FamilyName != Family || String.IsNullOrWhiteSpace(id.FullName) ||
-                    id.Architecture != Windows.System.ProcessorArchitecture.X64 || package.IsDevelopmentMode ||
-                    package.SignatureKind != PackageSignatureKind.Store || !package.Status.VerifyIsOK())
-                    throw new InvalidDataException();
-                name = id.Name;
-                publisher = id.Publisher;
+            var id = IdentityField("Package.Id", () => package.Id, x => x != null, "没有返回包标识");
+            var name = IdentityField("Name", () => id.Name, x => Same(x, "OpenAI.Codex"), "包名不符");
+            IdentityField("FamilyName", () => id.FamilyName, x => Same(x, Family), "包系列名不符");
+            IdentityField("FullName", () => id.FullName, x => !String.IsNullOrWhiteSpace(x), "缺少包全名");
+            IdentityField("Architecture", () => id.Architecture,
+                x => x == Windows.System.ProcessorArchitecture.X64, "需要 x64 版应用");
+            IdentityField("IsDevelopmentMode", () => package.IsDevelopmentMode, x => !x, "检测到开发模式包");
+            IdentityField("SignatureKind", () => package.SignatureKind, x => x == PackageSignatureKind.Store,
+                "未通过 Microsoft Store 签名类型检查");
+            var status = IdentityField("Status", () => package.Status, x => x != null, "没有返回应用状态");
+            IdentityField("Status.VerifyIsOK()", () => status.VerifyIsOK(), x => x, "Windows 未确认应用可用");
+            var publisher = IdentityField("Publisher", () => id.Publisher,
+                x => !String.IsNullOrWhiteSpace(x), "缺少发布者");
+            var version = IdentityField("Version", () => {
                 var v = id.Version;
-                version = new Version(v.Major, v.Minor, v.Build, v.Revision);
+                return new Version(v.Major, v.Minor, v.Build, v.Revision);
+            }, x => x != null, "缺少版本号");
 
-                stage = "商店版 ChatGPT 应用文件";
+            string manifest;
+            try {
                 var root = package.InstalledLocation.Path;
                 exe = Path.Combine(root, Client);
                 manifest = Path.Combine(root, "AppxManifest.xml");
@@ -104,7 +126,7 @@ namespace LeafVein {
                     ((File.GetAttributes(root) | File.GetAttributes(Path.GetDirectoryName(exe))) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException();
             } catch (Exception error) {
-                throw Failure(stage, AccessDenied(error));
+                throw Failure("商店版 ChatGPT 应用文件", AccessDenied(error));
             }
             return ReadManifest(() => File.OpenRead(manifest), name, publisher, version);
         }
@@ -120,7 +142,7 @@ namespace LeafVein {
                     document = XDocument.Load(reader);
                 var body = document.Elements(Foundation + "Package").Single();
                 var identity = body.Elements(Foundation + "Identity").Single();
-                if ((string)identity.Attribute("Name") != name || (string)identity.Attribute("Publisher") != publisher ||
+                if (!Same((string)identity.Attribute("Name"), name) || (string)identity.Attribute("Publisher") != publisher ||
                     (string)identity.Attribute("ProcessorArchitecture") != "x64" ||
                     (string)identity.Attribute("Version") != version.ToString())
                     throw new InvalidDataException();
@@ -146,10 +168,12 @@ namespace LeafVein {
 
         internal static bool DeclaresAlias(string exe) {
             if (String.IsNullOrWhiteSpace(exe)) return false;
+            // Preserve a failed registration re-check. It must not be reported
+            // as a disabled alias when Windows actually refused access.
+            string expected;
+            var app = RegisteredApp(out expected);
+            if (!Same(exe, expected)) return false;
             try {
-                string expected;
-                var app = RegisteredApp(out expected);
-                if (!Same(exe, expected)) return false;
                 // Count across all applications before checking ownership of the declaration.
                 var alias = app.Document.Descendants().SingleOrDefault(e =>
                     e.Name.LocalName == "ExecutionAlias" && Same((string)e.Attribute("Alias"), Alias));

@@ -57,11 +57,25 @@ function ConvertTo-DreamSkinCodexInstall {
     [Parameter(Mandatory = $true)][object]$Package,
     [AllowNull()][object]$Manifest
   )
-  if ("$($Package.Name)" -ine 'OpenAI.Codex' -or -not $Package.InstallLocation -or
-    -not $Package.PackageFullName -or -not $Package.PackageFamilyName -or
-    "$($Package.SignatureKind)" -ine 'Store' -or [bool]$Package.IsDevelopmentMode) {
-    return $null
+  # Match the WinRT path: count only main packages in the expected family.
+  # Normalize the family once. The App ID and command remain case-sensitive.
+  $packageFamilyName = 'OpenAI.Codex_2p2nqsd0c76g0'
+  $matching = @($Package | Where-Object {
+    [string]::Equals("$($_.PackageFamilyName)", $packageFamilyName, [StringComparison]::OrdinalIgnoreCase)
+  })
+  if ($matching.Count -gt 1) {
+    throw '商店版 ChatGPT 验证失败。当前用户有多个主包，无法确定唯一入口，已停止操作。'
   }
+  if (!$matching.Count) { throw '商店版 ChatGPT 主包身份验证失败。包系列名不符（FamilyName）。已停止操作。' }
+  $Package = $matching[0]
+  $problem = if (![string]::Equals("$($Package.Name)", 'OpenAI.Codex', [StringComparison]::OrdinalIgnoreCase)) { '包名不符（Name）' }
+    elseif ([string]::IsNullOrWhiteSpace($Package.PackageFullName)) { '缺少包全名（FullName）' }
+    elseif ("$($Package.Architecture)" -ine 'X64') { '需要 x64 版应用（Architecture）' }
+    elseif ([bool]$Package.IsDevelopmentMode) { '检测到开发模式包（IsDevelopmentMode）' }
+    elseif ("$($Package.SignatureKind)" -ine 'Store') { '未通过 Microsoft Store 签名类型检查（SignatureKind）' }
+    elseif ("$($Package.Status)" -cne 'Ok') { 'Windows 未确认应用可用（Status）' }
+  if ($problem) { throw "商店版 ChatGPT 主包身份验证失败。$problem。已停止操作。" }
+  if (!$Package.InstallLocation) { return $null }
   $packageRoot = "$($Package.InstallLocation)"
   $executable = Join-Path $packageRoot 'app\ChatGPT.exe'
   try {
@@ -72,32 +86,25 @@ function ConvertTo-DreamSkinCodexInstall {
     $applications = @($Manifest.Package.Applications.Application | Where-Object {
       "$($_.Executable)".Replace('/', '\') -ieq 'app\ChatGPT.exe'
     })
-    # This Store build registers both ChatGPT and Skydive against one file.
-    # Resolve only this exact pair, never choose an ambiguous first match.
-    if ($applications.Count -eq 2 -and
-        "$($Package.PackageFamilyName)" -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and
-        "$($Package.Status)" -ceq 'Ok') {
-      $chat = @($applications | Where-Object {
-        $_.Id -ceq 'App' -and $_.EntryPoint -ceq 'Windows.FullTrustApplication' -and
-          $_.VisualElements.DisplayName -ceq 'ChatGPT'
-      })
+    # Some releases have a second, distinct app pointing at the same file.
+    # The main entry has the same contract with or without that companion.
+    if ($applications.Count -notin 1,2) { return $null }
+    $chat = @($applications | Where-Object {
+      $_.Id -ceq 'App' -and $_.EntryPoint -ceq 'Windows.FullTrustApplication' -and
+        $_.VisualElements.DisplayName -ceq 'ChatGPT'
+    })
+    if ($chat.Count -ne 1) { return $null }
+    if ($applications.Count -eq 2) {
       $other = @($applications | Where-Object {
         $_.Id -ceq 'Skydive' -and $_.EntryPoint -ceq 'Windows.FullTrustApplication' -and
           $_.VisualElements.DisplayName -ceq 'Skydive'
       })
-      if ($chat.Count -ne 1 -or $other.Count -ne 1) { return $null }
+      if ($other.Count -ne 1) { return $null }
       if ((Get-AuthenticodeSignature -LiteralPath $executable).Status -ne 'Valid') { return $null }
-      $applications = $chat
     }
-    if ($applications.Count -ne 1) { return $null }
-    $applicationId = "$($applications[0].Id)"
+    $applicationId = "$($chat[0].Id)"
   } catch {
     if (Test-LeafStoreReadDenied $_) { throw }
-    return $null
-  }
-  $packageFamilyName = "$($Package.PackageFamilyName)"
-  if ($packageFamilyName -cnotmatch '^[A-Za-z0-9._-]{1,128}$' -or
-    $applicationId -cnotmatch '^[A-Za-z0-9._-]{1,64}$') {
     return $null
   }
   return [pscustomobject]@{
@@ -110,32 +117,6 @@ function ConvertTo-DreamSkinCodexInstall {
     AppUserModelId = "$packageFamilyName!$applicationId"
     SignatureKind = "$($Package.SignatureKind)"
   }
-}
-
-function Get-DreamSkinRegisteredCodexInstalls {
-  try {
-    $packages = @(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop | Sort-Object Version -Descending)
-  } catch {
-    if (Test-LeafStoreReadDenied $_) { throw '商店版 ChatGPT 注册信息验证失败。读取权限不足，已停止操作。' }
-    throw '商店版 ChatGPT 注册信息验证失败。已停止操作。'
-  }
-  $installs = @()
-  $denied = $false
-  foreach ($package in $packages) {
-    try {
-      $install = ConvertTo-DreamSkinCodexInstall -Package $package
-      if ($null -ne $install) { $installs += $install }
-    } catch {
-      if (!(Test-LeafStoreReadDenied $_)) { throw }
-      $denied = $true
-    }
-  }
-  # Only a successful, empty query means that this user has no registration.
-  if ($packages.Count -and !$installs.Count) {
-    if ($denied) { throw '商店版 ChatGPT 应用文件或清单验证失败。读取权限不足，已停止操作。' }
-    throw '商店版 ChatGPT 验证失败。已找到注册信息，但无法确认应用文件、清单或入口。'
-  }
-  return $installs
 }
 
 # Probe only the roots inherited by this invocation of Check.cmd. This must
@@ -163,9 +144,21 @@ function Get-LeafTempRoots {
 }
 
 function Get-DreamSkinCodexInstall {
-  $installs = @(Get-DreamSkinRegisteredCodexInstalls)
-  if ($installs.Count -eq 0) { throw '当前用户未注册商店版 ChatGPT。请在 Microsoft Store 安装或更新支持 Codex 的 ChatGPT，再打开叶脉。' }
-  return $installs[0]
+  try {
+    $packages = @(Get-AppxPackage -Name 'OpenAI.Codex' -PackageTypeFilter Main -ErrorAction Stop)
+  } catch {
+    if (Test-LeafStoreReadDenied $_) { throw '商店版 ChatGPT 注册信息验证失败。读取权限不足，已停止操作。' }
+    throw '商店版 ChatGPT 注册信息验证失败。已停止操作。'
+  }
+  if (!$packages.Count) { throw '当前用户未注册商店版 ChatGPT。请在 Microsoft Store 安装或更新支持 Codex 的 ChatGPT，再打开叶脉。' }
+  try {
+    $install = ConvertTo-DreamSkinCodexInstall -Package $packages
+  } catch {
+    if (Test-LeafStoreReadDenied $_) { throw '商店版 ChatGPT 应用文件或清单验证失败。读取权限不足，已停止操作。' }
+    throw
+  }
+  if (!$install) { throw '商店版 ChatGPT 验证失败。已找到注册信息，但无法确认应用文件、清单或入口。' }
+  return $install
 }
 
 function Assert-DreamSkinCodexDirectLaunchTarget {

@@ -49,12 +49,25 @@ function New-TestAliasData([string]$Family,[string]$App,[string]$Image,[string]$
   $text.CopyTo($bytes,12)
   return ,$bytes
 }
+$usage=$entry.GetMethod('VerifiedUsage',$flags)
+$fixtureClient=[IO.Path]::Combine([IO.Path]::GetTempPath(),[guid]::NewGuid().ToString('N'),'app\ChatGPT.exe')
+$missingCli=[IO.Path]::Combine([IO.Path]::GetDirectoryName($fixtureClient),'resources\codex.exe')
+Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$missingCli,$false))) 'missing CLI on recheck is not passed to workspace'
+Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$null,$true))) 'limited mode needs no CLI'
+foreach($case in @(@($missingCli,$true),@(($missingCli+'.other'),$false))){
+  $refused=$false
+  try{$null=$usage.Invoke($null,[object[]]@($fixtureClient,$case[0],$case[1]))}catch{$refused=$_.Exception.GetBaseException() -is [IO.IOException]}
+  Assert-WorkspaceTest $refused 'limited mode and unrelated CLI paths are refused'
+}
 $match=$aliasType.GetMethod('Matches',$flags)
 function Test-AliasData([byte[]]$Bytes,[int]$Count){
   $match.Invoke($null,[object[]]@($Bytes,$Count,$client))
 }
 foreach($record in @(
   @($family,"$family!App",$client,'0',$true,'correct binding'),
+  @($family.ToUpperInvariant(),($family.ToLowerInvariant()+'!App'),$client,'0',$true,'package casing only'),
+  @($family,"$family!app",$client,'0',$false,'case-sensitive app id'),
+  @($family,'Other!App',$client,'0',$false,'different AUMID family'),
   @('Other',"$family!App",$client,'0',$false,'different package'),
   @($family,"$family!Skydive",$client,'0',$false,'companion app'),
   @($family,"$family!App",'C:\test\ChatGPT.exe','0',$false,'different image'),
@@ -133,6 +146,12 @@ $fixtureApp=$readManifest.Invoke($null,$manifestArgs)
 Assert-WorkspaceTest ($fixtureApp.Name.LocalName -ceq 'Application') 'store: matching in-memory manifest'
 $manifestFailed='商店版 ChatGPT 应用清单验证失败。已停止操作。'
 $manifestDenied='商店版 ChatGPT 应用清单验证失败。读取权限不足，已停止操作。'
+$manifestArgs[1]='OPENAI.CODEX'
+$null=$readManifest.Invoke($null,$manifestArgs)
+'PASS store: manifest accepts package casing only'
+$manifestArgs[1]='Other'
+Assert-StoreFailure $readManifest $manifestArgs $manifestFailed 'different manifest package name'
+$manifestArgs[1]='OpenAI.Codex'
 $manifestArgs[2]='CN=Other'
 Assert-StoreFailure $readManifest $manifestArgs $manifestFailed 'manifest publisher mismatch'
 $manifestArgs[2]='CN=Fixture'

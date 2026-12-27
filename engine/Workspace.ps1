@@ -195,6 +195,7 @@ function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile)
     if($Action -eq 'Restore'){Write-Host '没有正在运行的 ChatGPT，未执行退出操作。';return}
     if($Action -eq 'Check'){throw '没有正在运行的原版工作区。'}
     $cli=if($Meter -eq 'On'){Get-LeafVeinUsageClient $codex}
+    if($Meter -eq 'On' -and !$cli){Write-Warning '未能验证额度组件，本次跳过查询，继续打开工作区。'}
     $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
     if($native){
       $ack=[pscustomobject]@{state=$native.StartPrepared($cli)}

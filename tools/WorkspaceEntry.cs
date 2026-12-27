@@ -188,6 +188,18 @@ namespace LeafVein {
             throw new IOException(Incomplete + "\n诊断码 " + stage);
         }
 
+        WorkspaceAlias OpenStoreAlias(string log) {
+            try {
+                return new WorkspaceAlias(exe);
+            } catch (InvalidOperationException) {
+                WriteLocal("errors.log", log+"LV-W-ALIAS VERIFY\n");
+                throw;
+            } catch (IOException) {
+                WriteLocal("errors.log", log+"LV-W-ALIAS UNAVAILABLE\n");
+                throw;
+            }
+        }
+
         bool StartOnce(bool alias, ref string log) {
             if (!String.Equals(WorkspaceStore.Resolve(),exe,StringComparison.OrdinalIgnoreCase))
                 throw new IOException("商店应用版本已经变化，请重新打开叶脉。");
@@ -196,8 +208,7 @@ namespace LeafVein {
             string args = Quote(entry)+" "+Quote(exe)+" "+launch+(alias?" --store-alias":"")+(limited?" --limited":"");
             var info = NodeInfo(args);
             if (!limited && !String.IsNullOrEmpty(usage)) info.EnvironmentVariables["LEAFVEIN_USAGE_CLI"] = usage;
-            if (alias) WriteLocal("errors.log", log+"LV-W-ALIAS UNAVAILABLE\n");
-            using (var lease = alias ? new WorkspaceAlias(exe) : null) {
+            using (var lease = alias ? OpenStoreAlias(log) : null) {
                 if (WorkspaceProcesses.FindRoot(exe) != 0) throw new IOException(NoOwner);
                 WriteLocal("errors.log", log+route+"LV-W-INIT\n");
                 using (var watcher=Process.Start(info)) {
@@ -322,7 +333,7 @@ namespace LeafVein {
             var form=Launcher.Notice("使用兼容方式打开原版工作区？",
                 "Windows 已限制启动脚本。叶脉可以直接为商店版 ChatGPT 加载主题，沿用原账号和工作区。若直接启动被拒绝，会尝试一次已启用的应用执行别名。\n\n"+
                 "本次不查询额度、不创建快捷方式，不更改脚本策略。请先核对下载来源和校验值。",false);
-            ((TextBlock)form.FindName("Section")).Text="叶脉  0.4.2  ·  兼容启动";
+            ((TextBlock)form.FindName("Section")).Text="叶脉  0.4.3  ·  兼容启动";
 #if TRILINGUAL
             ((TextBlock)form.FindName("Footnote")).Text="三语版  ·  默认日配";
 #elif JAPANESE
@@ -341,14 +352,20 @@ namespace LeafVein {
             return form;
         }
 
+        static string VerifiedUsage(string client, string cli, bool limited) {
+            if (String.IsNullOrEmpty(cli)) return null;
+            string allowed=Path.Combine(Path.GetDirectoryName(client),@"resources\codex.exe");
+            if (limited || !String.Equals(cli,allowed,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("额度查询组件不属于当前安装。");
+            // Recheck before hand-off. If the optional component changed or
+            // became unreadable, start with no reader. Core checks still fail closed.
+            try { WorkspaceStore.VerifySignature(allowed); }
+            catch (InvalidOperationException) { return null; }
+            return allowed;
+        }
+
         public string StartPrepared(string cli) {
-            if (!String.IsNullOrEmpty(cli)) {
-                string allowed=Path.Combine(Path.GetDirectoryName(exe),@"resources\codex.exe");
-                if (limited || !String.Equals(cli,allowed,StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("额度查询组件不属于当前安装。");
-                WorkspaceStore.VerifySignature(allowed);
-                usage=allowed;
-            } else usage=null;
+            usage=VerifiedUsage(exe,cli,limited);
             Directory.CreateDirectory(folder);
             Launcher.CheckPath(folder);
             CheckTheme();

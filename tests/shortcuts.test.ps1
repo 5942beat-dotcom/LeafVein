@@ -134,8 +134,21 @@ Assert-Rejected {Invoke-LeafShortcut $ctx $create} 'a foreign same-name file can
 $menu=Join-Path $ctx.Programs 'Codex.lnk'
 $desk=Join-Path $ctx.Desktop 'ChatGPT.lnk'
 $auto=Join-Path $ctx.Startup 'ChatGPT.lnk'
+$variant='shell:AppsFolder\OPENAI.CODEX_2P2NQSD0C76G0!App'
+foreach($arguments in @($variant,('"'+$variant+'"'))){
+  New-TestLink $menu $explorer $arguments
+  Assert-Result ((Get-LeafLinkType $ctx $menu) -ceq 'AppsFolder') 'Store link accepts package casing only'
+}
+foreach($arguments in @($variant.Replace('!App','!app'),$variant.Replace('!App','!Skydive'),($variant+' x'),$variant.Replace('2P2N','AAAA'))){
+  New-TestLink $menu $explorer $arguments
+  Assert-Result (!(Get-LeafLinkType $ctx $menu)) 'wrong App ID, extra argument or unrelated family is not a Store link'
+}
 New-TestLink $menu $explorer $app
 New-TestLink $desk $ctx.Executable
+$unverified=$ctx.PSObject.Copy()
+$unverified.Executable=$null
+$refusal=Get-LeafShortcut $unverified 'Desktop-ChatGPT'
+Assert-Result ($refusal.Action -eq 'Blocked' -and $refusal.Reason.Contains('安装与签名')) 'unavailable Store verification is not a changed shortcut'
 New-TestLink $auto $explorer $app
 $replace=Get-LeafShortcut $ctx 'Programs-Codex'
 Assert-Result ($replace.Action -eq 'Replace' -and (Get-LeafShortcut $ctx 'Desktop-ChatGPT').Action -eq 'Replace') 'explicit Store and explorer shortcuts detected'
@@ -168,6 +181,19 @@ Assert-Result ([IO.File]::Exists($restore.Record) -and !(Get-LeafLinkType $ctx $
 Invoke-LeafShortcut $ctx $restore
 Assert-Result ([Convert]::ToBase64String([IO.File]::ReadAllBytes($menu)) -ceq [Convert]::ToBase64String($original)) 'restored original is byte-for-byte identical'
 Assert-Result (![IO.File]::Exists($restore.Record)) 'completed restore releases its slot'
+# A Store update can retire a direct, versioned path. Never put an unverified
+# executable back, and never lose the original bytes on a refused restore.
+$direct=Get-LeafShortcut $ctx 'Desktop-ChatGPT'
+Invoke-LeafShortcut $ctx $direct
+$revert=Get-LeafShortcut $ctx $direct.Key
+$changed=$ctx.PSObject.Copy()
+$changed.Executable=Join-Path $root 'updated\app\ChatGPT.exe'
+Assert-Rejected {Invoke-LeafShortcut $changed $revert} 'cannot restore a direct link targeting a different installation'
+Assert-Result ([IO.File]::Exists($revert.Record) -and
+  (Get-LeafLinkDigest ([IO.File]::ReadAllBytes($desk))) -ceq $revert.Digest) 'changed Store installation retains the managed link and backup'
+Invoke-LeafShortcut $ctx $revert
+Assert-Result ((Get-LeafLinkDigest ([IO.File]::ReadAllBytes($desk))) -ceq $direct.Digest) 'verified direct link restores exactly'
+
 foreach($argsText in ($app+' --extra'),($app.Replace('!App','!Skydive')),''){
   New-TestLink $menu $explorer $argsText
   Assert-Result ((Get-LeafShortcut $ctx 'Programs-Codex').Action -eq 'Blocked') 'additional arguments and unrelated Explorer targets refused'
