@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>晨露 · Antigravity 1.4.7 β1　安装向导预览</title>
+<style>
+*{box-sizing:border-box}html{background:#e9e9e0;color:#23261f;font:15px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif}body{margin:0;
+background:linear-gradient(106deg,#efefe8,transparent 55%),linear-gradient(transparent 28px,#383b2807 29px),linear-gradient(90deg,transparent 28px,#383b2807 29px);background-size:auto,29px 29px,29px 29px;min-height:100vh;display:grid;place-items:center}
+main{width:min(1080px,calc((100dvh - 122px)*1.456),calc(100vw - 38px));min-width:min(750px,calc(100vw - 38px));padding:14px 0}
+header,footer,nav,.bar{display:flex;align-items:center;gap:12px}header,footer{justify-content:space-between;flex-wrap:wrap}header{margin-bottom:12px}nav{gap:7px;flex-wrap:wrap}
+h1{font-size:17px;margin:0;display:flex;align-items:center;gap:10px}h1:before{content:"";width:18px;height:14px;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,#ef6818 0 3px,transparent 3px 6px)}
+button,select{font:inherit;font-weight:600;font-size:14px;color:inherit;background:#fbfbf6;border:1px solid #afb3a3;border-radius:1px;min-height:36px;padding:4px 12px;cursor:pointer}
+button:hover,select:hover{border-color:#59692e;background:#f1f4e7}button:focus-visible,select:focus-visible{outline:3px solid #ec6c1b;outline-offset:1px}
+#window{position:relative;aspect-ratio:1060/728;background:#fffefa;box-shadow:0 10px 35px #171d0b13,0 0 0 1px #a7ab99}
+img{display:block;width:100%;height:100%;object-fit:contain;user-select:none}#window button{position:absolute;margin:0;padding:0;border:0;background:none;min-height:0;cursor:pointer}
+#window button:hover,#window button:focus-visible{outline:2px solid #d9631f;outline-offset:1px;background:#fb8a2e0c}
+footer{margin-top:13px;line-height:1.5;font-size:13px;color:#565c4f}#notice{font-weight:600;color:#4e5d27}#shortcuts{display:none}
+dialog{color:inherit;background:#fffefa;padding:26px 30px 24px;border:1px solid #babbae;max-width:min(650px,94vw);max-height:88dvh;box-shadow:0 10px 30px #14150e26}
+dialog::backdrop{background:#16191370}h2{font-size:23px;margin:0 0 12px}#detail{white-space:pre-wrap;overflow:auto;max-height:53dvh;overflow-wrap:anywhere;padding-right:9px;line-height:1.75}
+.bar{justify-content:flex-end;margin-top:20px}.bar button{background:#23261f;color:white;min-width:112px;min-height:44px}
+@media(max-width:760px){body{display:block}main{width:calc(100vw - 26px);margin:auto}nav{justify-content:space-between;width:100%}header{gap:8px}footer{gap:6px}
+#shortcuts{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}#shortcuts button{min-height:42px;font-size:13px;padding:4px 8px}#shortcuts [data-action=Next]{background:#23261f;color:white}#shortcuts [aria-pressed=true]{background:#e4e9d8;border-color:#52652b}}
+</style>
+<main>
+<header><h1>晨露　安装向导预览</h1>
+<nav aria-label="预览选项">
+<select id="scene" aria-label="选择演示情景">
+<option value="01-editions">首次安装 · 三语版</option><option value="01-effects">首次安装 · 纯音效版</option>
+<option value="02-busy">换版 · 先退出托盘</option><option value="02-same">已安装 · 保留原代理入口</option>
+<option value="L04">启动被 Windows 阻止</option><option value="L06">启动后进程退出</option>
+<option value="L08">已连接 · 等待工作区</option>
+</select>
+<button id="redo">从头看</button>
+</nav></header>
+<div id="window" role="group" aria-label="向导实机界面"><img id="picture" alt="晨露安装向导" draggable="false"><div id="targets"></div></div>
+<div id="shortcuts" aria-label="当前可选操作"></div>
+<footer><div id="notice" role="status" aria-live="polite"></div><div>本地交互预览　·　不会安装、启动或改动剪贴板</div></footer>
+</main>
+<dialog aria-labelledby="heading"><h2 id="heading"></h2><div id="detail" tabindex="0"></div><div class="bar"><button autofocus>知道了</button></div></dialog>
+<script type="application/json" id="data">__SCENES__</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const frames=JSON.parse($('#data').textContent);
+const select=$('#scene'),dialog=$('dialog'),pic=$('#picture');
+let screenKey,fx=false,timer=0,proxy=false;
+function message(text){$('#notice').textContent=text}
+function toast(key){
+  const d=frames[key].dialog;
+  $('#detail').textContent=d.text;
+  $('#heading').textContent=d.title;
+  dialog.showModal();
+  $('#detail').scrollTop=0;
+}
+$('.bar button').onclick=()=>dialog.close();
+function start(key){
+  fx=['01-effects','02-busy','L04','L06','L08'].includes(key);
+  proxy=['02-busy','02-same'].includes(key);
+  select.value=key;show(key);
+}
+$('#redo').onclick=()=>start('01-editions');
+select.onchange=()=>start(select.value);
+function describe(key){
+  if(key.startsWith('01-'))return '直接点击图中的选项和按钮，试走一遍。';
+  if(key==='02-busy')return '模拟从托盘退出后，点「重新检查」。';
+  if(key==='02-same')return '文件一致时，可跳过重复安装。';
+  if(key==='02-switch')return '本次演示从三语版换到纯音效版。';
+  if(key.startsWith('02-'))return '展示的是测试环境，不读取本机信息。';
+  if(key.startsWith('03-'))return '这是实际进度的一帧，预览会自动继续。';
+  if(key==='04-proxy'||key==='04-switched')return '这里沿用原入口，不代为打开桌面端。';
+  if(key.startsWith('04-'))return '安装已经完成。启动选项可以跳过。';
+  if(key.startsWith('05-'))return '默认不勾选。这里的选择只用于演示。';
+  if(key==='06-wait')return '模拟已连接，正在等候面板。';
+  if(key.startsWith('06-'))return '模拟面板就绪。点「完成」回到首屏。';
+  return '模拟异常。点「检查连接」演示恢复后的状态。';
+}
+function show(key){
+  clearTimeout(timer);
+  screenKey=key;
+  const f=frames[key];
+  $('#window').dataset.screen=key;
+  $('#targets').replaceChildren();$('#shortcuts').replaceChildren();
+  pic.src=f.src;pic.alt=f.labels;message(describe(key));
+  for(const [action,[x,y,w,h]] of Object.entries(f.elements)){
+    const label=f.names[action]||action;
+    for(const compact of [false,true]){
+      const btn=document.createElement('button');
+      btn.dataset.action=action;
+      btn.setAttribute('aria-label',label);
+      if(compact)btn.textContent=label;
+      else Object.assign(btn.style,{left:100*x/f.w+'%',top:100*y/f.h+'%',width:100*w/f.w+'%',height:100*h/f.h+'%'});
+      if(action==='Consent')btn.setAttribute('aria-pressed',String(key==='05-checked'));
+      if(action==='Effects'||action==='Voice')btn.setAttribute('aria-pressed',String(fx===(action==='Effects')));
+      btn.onclick=()=>act(action);
+      $(compact?'#shortcuts':'#targets').appendChild(btn);
+    }
+  }
+  const follow={'03-install':'04-success','03-effects':'04-effects','03-switch':'04-switched',
+                '06-wait':fx?'06-effects':'06-panel'}[key];
+  if(follow)timer=setTimeout(()=>show(follow),1050);
+}
+function finish(){return fx?(proxy?'04-switched':'04-effects'):(proxy?'04-proxy':'04-success')}
+function act(id){
+  const key=screenKey;
+  if(id==='About'||id==='Help'||id==='LaunchHelp')return toast(id==='About'?(fx?'AboutFx':'About'):'Help');
+  if(id==='Details')return toast('02-details');
+  if(id==='Location')return toast(({'02-check':'02-location','02-effects':'02-fx-location',
+                                      '02-same':'02-same-location','02-switch':'02-switch-location'})[key]);
+  if(id==='Copy')return message('预览未复制内容。实际向导仅复制版本、短码和处理建议。');
+  if(id==='Voice'||id==='Effects')return start(id==='Voice'?'01-editions':'01-effects');
+  if(id==='Return')return show(finish());
+  if(id==='Consent')return show(key==='05-checked'?'05-consent':'05-checked');
+  if(id==='Existing')return show('L07');
+  if(id==='Back'){
+    if(key.startsWith('02-'))return start(fx?'01-effects':'01-editions');
+    if(key.startsWith('05-')||key==='06-wait')return show(finish());
+    return start('01-editions');
+  }
+  if(id==='Next'){
+    if(key==='06-panel'||key==='06-effects')return start('01-editions');
+    if(key.startsWith('L'))return show('06-wait');
+    const next={'01-editions':'02-check','01-effects':'02-effects','02-check':'03-install',
+                '02-effects':'03-effects','02-busy':'02-switch','02-switch':'03-switch',
+                '02-same':'04-proxy','04-proxy':'06-wait','04-switched':'06-wait',
+                '04-success':'05-consent','04-effects':'05-consent','05-checked':'06-wait'};
+    if(next[key])return show(next[key]);
+  }
+  throw new Error(key+' '+id);
+}
+start('01-editions');
+</script>
+</html>

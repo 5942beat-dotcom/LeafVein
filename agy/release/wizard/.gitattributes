@@ -1,0 +1,3 @@
+# XAML strings and the Win32 manifest become part of the executable.
+*.cs text eol=lf
+*.manifest text eol=lf

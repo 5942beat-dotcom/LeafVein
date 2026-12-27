@@ -1,0 +1,190 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Collections.Generic;
+using System.Threading;
+using MorningDew;
+
+partial class Tests {
+    static Dictionary<string,string> Map(string root) => Directory.GetFiles(root,"*",SearchOption.AllDirectories)
+        .ToDictionary(s=>s.Substring(root.Length+1).Replace('\\','/'),Hash);
+    static bool Matches(Dictionary<string,string> x,Dictionary<string,string> y) =>
+        x.Count==y.Count && x.All(e=>y.TryGetValue(e.Key,out var v) && e.Value==v);
+    static Problem Expect(string code, Action call) {
+        try{call();}
+        catch(Exception e) {
+            var p=Problem.Describe(e);
+            Ensure(p.Code==code,"expected "+code+" got "+p.Summary+" "+e);
+            return p;
+        }
+        throw new Exception("did not refuse "+code);
+    }
+    static string StageFile(string name,string text) {
+        string path=Path.Combine(home,name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        File.WriteAllText(path,text);
+        return path;
+    }
+    static string[] Copies() => !Directory.Exists(history)?new string[0]:
+        Directory.GetDirectories(history).Select(d=>Path.Combine(d,"rhinelab-dew")).Where(Directory.Exists).ToArray();
+    static void Installed(Review item) {
+        var all=new List<int>();
+        engine.Install(item,all.Add);
+        Ensure(all.Count>0 && all.Last()==100 && all.SequenceEqual(all.OrderBy(i=>i)),"bad progress");
+    }
+    static Dictionary<string,string> Expected(string zipName,string pinned,int count) {
+        using(var f=typeof(Installer).Assembly.GetManifestResourceStream(zipName)) {
+            Ensure(Hash(f)==pinned,"embedded bytes "+zipName);zips[zipName]=pinned;
+            f.Position=0;
+            using(var z=new ZipArchive(f,ZipArchiveMode.Read)) {
+                const string prefix="rhinelab-dew/";
+                var manifest=new Dictionary<string,string>();
+                foreach(var e in z.Entries.Where(a=>a.FullName.StartsWith(prefix) && a.Name.Length>0)) {
+                    using(var content=e.Open())manifest.Add(e.FullName.Substring(prefix.Length),Hash(content));
+                }
+                Ensure(manifest.Count==count,"count "+zipName);
+                return manifest;
+            }
+        }
+    }
+    static void RunEngine() {
+        var fx=Expected("Effects.zip","3ebfa624f5b6bfdf5870bf99f6647031b8c1043af940d7373b24b481cf79b5a0",28);
+        var voice=Expected("Voice.zip","e815528a0cdb128e638b8031a19434e621f5e1f04cd87d8cd18c4c4683f37edb",43);
+        Passed("both embedded ZIP hashes and independent file lists");
+        Home("中文 空格 & [试用]");
+        const string data=@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\";
+        var privateFiles=new[]{
+            StageFile(data+"settings.json","{\"test\":\"preserve\"}"),StageFile(data+"custom.png","sample"),
+            StageFile(data+@"usage-1.6.4\port.txt","test-only"),
+            StageFile(@".gemini\config\plugins\untouched\other","sentinel"),
+            StageFile(@"Desktop\existing.lnk","fixture")
+        }.ToDictionary(x=>x,Hash);
+        var first=engine.Examine(Edition.Effects);
+        Ensure(!first.Same && !first.Replace && !Directory.Exists(target),"inspect wrote files");
+        Expect("Z01",()=>engine.Examine((Edition)99));
+        Expect("L01",()=>engine.Launch(first,false));
+        Expect("I03",()=>engine.Launch(first,true));
+        Ensure(client.Starts==0,"start before install");
+        Passed("inspect without install and no implicit launch");
+        using(var held=new Mutex(true,@"Local\MorningDewInstall-rhinelab-dew",out bool mine)) {
+            Ensure(mine,"other installer already active");
+            try {Expect("I02",()=>Installed(first));}finally{held.ReleaseMutex();}
+        }
+        Ensure(!Directory.Exists(target),"guard failed");Passed("ZIP operation guard");
+        client.Model.Running=true;Expect("H02",()=>Installed(first));client.Model.Running=false;
+        Expect("H02",()=>engine.Install(first,p=>{if(p==75)client.Model.Running=true;}));client.Model.Running=false;
+        Ensure(!Directory.Exists(target) && !Directory.EnumerateFileSystemEntries(history).Any(),"busy staged");
+        Passed("client starts during review or staging");
+        Installed(first);Ensure(Matches(Map(target),fx),"pure install");
+        var identical=engine.Examine(Edition.Effects);
+        Ensure(identical.Same && !identical.Switching && Copies().Length==0,"same version");
+        engine.Install(identical,p=>{throw new Exception("rewrite");});
+        Ensure(Copies().Length==0 && Matches(Map(target),fx),"duplicate");
+        Passed("pure install in non-ASCII path and exact repeat");
+        client.Model.Running=true;Expect("H02",()=>engine.Launch(identical,true));
+        client.Model.Running=false;client.Model.Managed=true;
+        var managed=engine.Examine(Edition.Effects);
+        Expect("L01",()=>engine.Launch(managed,true));
+        client.Model.Managed=false;client.Model.Issue=new Problem("H04","unavailable","test");
+        var blocked=engine.Examine(Edition.Voice);
+        Expect("H04",()=>Installed(blocked));Expect("H04",()=>engine.Launch(blocked,true));
+        client.Model.Issue=null;
+        Ensure(client.Starts==0,"host safeguards");
+        Passed("blocked, managed and busy launch guards");
+        var exchange=engine.Examine(Edition.Voice);
+        Ensure(exchange.Switching && exchange.Replace,"switch classification");
+        foreach(int point in new[]{85,92}){
+            bool reached=false;
+            var p=Expect("P01",()=>engine.Install(exchange,x=>{
+                if(x!=point)return;
+                reached=true;
+                throw new IOException("injected interruption");
+            }));
+            Ensure(reached && p.Message.Contains("原版已放回") && Matches(Map(target),fx) && Copies().Length==0,"rollback "+point);
+            Ensure(!Directory.GetDirectories(history,"staging-*").Any(),"staging retained "+point);
+            Passed("rollback at "+point+" percent with real directory moves");
+        }
+        var meta=Path.Combine(target,"plugin.json");
+        using(var lockFile=new FileStream(meta,FileMode.Open,FileAccess.ReadWrite,FileShare.None))
+            Expect("P03",()=>Installed(exchange));
+        Ensure(Matches(Map(target),fx),"locked plugin changed");Passed("locked file preserved");
+        string extra=Path.Combine(target,"notes.txt");File.WriteAllText(extra,"private change");
+        var changed=Map(target);
+        Expect("I03",()=>Installed(exchange));
+        Expect("I03",()=>engine.Launch(identical,true));
+        Ensure(Matches(Map(target),changed) && Copies().Length==0,"lost extra data");
+        Passed("post-review file change blocks overwrite and launch");
+        var repair=engine.Examine(Edition.Effects);
+        Ensure(repair.Replace && !repair.Switching,"repair classification");
+        Installed(repair);
+        Ensure(Matches(Map(target),fx) && Matches(Map(Copies().Single()),changed),"unknown file backup");
+        Passed("backup preserves entire previous tree including custom file");
+        Installed(engine.Examine(Edition.Voice));
+        Ensure(Matches(Map(target),voice) && Copies().Length==2 && Copies().Any(path=>Matches(Map(path),fx)),"voice upgrade");
+        Ensure(privateFiles.All(e=>Hash(e.Key)==e.Value) && client.Starts==0,"changed private data");
+        Passed("pure to voice, no mixed files, private data, other plugin and shortcut unchanged");
+        var side=Path.Combine(target,@"sidecars\opening\sidecar.json");
+        foreach(var f in new[]{meta,side}){
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.4.7","1.4.8"));
+        }
+        var newer=Map(target);
+        Expect("I04",()=>engine.Examine(Edition.Effects));
+        Ensure(Matches(Map(target),newer),"downgraded");Passed("no downgrade");
+        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.4.7\"}");
+        Expect("P07",()=>engine.Examine(Edition.Effects));
+        File.WriteAllText(meta,"{");
+        Expect("P07",()=>engine.Examine(Edition.Voice));
+        Ensure(File.ReadAllText(meta)=="{","unknown replaced");Passed("foreign and invalid plugin identity");
+        Home("special");
+        var obstacle=StageFile(".gemini","file in the way");
+        Expect("P06",()=>engine.Examine(Edition.Effects));
+        Expect("P06",()=>new Installer("relative",client));
+        Ensure(File.ReadAllText(obstacle)=="file in the way","obstruction destroyed");
+        Passed("non-directory and relative profile refusal");
+        Ensure(Directory.Exists(linkHome),"junction fixture");
+        var redirect=new Installer(linkHome,client);
+        Expect("P06",()=>redirect.Examine(Edition.Effects));
+        Ensure(!Directory.EnumerateFileSystemEntries(linkHome).Any(),"followed link");
+        Passed("junction target preserved");
+        Home("blocked-rollback");
+        Installed(engine.Examine(Edition.Effects));
+        var swap=engine.Examine(Edition.Voice);
+        Expect("I07",()=>engine.Install(swap,p=>{
+            if(p!=85)return;
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(target,"added.txt"),"someone else's file");
+            throw new IOException("blocked rollback");
+        }));
+        Ensure(Matches(Map(Copies().Single()),fx) && File.ReadAllText(Path.Combine(target,"added.txt"))=="someone else's file","intervening files");
+        Passed("blocked rollback preserves original snapshot and intervening file");
+    }
+    static void RunUpgrade() {
+        foreach(var fixture in new[]{
+            new[]{ "1.4.6","82f332e6bad474e21943b3d7d3fcba08b549e1d807bf364b4a08e8930fbab774" },
+            new[]{ "1.4.7","120229055644706e10085fc7026d2d620f6a3a984088df1f3f0a02fb153206e2" }
+        }){
+            string source=Environment.GetEnvironmentVariable("DEW_LOCAL_"+fixture[0].Replace(".",""));
+            if(String.IsNullOrEmpty(source)){Console.WriteLine("SKIP optional local archive "+fixture[0]);continue;}
+            Ensure(Hash(source)==fixture[1],"fixture hash");
+            Home("old-"+fixture[0]);
+            using(var stream=File.OpenRead(source))
+            using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
+                const string prefix="rhinelab-dew/";
+                foreach(var item in zip.Entries.Where(k=>k.FullName.StartsWith(prefix) && k.Name.Length>0)) {
+                    string path=Path.GetFullPath(Path.Combine(target,item.FullName.Substring(prefix.Length)));
+                    Ensure(path.StartsWith(target+@"\",StringComparison.OrdinalIgnoreCase),"fixture escaped");
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    using(var input=item.Open())
+                    using(var output=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
+                }
+            }
+            var original=Map(target);
+            var x=engine.Examine(Edition.Voice);
+            Ensure(x.Previous==fixture[0] && x.Replace && !x.Switching,"old version "+fixture[0]);
+            Installed(x);
+            Ensure(Matches(Map(Copies().Single()),original) && engine.Examine(Edition.Voice).Same,"upgrade failed");
+            Passed("local "+fixture[0]+" ("+original.Count+" files) to beta.1 voice, original preserved");
+        }
+    }
+}

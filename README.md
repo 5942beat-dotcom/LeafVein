@@ -6,33 +6,50 @@
 
 ## 下载晨露 · Windows x64
 
-| 版本 | 包含内容 | 下载 |
+**新增图形安装向导。** 下载一个 EXE 就能任选三语版或纯音效版，也可用它换版。插件仍为 1.4.7，两份 ZIP 和原下载地址保持不变。已安装 β1 的用户无需重装。
+
+| 下载项 | 包含内容 | 下载 |
 | --- | --- | --- |
+| **图形安装向导** | 内含下方两个版本，离线安装，仅启用所选版本 | [安装向导 EXE · 160.3 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/MorningDew-1.4.7-beta.1-Setup-win-x64.exe) |
 | **三语版** | 中、日、英两段开屏、八句悄悄话和任务语音 | [三语版 ZIP · 118.4 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/MorningDew-1.4.7-beta.1-Voice-win-x64.zip) |
-| **音效版** | 保留角色画面、环境音、休息字幕和提示音，无人声 | [音效版 ZIP · 40.6 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/MorningDew-1.4.7-beta.1-win-x64.zip) |
+| **纯音效版** | 保留角色画面、环境音、休息字幕和提示音，无人声 | [音效版 ZIP · 40.6 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/MorningDew-1.4.7-beta.1-win-x64.zip) |
 | **离线工坊** | 只做 4K 壁纸时下载，用浏览器打开 | [Studio-AGY.html · 4.7 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/Studio-AGY.html) |
 
-[核对 SHA-256](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/SHA256SUMS) · [Codex 版《叶脉》](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.3-license) · [晨露 1.4.7 β1 发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.4.7-beta.1)
+选向导或一个独立 ZIP 即可。ZIP 文件名带 `-Voice` 的是三语版，不带的是纯音效版。两个 ZIP 都附带工坊、开屏预览、使用说明和维护工具。需要导入额度组件、卸载或还原时，请解压其中一份。
 
-两个 ZIP 二选一。**文件名带 `-Voice` 的是三语版，不带的是纯音效版。** 两版都含工坊、开屏预览和使用说明。GitHub 自动生成的 Source code 缺少影音等安装资源。 仓库根目录的旧版脚本面向 Codex，请使用晨露 ZIP 里的同名工具。
+**向导 SHA-256**　`6f0d2cc7b4e592f96a2e94ee5d9b2985b75a7e91dd71b6e9ab4a67f25108eaf8`
 
-2026-12-27 更新了包名、校验清单和包内说明。插件功能、版本及影音未变，已装 β1 的用户无需重装。旧版安装包直链已更换，请用本页链接下载并核对新摘要。
+[ZIP 和工坊的 SHA-256 清单](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.4.7-beta.1/SHA256SUMS) · [Codex 版《叶脉》](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.3-license) · [晨露 1.4.7 β1 发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.4.7-beta.1)
 
 ## 安装和第一次启动
 
-1. 适配 Windows x64 上的 Google Antigravity 桌面版 2.43.1。先安装并打开一次 AGY，使用宿主提供的 Node 环境或兼容的 Node 22。
-2. 在下载目录运行下方 PowerShell 命令，用记事本打开 `SHA256SUMS`，核对同名文件的摘要。把 ZIP 全部解压到新的本地目录。打开 `从这里开始.html`，双击 `Check.cmd` 检查环境。
-3. 保存工作，从托盘完全退出 AGY。双击 `Install.cmd`，按提示完成安装。请用普通用户权限运行。
-4. **原版 AGY 用户**在解压目录双击 `Start.cmd`。阅读本机调试提示，同意后输入 `Y` 并回车，直接回车会取消。每次完全退出 AGY 后，都用这个入口启动。**已有本机调试和代理启动器的用户**请保留原入口，详见下方说明。
-5. 登录后在工作区按 `Alt + Shift + D` 或点双环。没有双环时，先到「插件 → 已安装」确认启用「晨露 · 莱茵生命」，再运行 `Check.cmd`。
+先安装 Google Antigravity 桌面版并打开一次。适配基线为 2.43.1，使用宿主提供的 Node 环境或兼容的 Node 22。保存工作，从托盘完全退出 AGY，以普通用户身份安装。
+
+**用图形向导安装**（.NET Framework 4.8）
+
+1. 核对摘要，打开 `MorningDew-1.4.7-beta.1-Setup-win-x64.exe`。选择「三语版」或「纯音效版」，点「检查环境」，确认后点「安装晨露」。
+2. 安装完成后可直接关闭。使用原版入口时，点「启动选项」，阅读本机调试提示，再自行决定是否勾选同意并启动。下次完全退出后，可再开向导，选择已装版本，检查后点「开始使用」。
+3. 已有代理或调试启动器时，请继续用原入口，确认它支持 `--remote-debugging-port=0`。向导不会带入专用启动参数，也不会替换快捷方式。
+
+**用 ZIP 安装**　核对摘要后完整解压到新目录，打开 `从这里开始.html`。运行 `Check.cmd` 检查环境，再运行 `Install.cmd`。原版用户每次从 `Start.cmd` 启动，阅读提示后输入 `Y` 并回车同意，直接回车会取消。已有专用启动器时仍用原入口。
+
+**首次使用**　如果看到欢迎页，请先完成登录和初始设置。进入工作区后按 `Alt + Shift + D` 或点双环。若无反应，到「插件 → 已安装」确认已启用「晨露 · 莱茵生命」。
+
+<details>
+<summary>如何校验下载和确认本机调试权限</summary>
+
+在下载目录打开 PowerShell，按下载方式选一条命令。向导看上方摘要，ZIP 查看清单中同名文件的摘要。
 
 ~~~powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MorningDew-1.4.7-beta.1-Setup-win-x64.exe
 Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.4.7-beta.1*-win-x64.zip
 ~~~
 
-**仅在可信的个人电脑使用。** `Start.cmd` 直接启动签名有效的 Google 客户端，为本次会话开放随机本机调试端口。其他本机程序也可能借此读取或操作 AGY 窗口。不要共享或转发端口。完全退出后连接结束。自定义代理启动器的参数不会自动带入这个入口，依赖专用代理时，请先确认原入口支持 `--remote-debugging-port=0`。
+向导和安装脚本均未签名。请使用本项目发布页，遵守 Windows 和组织的安全策略。遇到拦截请先核实来源和摘要，无需关闭系统防护或修改全局执行策略。
 
-安装脚本未签名。遇到 Windows 拦截，请核实下载来源和摘要，遵守本机策略，参阅包内《使用说明》。无需关闭系统防护或修改全局执行策略。
+**仅在可信的个人电脑使用。** 安装不会开启调试端口。向导和 `Start.cmd` 仅在你同意启动后，为签名有效的 Google 客户端开启随机本机调试端口。其他本机程序可能借此读取或操作 AGY 窗口。不要共享或转发端口。完全退出后连接结束。
+
+</details>
 
 ## 在双环里设置
 
@@ -49,9 +66,15 @@ Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.4.7-beta.1*-win-x64.zip
 
 ## 升级、换版和卸载
 
-完全退出 AGY 后，从新解压的目录运行 `Install.cmd` 即可升级或换版。两版共用插件位置、壁纸和布局，分别记住声音和定时开关。`Uninstall.cmd` 将插件移到本地备份，保留设置、导入图和额度组件。确认备份来源后，`Restore.cmd` 可恢复上一次备份的插件文件，设置沿用当前值。
+完全退出 AGY 后，用向导选择另一个版本并点「确认换版」，或运行新解压的 `Install.cmd`。两版共用插件位置、壁纸和布局，分别记住声音和定时开关。换版前会备份原插件。
 
-[安全与隐私](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.4.7-beta.1/SECURITY.md) · [反馈问题](https://github.com/5942beat-dotcom/LeafVein/issues) · [源码结构](agy/README.md) · [构建与测试](agy/release/README.md)
+解压独立 ZIP 后，`Uninstall.cmd` 将插件移到本地备份，保留设置、导入图和额度组件。确认备份来源后，`Restore.cmd` 可恢复上一次备份的插件文件，设置沿用当前值。
+
+若在同一 Windows 桌面使用「以其他用户身份运行」，原 ZIP 脚本可能把另一账号的 AGY 也判为占用。安装、换版可用向导。使用 ZIP 维护前，请在自己的 Windows 会话操作，或等相关客户端正常退出。
+
+[向导源码及构建说明](agy/release/wizard/README.md) · [两份 ZIP 的制包源码](https://github.com/5942beat-dotcom/LeafVein/tree/d4f8428a23a1fdb6f694f1af50a9013c8f3f312f/agy/release) · GitHub 自动附带的 Source code 对应初版标签，缺少影音资源和本次向导。
+
+[安全与隐私](SECURITY.md) · [反馈问题](https://github.com/5942beat-dotcom/LeafVein/issues) · [源码结构](agy/README.md) · [构建与测试](agy/release/README.md)
 
 ## 使用与再分发
 
