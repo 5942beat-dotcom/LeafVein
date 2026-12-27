@@ -15,7 +15,7 @@ partial class Tests {
     static bool IsLink(string name) => (File.GetAttributes(name)&FileAttributes.ReparsePoint)!=0;
 
     // Called only by linked_install.py with a freshly provisioned fake profile.
-    static void RunMoved() {
+    static async Task RunMoved() {
         home=Path.Combine(Path.GetDirectoryName(report),"Home");
         Ensure(Path.GetFileName(Path.GetDirectoryName(home)).StartsWith("dew-links-")
             && File.Exists(Path.Combine(home,"fixture-only")),"disposable fixture required");
@@ -25,9 +25,11 @@ partial class Tests {
         Ensure(upgrade.Previous=="1.0.0" && upgrade.Replace && !upgrade.Migrating,"expected 1.0.0");
         Expect("P01",()=>engine.Install(upgrade,p=>{if(p==92)throw new IOException("fixture");}));
         Ensure(Matches(Map(target),before),"failed to restore previous contents");
-        Installed(upgrade);
+        await Choose(false,"已找到现有副本");
+        Ensure(Chosen("mode-short") && !Chosen("muted"),"expected defaults");
+        Click("mode-full");Click("muted");Click("Next");await Until("晨露已安装");ResetWindow();
         Ensure(engine.Examine(Edition.Effects).Same && client.Starts==0,"linked upgrade");
-        Passed("1.0.0 to 1.0.1 across a moved directory, rollback and install");
+        Passed("1.0.0 to 1.0.1 across a moved directory, rollback, install and preferences");
     }
     static async Task RunLinks() {
         Home("links");

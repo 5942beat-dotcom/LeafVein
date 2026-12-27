@@ -57,6 +57,7 @@ partial class Tests {
         Home("fx");Show();
         Click("Effects");Click("Next");await Until("可以安装");await Shot("02-effects");
         Click("Location");await Shot("02-fx-location");Click("Dismiss");
+        Click("Next");await Until("播放开屏音效");await Shot("03-fx");
         Click("Next");await Shot("03-effects",1.25,5);await Until("晨露已安装");
         Ensure(engine.Examine(Edition.Effects).Same && client.Starts==0,"effect launch");
         await Shot("04-effects");

@@ -49,8 +49,8 @@ partial class Tests {
         }
     }
     static void RunEngine() {
-        var fx=Expected("Effects.zip","09387b39ccc3f41667e8bc3e9ba7e4ca26ff16b34b175d1381780d223142b2bf",28);
-        var voice=Expected("Voice.zip","3c4ef34939a8bf703bc1fa0469871e89446ef500eee57d93eb9d99fc8ca1a8a2",43);
+        var fx=Expected("Effects.zip","8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59",28);
+        var voice=Expected("Voice.zip","30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",43);
         Passed("both embedded ZIP hashes and independent file lists");
         Home("中文 空格 & [试用]");
         const string data=@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\";

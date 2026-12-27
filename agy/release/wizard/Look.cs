@@ -166,9 +166,9 @@ namespace MorningDew {
                 Padding=new Thickness(1,11,0,11)};
         }
         internal static Grid Steps(int current) {
-            var grid=Cols(-1,0,-1,0,-1,0,-1);
-            var labels=new[]{"选择版本","环境检查","安装插件","开始使用"};
-            for(int i=0;i<4;i++) {
+            var grid=Cols(-1,0,-1,0,-1,0,-1,0,-1);
+            var labels=new[]{"选择版本","环境检查","偏好设置","安装","开始使用"};
+            for(int i=0;i<labels.Length;i++) {
                 bool active=current==i;
                 string color=active?Ink:i<current?Green:Grey;
                 var row=Row();
@@ -179,7 +179,7 @@ namespace MorningDew {
                 } else row.Put(T("0"+(i+1),14,color,true,Mono));
                 row.Put(T(labels[i],14,color,active).Gap(6));
                 grid.Put(row,i*2);
-                if(i>0)grid.Put(Line().Gap(13,0,13),i*2-1);
+                if(i>0)grid.Put(Line().Gap(7,0,7),i*2-1);
             }
             return grid;
         }

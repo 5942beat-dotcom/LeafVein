@@ -15,6 +15,7 @@ ID = 'rhinelab-dew'
 VERSION = json.loads((AGY/'plugin/plugin.json').read_text('utf-8-sig'))['version']
 PACKAGE = 'MorningDew-'+VERSION
 STUDIO = 'Studio-AGY.html'
+NOTICE_URL = f'https://github.com/5942beat-dotcom/LeafVein/blob/agy-v{VERSION}/THIRD_PARTY_NOTICES.md'
 PINS = {
     'short.mp4': '61dbdb5c83fa8c1f52bd9580e308d234260f6b2dee5a4b7ddaafec6644cd34bd',
     'full.mp4': '19d2de2088355048327af124a25e3f798666f856c69943855fe91a45f6f77142',
@@ -69,7 +70,7 @@ def offline_studio(source):
            '原工坊代码、原 MIT 权利及第三方许可不变，历史许可和第三方声明附后。'
            '游戏角色、美术、标志、壁纸和导出的同人素材不随代码授权，使用和分享需自行核实权利。'
            '本工坊单文件不含 Google 客户端、Node 或语音。\n\n'
-           'https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.0/THIRD_PARTY_NOTICES.md\n\n')
+           f'{NOTICE_URL}\n\n')
     notices=scope+project_license()+'\n原工坊许可和历史版本声明\n\n'+original
     value=json.dumps(notices,ensure_ascii=False).replace('<',r'\u003c')
     return (text[:pos]+value+text[pos+length:]).encode('utf8')
@@ -143,7 +144,8 @@ def edition(common, fx, studio, effects):
     credits = credits[credits.index('- 莱茵生命'):]
     credits = credits.replace('日配提醒、设置','提醒、设置')
     # Rebase the repository's license links to the installed plugin directory.
-    notice = content('credits.md').replace('](../../', '](').replace('](../plugin/', '](')
+    notice = content('credits.md').replace('](../../THIRD_PARTY_NOTICES.md)', f']({NOTICE_URL})')
+    notice = notice.replace('](../../', '](').replace('](../plugin/', '](')
     if not effects:
         notice+='\n'+(RELEASE/'voices.md').read_text('utf8')
         notice+='\n### 三语提醒选段\n\n| 提醒 | 语音包 | 游戏资源 |'+original.split('| 提醒 | 语音包 | 游戏资源 |',1)[1]

@@ -42,7 +42,8 @@ def run(args, here, other, case):
     installed=physical/"rhinelab-dew"
     guard=gem/"antigravity/sidecar_data/rhinelab-dew/opening/data/settings.json"
     guard.parent.mkdir(parents=True)
-    guard.write_text("{}",encoding="utf8")
+    expected={"fixtureKey":"keep","voice":"zh"}
+    guard.write_text(json.dumps(expected),encoding="utf8")
     marker=physical/"adjacent.txt"
     physical.mkdir(parents=True,exist_ok=True)
     marker.write_text("keep",encoding="utf8")
@@ -86,15 +87,16 @@ exit $LASTEXITCODE
             input=answer,capture_output=True,timeout=60,creationflags=subprocess.CREATE_NO_WINDOW)
         msg=(result.stdout+result.stderr).decode("utf8","replace")
         assert result.returncode==expect,(action,msg[-1400:])
-        assert marker.read_text()=="keep" and guard.read_text()=="{}" and link.samefile(moved)
+        assert marker.read_text()=="keep" and json.loads(guard.read_text("utf8"))==expected and link.samefile(moved)
         print("PASS",action,"exit",expect,flush=True)
         return msg
     assert str(installed) in call("Check") and not history.exists()
-    subprocess.run([args.bin/"Wizard.Tests.exe",here/"report","moved"],cwd=here,timeout=90,check=True,
+    subprocess.run([args.bin/"Wizard.Tests.exe",here/"report","moved"],cwd=here,env=env,timeout=90,check=True,
                    creationflags=subprocess.CREATE_NO_WINDOW)
     assert files(installed)==updated and link.samefile(moved)
+    expected.update(mode="full",enabled=True,effectsAudio={"muted":False})
     backup,=list(history.glob("*/rhinelab-dew"))
-    assert files(backup)==original and guard.read_text()=="{}" and marker.read_text()=="keep"
+    assert files(backup)==original and json.loads(guard.read_text("utf8"))==expected and marker.read_text()=="keep"
     assert not list(history.glob("staging-*"))
     assert "已安装文件与此包一致" in call("Check")
     if case=="gemini" and args.host:
@@ -135,7 +137,7 @@ exit $LASTEXITCODE
     assert nested.samefile(user)
     os.rmdir(nested)
     assert files(installed)==updated
-    print("PASS original link, neighboring data, exact backup and restored hashes",flush=True)
+    print("PASS original link, selected preferences, neighboring data, exact backup and restored hashes",flush=True)
 
 if __name__=="__main__":
     assert __debug__ and os.name=="nt"

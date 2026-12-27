@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Bin,[Parameter(Mandatory=$true)][string]$Report,[ValidateSet('ui','engine','host','small','startup','upgrade','all')][string]$Suite="all")
+param([Parameter(Mandatory=$true)][string]$Bin,[Parameter(Mandatory=$true)][string]$Report,[ValidateSet('ui','engine','host','small','startup','upgrade','preferences','all')][string]$Suite="all")
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 $binPath=(Resolve-Path -LiteralPath $Bin).Path
@@ -14,7 +14,7 @@ foreach($r in @('mscorlib','System','System.Core','System.Xaml','System.Web.Exte
     'System.Security','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework','WPF\UIAutomationTypes','WPF\UIAutomationProvider')){
     $opts+="-r:$fx\$r.dll"
 }
-foreach($testFile in 'Tests.cs','Engine.cs','Interface.cs','Host.cs','Links.cs') {
+foreach($testFile in 'Tests.cs','Engine.cs','Interface.cs','Host.cs','Links.cs','Preferences.cs') {
     $path=Join-Path $PSScriptRoot $testFile
     $opts+=$path
 }

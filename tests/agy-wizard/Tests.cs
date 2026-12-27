@@ -89,6 +89,10 @@ partial class Tests {
     }
     static async Task Shot(string key,double scale=1.25,int delay=85) {
         await Task.Delay(delay);window.UpdateLayout();
+        if(Find("Section-0")!=null) {
+            var scroll=Tree(window).OfType<ScrollViewer>().First();
+            Ensure(scroll.ScrollableHeight<2,key+" requires scrolling at default size: "+scroll.ScrollableHeight);
+        }
         var surface=(FrameworkElement)window.Content;
         double w=surface.ActualWidth,h=surface.ActualHeight;
         var elements=new Dictionary<string,object>();
@@ -138,6 +142,8 @@ partial class Tests {
         Ensure(!Directory.EnumerateFileSystemEntries(home).Any(),"preflight modified home");
         Passed("inspect without writes");
         Click("Location");await Shot("02-location");Click("Dismiss");
+        Click("Next");await Until("配音语言");await Shot("03-voice");
+        Ensure(!Directory.EnumerateFileSystemEntries(home).Any(),"preferences preview wrote to disk");
         Click("Next");await Shot("03-install",1.25,5);await Until("晨露已安装");await Shot("04-success");
         Ensure(client.Starts==0,"automatic launch");Passed("install does not launch");
         Click("Next");await Shot("05-consent");
@@ -149,6 +155,7 @@ partial class Tests {
         window.Close();window=null;client.Model.Managed=true;
         Show();Click("Next");await Until("已安装相同版本");await Shot("02-same");
         Click("Location");await Shot("02-same-location");Click("Dismiss");
+        Click("Adjust");await Shot("03-same");Click("Back");
         Click("Next");await Shot("04-proxy");
         Ensure(Texts().Contains("原代理") && Find("Consent")==null,"lost proxy");
         Passed("already installed with custom entry");
@@ -156,6 +163,7 @@ partial class Tests {
         Show();Click("Effects");Click("Next");await Until("仍在运行");await Shot("02-busy");Click("Details");await Shot("02-details");Click("SheetBack");
         client.Model.Running=false;Click("Next");await Until("可以切换版本");await Shot("02-switch");
         Click("Location");await Shot("02-switch-location");Click("Dismiss");
+        Click("Next");await Until("播放开屏音效");await Shot("03-change");
         Click("Next");await Shot("03-switch",1.25,5);await Until("晨露已安装");await Shot("04-switched");
         Ensure(engine.Examine(Edition.Effects).Same,"effect mismatch");
         Ensure(client.Starts==1,"second start");Passed("busy, retry and switch");
@@ -177,8 +185,9 @@ partial class Tests {
         app.Startup+=async (o,e)=>{
             try{
                 Console.WriteLine(begin.ToString("o")+" "+Hash(bin));
-                if(suite=="moved")RunMoved();
+                if(suite=="moved")await RunMoved();
                 if(suite=="ui"||suite=="all")await RunInterface();
+                if(suite=="preferences"||suite=="all")await RunPreferences();
                 if(suite=="engine"||suite=="all") {
                     RunEngine();
                     await RunLinks();

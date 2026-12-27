@@ -22,7 +22,7 @@ namespace MorningDew {
             programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             using(var p=Process.GetCurrentProcess()) session=p.SessionId;
         }
-        private string Data => Path.Combine(LocalPaths.DataRoot(profile),@"antigravity\sidecar_data\rhinelab-dew\opening\data");
+        private string Data => Files.DataDirectory(LocalPaths.DataRoot(profile));
         private static bool HasFile(string path) {
             return Files.Folder(Path.GetDirectoryName(path)) && Files.Attr(path,false);
         }

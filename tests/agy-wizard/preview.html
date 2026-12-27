@@ -45,6 +45,8 @@ const $=s=>document.querySelector(s);
 const frames=JSON.parse($('#data').textContent);
 const select=$('#scene'),dialog=$('dialog'),pic=$('#picture');
 let screenKey,fx=false,timer=0,proxy=false;
+const optionPages=['03-options','03-rest','03-tasks','03-workspace','03-appearance'];
+const preferences=key=>optionPages.includes(key)||['03-voice','03-fx','03-change','03-same'].includes(key);
 function message(text){$('#notice').textContent=text}
 function toast(key){
   const d=frames[key].dialog;
@@ -67,6 +69,8 @@ function describe(key){
   if(key==='02-same')return '文件一致时，可跳过重复安装。';
   if(key==='02-switch')return '本次演示从三语版换到纯音效版。';
   if(key.startsWith('02-'))return '展示的是测试环境，不读取本机信息。';
+  if(optionPages.includes(key))return '三语版偏好示例，展示已调整的选项。点「撤销本次调整」回到默认值。';
+  if(preferences(key))return '截图预览。三语版首次安装可切换各页示例，向导中可逐项调整。';
   if(key.startsWith('03-'))return '这是实际进度的一帧，预览会自动继续。';
   if(key==='04-proxy'||key==='04-switched')return '这里沿用原入口，不代为打开桌面端。';
   if(key.startsWith('04-'))return '安装已经完成。启动选项可以跳过。';
@@ -85,6 +89,8 @@ function show(key){
   for(const [action,[x,y,w,h]] of Object.entries(f.elements)){
     const label=f.names[action]||action;
     for(const compact of [false,true]){
+      if(compact && preferences(key) && !action.startsWith('Section-') &&
+          !['Help','About','Next','Back','Undo'].includes(action))continue;
       const btn=document.createElement('button');
       btn.dataset.action=action;
       btn.setAttribute('aria-label',label);
@@ -105,6 +111,16 @@ function act(id){
   const key=screenKey;
   if(id==='About'||id==='Help'||id==='LaunchHelp')return toast(id==='About'?(fx?'AboutFx':'About'):'Help');
   if(id==='Details')return toast('02-details');
+  if(id==='Adjust')return show('03-same');
+  if(preferences(key)){
+    const sample=key==='03-voice'||optionPages.includes(key);
+    if(id==='Back')return show(fx?(proxy?'02-switch':'02-effects'):(proxy?'02-same':'02-check'));
+    if(id==='Next')return show(fx?(proxy?'03-switch':'03-effects'):(proxy?'04-proxy':'03-install'));
+    if(id==='Undo')return show('03-voice');
+    if(sample && id.startsWith('Section-'))return show(optionPages[Number(id.slice(8))]);
+    if(key==='03-voice' && id==='mode-full')return show('03-options');
+    return message('这是实机截图。请在安装向导中选择具体设置，或点右下方按钮继续预览。');
+  }
   if(id==='Location')return toast(({'02-check':'02-location','02-effects':'02-fx-location',
                                       '02-same':'02-same-location','02-switch':'02-switch-location'})[key]);
   if(id==='Copy')return message('预览未复制内容。实际向导仅复制版本、短码和处理建议。');
@@ -120,8 +136,8 @@ function act(id){
   if(id==='Next'){
     if(key==='06-panel'||key==='06-effects')return start('01-editions');
     if(key.startsWith('L'))return show('06-wait');
-    const next={'01-editions':'02-check','01-effects':'02-effects','02-check':'03-install',
-                '02-effects':'03-effects','02-busy':'02-switch','02-switch':'03-switch',
+    const next={'01-editions':'02-check','01-effects':'02-effects','02-check':'03-voice',
+                '02-effects':'03-fx','02-busy':'02-switch','02-switch':'03-change',
                 '02-same':'04-proxy','04-proxy':'06-wait','04-switched':'06-wait',
                 '04-success':'05-consent','04-effects':'05-consent','05-checked':'06-wait'};
     if(next[key])return show(next[key]);

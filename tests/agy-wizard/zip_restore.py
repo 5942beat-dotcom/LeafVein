@@ -20,7 +20,7 @@ def run(dist,build,results):
     assert existing.is_dir() and existing.resolve().is_relative_to(results.resolve())
     assert existing.resolve()!=(Path.home()/".gemini").resolve()
     origin=dist/"SHA256SUMS"
-    assert sha(origin)=="a92c5a33291696499d6b7b221942cc394f23e714d59a4fd938827a337a66fd7e"
+    assert sha(origin)=="10b1fdf48a8d795d63c2bb47c0cab7d90a8c251036055f546dcd0571e0b01707"
     verified={n:val for val,n in (line.split('  ',1) for line in origin.read_text('utf-8-sig').splitlines())}
     start=now()
     testroot=Path(tempfile.mkdtemp(prefix="dew-native-restore-"))

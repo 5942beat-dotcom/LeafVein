@@ -7,6 +7,9 @@ def main(report,output):
     assert len(info["exe"])==64
     frames={}
     for key,frame in info["pictures"].items():
+        # The moved-profile test reports physical paths and is not part of the walkthrough.
+        if key in ("02-links", "02-links-detail"):
+            continue
         if not re.fullmatch(r"(0[1-6]-[a-z-]+|L0[4678]|Help|About|AboutFx)",key):
             continue
         png=(report/(key+".png")).read_bytes()

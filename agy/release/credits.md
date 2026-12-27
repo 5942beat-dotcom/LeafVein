@@ -8,4 +8,4 @@
 
 缪尔赛思形象与立绘、莱茵生命及生态科标识、游戏录音、演出和商标等权益归上海鹰角网络科技有限公司及相应权利人。开屏人物表演使用 Google Flow 辅助制作，再与档案阵列、水波和示例工作区合成。片中数值和窗口只作演示。水声、叶片摩擦、玻璃泛音和触屏声由项目用 NumPy 和 SciPy 本地合成。界面提示音由 Web Audio 生成。音效版保留角色画面、环境音、字幕和提示音，没有人声。
 
-[游戏使用许可及服务协议](https://user.hypergryph.com/protocol/plain/ak/service) · [项目完整声明](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.0/THIRD_PARTY_NOTICES.md) · [反馈问题与权利人联系](https://github.com/5942beat-dotcom/LeafVein/issues)。请勿公开私人授权材料、账号或证件。
+[游戏使用许可及服务协议](https://user.hypergryph.com/protocol/plain/ak/service) · [项目完整声明](../../THIRD_PARTY_NOTICES.md) · [反馈问题与权利人联系](https://github.com/5942beat-dotcom/LeafVein/issues)。请勿公开私人授权材料、账号或证件。

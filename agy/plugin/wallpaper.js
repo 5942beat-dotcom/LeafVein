@@ -178,7 +178,7 @@ function dewSpeedUI(ui,parent){
   const canvasAncestorSkip='.surface-composer,[data-testid="overview-panel-host"],dialog,[role="dialog"],[role="alertdialog"]'
   const clearedCanvases=new Set()
   let lastThemeKey='',bgHost=null
-  let pane,composer,greeting,observer,ro,enabled=false,disposed=false,frame=0,attached=false,theme='',painting
+  let pane,composer,greeting,overviewHost,overview,observer,ro,enabled=false,disposed=false,frame=0,attached=false,theme='',painting
   let trace,timer,delay
   function themeSignature(){
     const doc=document.documentElement,b=document.body
@@ -314,7 +314,8 @@ function dewSpeedUI(ui,parent){
     restoreCanvases(false)
     lastThemeKey=''
     el.remove()
-    pane=composer=greeting=null
+    overviewChanges.disconnect()
+    pane=composer=greeting=overviewHost=overview=null
     lastLayout=''
   }
   function reveal(wave=false){
@@ -325,6 +326,52 @@ function dewSpeedUI(ui,parent){
     delay=setTimeout(drawTrace,wave?665:60)
     portrait.animate([{opacity:0},{opacity:Number(portrait.style.opacity||1)}],{duration:980,delay:80,fill:'backwards',easing:'cubic-bezier(.35,.09,.31,1)'})
     return !logo.hidden
+  }
+  // In AGY 2.43 the host wraps the entire conversation. Only its floating
+  // gutter is an obstacle. Older workspaces have a standalone overview.
+  const overviewChanges=new MutationObserver(schedule)
+  function trackOverview(){
+    const host=pane.querySelector('[data-testid="overview-panel-host"]')
+    const panel=host?.querySelector('[data-testid="overview-panel-host-gutter"]')||
+      (host&&!host.contains(composer)?host:null)
+    if(host===overviewHost&&panel===overview)return
+    overviewChanges.disconnect()
+    if(overview)ro.unobserve(overview)
+    overviewHost=host;overview=panel
+    if(host)overviewChanges.observe(host,{childList:true})
+    if(panel){
+      ro.observe(panel)
+      overviewChanges.observe(panel,{childList:true,attributes:true,attributeFilter:['class','style','hidden','aria-hidden']})
+    }
+  }
+  function avoidOverview(area,fit,bounds){
+    const collision=globalThis[extKey]?.computeOverviewAvoidance
+    if(overviewMode!=='avoid'||!overview||!collision||quiet||portrait.hidden||!fit?.show||fit.missing||
+       !overview.clientWidth||!overview.clientHeight||overview.getAttribute('aria-hidden')==='true')return fit
+    const style=getComputedStyle(overview)
+    if(style.visibility!=='visible'||Number(style.opacity)===0)return fit
+    const card=overview.getBoundingClientRect(),s=area.scale
+    const width=fit.width/.99,height=fit.height/.98
+    const cx=fit.left+fit.width/2,cy=fit.top+fit.height/2
+    const rect={left:bounds.left+(cx-width/2)*s,top:bounds.top+(cy-height/2)*s,width:width*s,height:height*s}
+    if(!collision({paneBounds:bounds,overviewRect:card,portraitRect:rect}).collides)return fit
+    lastOverviewAvoided=true
+    // Keep the full image below the card if possible. For a tall card,
+    // consider the strip beside it, without encroaching on the text column.
+    const gap=8/s,top=(card.bottom-bounds.top)/s+gap,bottom=area.band-gap
+    const beside=(card.left-bounds.left)/s-gap
+    const below=Math.min(1,(bottom-top)/height)
+    const side=Math.min(1,(beside-area.rightStart)/width)
+    const useSide=below<.5&&side>below
+    const ratio=useSide?side:below
+    if(ratio<=0||width*ratio<36)return {...fit,missing:true}
+    const dx=useSide?beside-width*ratio/2-cx:0
+    const dy=useSide?0:top+height*ratio/2-cy
+    // Adjust only this paint, including the caption anchor. The saved
+    // layout and the editor's fitted geometry must remain unchanged.
+    return {...fit,size:fit.size*ratio,x:fit.x+dx,y:fit.y+dy,
+      left:cx+dx-fit.width*ratio/2,top:cy+dy-fit.height*ratio/2,
+      width:fit.width*ratio,height:fit.height*ratio}
   }
   function layout(){
     if(!pane?.isConnected||!composer?.isConnected||!enabled)return
@@ -419,37 +466,17 @@ function dewSpeedUI(ui,parent){
       Object.assign(meter.style,{left:mx+'px',top:my+'px',width:mw+'px',height:mh+'px'})
     }
     logo.style.transformOrigin=smallL?'center':'43.5% 9.25%'
-    let extraShiftY=0,avoidHide=false
     lastOverviewAvoided=false
-    const avFn=globalThis[extKey]?.computeOverviewAvoidance
-    if(overviewMode==='avoid'&&!portrait.hidden&&!quiet&&avFn){
-      const ov=pane.querySelector('[data-testid="overview-panel-host"]')||document.querySelector('[data-testid="overview-panel-host"]')
-      if(ov&&ov.clientWidth>0&&ov.clientHeight>0){
-        const ovRect=ov.getBoundingClientRect()
-        const pf=fit?.portrait
-        const pScale=(pf?.size??100)/100
-        const pW=figure.width*pScale,pH=figure.height*pScale
-        const pCx=bounds.left+(figure.cx+(pf?.x??0))*scale
-        const pCy=bounds.top+(figure.cy+(pf?.y??0))*scale
-        const pRect={left:pCx-pW*scale/2,top:pCy-pH*scale/2,right:pCx+pW*scale/2,bottom:pCy+pH*scale/2}
-        const av=avFn({paneBounds:bounds,overviewRect:ovRect,portraitRect:pRect,mode:'avoid'})
-        if(av.collides){
-          extraShiftY=av.shiftY/scale
-          avoidHide=av.hidePortrait
-          lastOverviewAvoided=true
-        }
-      }
-    }
+    const printed=avoidOverview(area,fit?.portrait,bounds)
     for(const [name,node] of [['logo',logo],['portrait',portrait],['meter',meter]]){
-      const use=fit?.[name]
-      if(quiet||use&&(use.missing||!use.show)||(name==='portrait'&&avoidHide))node.hidden=true
-      const dy=name==='portrait'?extraShiftY:0
-      node.style.transform=(name==='meter'?'':'translateY(-50%) ')+(use?'translate('+use.x+'px,'+(use.y+dy)+'px) scale('+use.size/100+')':(dy?'translate(0px,'+dy+'px)':''))
+      const use=name==='portrait'?printed:fit?.[name]
+      if(quiet||use&&(use.missing||!use.show))node.hidden=true
+      node.style.transform=(name==='meter'?'':'translateY(-50%) ')+(use?'translate('+use.x+'px,'+use.y+'px) scale('+use.size/100+')':'')
       node.style.setProperty('--opacity',String((use?.opacity??100)/100))
       if(node!==logo)node.style.opacity=String((use?.opacity??100)/100)
     }
     const full=!smallR&&!portrait.hidden&&urls.day!==urls.night
-    globalThis[panelKey]?.placeCaption?.(full?area:null,fit?.portrait,dark)
+    globalThis[panelKey]?.placeCaption?.(full?area:null,printed,dark)
     globalThis[panelKey]?.badge?.(!meter.hidden&&el.isConnected&&Number(meter.style.opacity)>0)
     if(!attached&&el.isConnected&&!document.hidden&&!logo.hidden){
       attached=true
@@ -476,6 +503,7 @@ function dewSpeedUI(ui,parent){
       observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-ag-theme-mode','data-ag-preset','data-ag-dark-preset']})
       observer.observe(document.body,{attributes:true,attributeFilter:['class','data-agy-theme']})
     }
+    trackOverview()
     const title=pane.querySelector('[data-testid="home-greeting"]')
     if(title!==greeting){
       if(greeting)ro.unobserve(greeting)

@@ -42,6 +42,7 @@ namespace MorningDew {
 
     internal static class Files {
         internal const string Id="rhinelab-dew", Release="1.0.1";
+        internal static string DataDirectory(string gemini)=>Path.Combine(gemini,@"antigravity\sidecar_data\rhinelab-dew\opening\data");
         internal static Problem Unsafe(string hint="请检查插件或备份目录内的链接、同名文件及异常条目。") =>
             new Problem("P06","安装路径不受支持",hint);
         internal static Problem Unknown() => new Problem("P07","无法确认原有的晨露副本","插件结构与支持的版本不符，请核对原安装来源。向导不会覆盖这个目录。");
@@ -135,8 +136,8 @@ namespace MorningDew {
         private readonly string Resource;
         private const string Prefix=Files.Id+"/";
         private static readonly string[] Digests={
-            "3c4ef34939a8bf703bc1fa0469871e89446ef500eee57d93eb9d99fc8ca1a8a2",
-            "09387b39ccc3f41667e8bc3e9ba7e4ca26ff16b34b175d1381780d223142b2bf"
+            "30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",
+            "8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59"
         };
         internal static Problem Invalid() => new Problem("Z01","安装包校验未通过","请重新获取完整文件，并核对 SHA-256。不要继续使用此副本。");
         internal static Stream Embedded(string name) => typeof(Payload).Assembly.GetManifestResourceStream(name) ?? throw Invalid();

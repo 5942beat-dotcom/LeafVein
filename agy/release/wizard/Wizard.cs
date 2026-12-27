@@ -12,7 +12,7 @@ using Microsoft.Win32;
 using static MorningDew.Look;
 
 namespace MorningDew {
-    public sealed class Wizard : Window {
+    public sealed partial class Wizard : Window {
         readonly Installer engine;
         readonly WindowsDesktop physical;
         readonly Grid shell=new Grid(),head=Cols(-1,0,-1),foot=Cols(-1,0,-1),body=Cols(0,-1);
@@ -145,6 +145,7 @@ namespace MorningDew {
         }
         void Stage(int index,string cap,string title,string message=null,bool alert=false) {
             selecting=false;
+            scroll.VerticalContentAlignment=stage.VerticalAlignment=VerticalAlignment.Center;
             nav.Content=Steps(index);
             stage.Children.Clear();buttons.Children.Clear();scroll.ScrollToTop();back=null;next=null;
             stage.Put(Caps(cap));
@@ -174,7 +175,7 @@ namespace MorningDew {
             link.Click+=(o,e)=>{if(!held&&!locked)go();};stage.Put(link.Gap(0,9));
         }
         void SelectEdition() {
-            StopMonitoring();review=null;current=null;startedAt=DateTime.MinValue;
+            StopMonitoring();review=null;savedChoices=false;current=null;startedAt=DateTime.MinValue;
             Stage(0,"WINDOWS X64   /   GOOGLE ANTIGRAVITY",null);
             var title=Row();title.Put(T("安装",48,Ink,true));title.Put(T("晨露",48,Green,true));
             title.Put(Line(1,27,"#B6B7A8").Gap(18,6,17));title.Put(T("桌面插件",23,Ink,true).Gap(0,6));
@@ -187,7 +188,7 @@ namespace MorningDew {
                 radio.Checked+=(o,e)=>ed=option;AutomationProperties.SetAutomationId(radio,option.ToString());
                 choices[(int)option]=radio;stage.Put(radio);
             }
-            editionNote=Note("仅为当前用户安装，保留原有设置、快捷方式和代理。");
+            editionNote=Note("安装前可选开屏和提醒，保留原快捷方式和代理。");
             stage.Put(editionNote);
             selecting=true;FitEditions();
             Actions("取消",Close,"检查环境",Examine);
@@ -220,7 +221,7 @@ namespace MorningDew {
                 x.Migrating?"正式版从 1.0.0 开始编号。先备份旧插件，保留设置和壁纸。":
                 x.Switching?"仅保留所选版本生效。旧版将先备份，壁纸与设置保留。":
                 x.Replace?"已装文件与本包有差异。继续后先备份原目录，再安装所选版本。":
-                "下一步将写入插件目录。安装不会启动 Antigravity。";
+                "下一步可选开屏、声音和提醒。确认安装前不会写入文件。";
             Stage(1,"02   /   SYSTEM CHECK"+(issue==null?"":"     "+issue.Code),main,lead,issue!=null);
             stage.Put(Fact("安装文件",x.EditionName+"   ·   校验通过"+
                 (x.Paths.Redirected ? "   ·   已识别链接，插件位于 "+x.Paths.Plugins[0]+" 盘" : "")));
@@ -241,8 +242,10 @@ namespace MorningDew {
             if(!host.Baseline)stage.Put(Note("适配基线为 2.43.1。当前桌面端版本不同，请在启动后核对双环。",true).Gap(0,13));
             if(host.Managed)stage.Put(Note("检测到代理或调试入口线索。请继续使用原入口。").Gap(0,13));
             Link("查看安装位置与备份说明  →",Location,"Location");
-            if(x.Same)Actions("上一步",SelectEdition,"开始使用",()=>Complete(false));
-            else Actions("上一步",SelectEdition,x.Switching?"确认换版":x.Replace?"备份并安装":"安装晨露",Install);
+            if(x.Same) {
+                if(!host.Running)Link("调整开屏与提醒  →",Configure,"Adjust");
+                Actions("上一步",SelectEdition,"开始使用",()=>Complete(false));
+            } else Actions("上一步",SelectEdition,"选择偏好",Configure);
         }
         void Browse() {
             var picker=new OpenFileDialog{Filter="Antigravity.exe|Antigravity.exe",FileName="Antigravity.exe",
@@ -257,25 +260,27 @@ namespace MorningDew {
         }
         async void Install() {
             SetLocked(true);
-            Stage(2,"03   /   INSTALLATION",review.Switching?"正在切换版本":"正在安装晨露",review.EditionName+"   ·   仅写入当前用户的插件和备份目录。");
+            Stage(3,"04   /   INSTALLATION",review.Same?"正在保存偏好":review.Switching?"正在切换版本":"正在安装晨露",
+                review.EditionName+(review.Choices?.Changed==true?"   ·   将保存本次调整的偏好。":"   ·   保留原有设置。"));
             var bar=Progress("安装文件",false);
             var status=T("正在复核安装环境",15,Muted);
             stage.Put(status);stage.Put(Note("请保持 Antigravity 关闭，等待文件校验完成。").Gap(0,20));
             var notify=new Progress<int>(value=>{
                 bar.Value=value;
-                status.Text=(value<10?"检查原有目录":value<70?"写入暂存文件":value<85?"核对文件清单":value<92?"切换安装目录":"核对安装结果")+"　"+value+"%";
+                status.Text=(value<10?"检查原有目录":value<70?"写入暂存文件":value<85?"核对文件清单":value<92?"切换安装目录":value==98?"保存偏好设置":"核对安装结果")+"　"+value+"%";
             });
             try{
                 await Task.Run(()=>engine.Install(review,((IProgress<int>)notify).Report));
-                SetLocked(false);Complete(true);
-            }catch(Exception ex){SetLocked(false);Failure(2,Problem.Describe(ex));}
+                savedChoices=review.Choices?.Changed==true;
+                SetLocked(false);Complete(!review.Same);
+            }catch(Exception ex){SetLocked(false);Failure(3,Problem.Describe(ex));}
         }
         void Failure(int at,Problem reason) {
             StopMonitoring();
             Stage(at,"DIAGNOSIS   /   "+reason.Code,reason.Message,reason.Remedy,true);
             stage.Put(Note("短码 "+reason.Code+" · 可复制给维护者，无需提供账号、私有配置或聊天记录。").Gap(0,9));
             Link("复制诊断摘要  →",()=>Copy(reason),"Copy");
-            if(at==3) {
+            if(at==4) {
                 if(current.Running || reason.Code=="H05" || reason.Code=="L02")
                     Link("重新检查安装环境  →",Examine,"Return");
                 else Link("返回开始使用  →",()=>Complete(false),"Return");
@@ -287,7 +292,7 @@ namespace MorningDew {
         void Complete(bool changed) {
             StopMonitoring();
             bool independent=current.Managed;
-            Stage(3,"04   /   GET STARTED",changed?"晨露已安装":"晨露已就绪",
+            Stage(4,"05   /   GET STARTED",changed?"晨露已安装":savedChoices?"偏好已保存":"晨露已就绪",
                 review.EditionName+"   ·   插件文件校验通过。"+(review.Replace&&changed?"原插件已移入备份。":""));
             if(current.Running || independent) {
                 stage.Put(Fact("启动入口",current.Running?"Antigravity 正在运行":"保留原代理或调试入口"));
@@ -305,12 +310,13 @@ namespace MorningDew {
         }
         void Instructions() {
             stage.Put(Note("登录并进入工作区后，按 Alt + Shift + D 或点双环打开设置。").Gap(0,16,0,6));
-            if(ed==Edition.Voice)Lead("首次默认日配、静音。配音和任务提醒可在「提醒开屏」中开启。",0);
+            if(savedChoices)Lead("已保存本次选择，下次进入工作区时生效。",0);
+            else if(ed==Edition.Voice)Lead("可在「提醒开屏」里调整开屏、配音和任务提醒。",0);
             else Lead("纯音效版保留环境音、提示音和字幕，不含角色配音。",0);
         }
 
         void Consent() {
-            Stage(3,"04   /   LOCAL CONNECTION","启动原版 Antigravity","为显示开屏和双环，这次启动将开启随机本机调试端口。完全退出客户端后，连接随之结束。");
+            Stage(4,"05   /   LOCAL CONNECTION","启动原版 Antigravity","为显示开屏和双环，这次启动将开启随机本机调试端口。完全退出客户端后，连接随之结束。");
             stage.Put(Note("其他本机程序可能借此读取或操作工作区。只在可信的个人电脑上使用，请勿共享或转发端口。",true).Gap(0,0,0,15));
             Lead("这里不会带入自定义代理启动参数。若平时使用专用入口，请返回并沿用原入口。");
             var check=new CheckBox{Content=T("我直接使用原版入口，同意本次启用本机调试。",15,Ink,true),
@@ -325,12 +331,12 @@ namespace MorningDew {
         }
         async void Launch() {
             SetLocked(true);
-            Stage(3,"04   /   START","正在核对客户端","检查插件与 Google 签名。此操作不会修改快捷方式。");
+            Stage(4,"05   /   START","正在核对客户端","检查插件与 Google 签名。此操作不会修改快捷方式。");
             Progress("复核签名",true);
             try {
                 startedAt=await Task.Run(()=>engine.Launch(review,true));
                 SetLocked(false);Watch(true);
-            }catch(Exception ex){SetLocked(false);Failure(3,Problem.Describe(ex,true));}
+            }catch(Exception ex){SetLocked(false);Failure(4,Problem.Describe(ex,true));}
         }
         void StopMonitoring() {
             var cancel=monitor;monitor=null;
@@ -341,7 +347,7 @@ namespace MorningDew {
             StopMonitoring();
             monitor=new CancellationTokenSource();
             CancellationToken token=monitor.Token;
-            Stage(3,"04   /   CONNECTION",launching?"已请求启动":"正在检查连接",
+            Stage(4,"05   /   CONNECTION",launching?"已请求启动":"正在检查连接",
                 "请在 Antigravity 中登录并进入工作区。向导只查看插件连接状态，不读取对话。");
             Progress("等待工作区",true);
             var last=T("正在检查客户端进程…",15,Muted);
@@ -354,29 +360,29 @@ namespace MorningDew {
                     if(token.IsCancellationRequested || closed)return;
                     if(state==Phase.Panel) {
                         StopMonitoring();
-                        Stage(3,"04   /   CONNECTED","晨露已连接 Antigravity","插件已响应。若仍在欢迎页，请先完成初始设置。");
+                        Stage(4,"05   /   CONNECTED","晨露已连接 Antigravity","插件已响应。若仍在欢迎页，请先完成初始设置。");
                         Instructions();Actions(null,null,"完成",Close,false);
                         return;
                     }
                     if(state==Phase.Absent) {
                         if(!launching || sawHost || elapsed.Elapsed.TotalSeconds>=4) {
-                            if(launching)Failure(3,new Problem("L06","启动后未检测到客户端",
+                            if(launching)Failure(4,new Problem("L06","启动后未检测到客户端",
                                 "请先查看 Windows 或 Antigravity 的启动提示，确认原版可正常打开。向导不会自动再开一个窗口。"));
-                            else Failure(3,new Problem("L07","桌面端尚未运行","请用平时的入口启动并登录，再检查连接。"));
+                            else Failure(4,new Problem("L07","桌面端尚未运行","请用平时的入口启动并登录，再检查连接。"));
                             return;
                         }
                     } else sawHost=true;
                     last.Text=state==Phase.Absent?"等待客户端出现…":state==Phase.Connected?"已建立连接，正在等待面板…":
                         state==Phase.Waiting?"晨露正在等待工作区…":"桌面端已运行，正在等待插件…";
                     if(elapsed.Elapsed.TotalSeconds>=25) {
-                        Failure(3,new Problem("L08",state==Phase.Connected?"已连接，尚未确认面板":"尚未收到面板就绪记录",
+                        Failure(4,new Problem("L08",state==Phase.Connected?"已连接，尚未确认面板":"尚未收到面板就绪记录",
                             "请先进入工作区，检查「插件 → 已安装」里的「晨露 · 莱茵生命」已启用。按 Alt + Shift + D 验证。已有启动器还需支持本机调试。"));
                         return;
                     }
                     await Task.Delay(650,token);
                 }
             } catch(OperationCanceledException) when(token.IsCancellationRequested) {}
-              catch(Exception ex){if(!token.IsCancellationRequested && !closed)Failure(3,Problem.Describe(ex,true));}
+              catch(Exception ex){if(!token.IsCancellationRequested && !closed)Failure(4,Problem.Describe(ex,true));}
         }
 
         void HideSheet() {
@@ -432,7 +438,8 @@ namespace MorningDew {
             "不会设置开机启动、改动账号、替换快捷方式或修改系统代理。恢复和卸载的方法见安装帮助。");
         void Help()=>Sheet("安装帮助",
             "开始前\n适配 Windows x64、Antigravity 桌面版 2.43.1 和宿主提供的运行环境或 Node 22。先安装并打开一次桌面端。无需管理员权限。\n\n"+
-            "安装和换版\n保存任务，从系统托盘完全退出 Antigravity。支持 .gemini、config、plugins 及桌面端上级目录的本地链接。请在「查看安装位置与备份说明」核对实际位置。选择三语版或纯音效版，检查后再安装。已装同一版本时可跳过写入。仅核对文件，无法判断是否已登录。\n\n"+
+            "安装和换版\n保存任务，从系统托盘完全退出 Antigravity。支持 .gemini、config、plugins 及桌面端上级目录的本地链接。请在「查看安装位置与备份说明」核对实际位置。检查通过后点「选择偏好」，可调整开屏、休息、任务提醒、工作区和外观。保持原样直接安装，不会改写设置。已装同一版本时可跳过写入。仅核对文件，无法判断是否已登录。\n\n"+
+            "偏好设置\n安装或换版前可以逐页选择。不调整时保留原设置，新用户默认 6 秒静音。三语版和纯音效版分别记住开屏声音、定时休息与任务提示音。其余偏好共用。要修改同版本偏好，请完全退出 AGY，检查后选「调整开屏与提醒」。仅支持默认数据目录。\n\n"+
             "以后怎样打开\n原版用户可以再次双击本向导，选择已装版本，检查后进入「开始使用」。每次完全退出后需重新确认本机调试。使用专用代理或调试入口时，请继续使用原启动器，确认它支持 --remote-debugging-port=0。不要同时开两个入口。\n\n"+
             "看不到双环\n登录并进入工作区，按 Alt + Shift + D。检查「插件 → 已安装」里的晨露是否启用，托盘退出后再按原方式启动。初次默认静音，任务完成与审批提醒共用一个总开关。\n\n"+
             "原版 ZIP 与可选工具\nZIP 版仍可独立使用。解压后可打开 Studio-AGY.html 导出壁纸，或按说明用 Quota.cmd 导入已登录的官方 CLI 1.6.4。向导不包含 Google 程序，不接触登录凭据。额度查询仅支持默认安装位置的桌面端。\n\n"+

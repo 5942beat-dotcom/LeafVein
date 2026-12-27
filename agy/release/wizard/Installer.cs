@@ -26,6 +26,7 @@ namespace MorningDew {
     }
     public sealed class Review {
         internal Payload Source;
+        internal Preferences Choices;
         internal LocalPaths Paths;
         internal Manifest Original;
         internal Version Old;
@@ -161,8 +162,14 @@ namespace MorningDew {
                     using(var directories=item.Paths.Acquire()) {
                         string plugins=item.Paths.Plugins, target=item.Paths.Target, history=item.Paths.History;
                         Confirm(item);
-                        if(item.Same)return;
+                        var edits=item.Choices?.Changed==true?item.Choices:null;
+                        if(item.Same && edits==null)return;
                         EnsureIdle();
+                        edits?.Confirm();
+                        if(item.Same) {
+                            edits.Save();
+                            return;
+                        }
                         CheckBeforeWrite(item);
                         string staging=Path.Combine(history,"staging-"+Guid.NewGuid().ToString("N"));
                         if(Files.Folder(staging))throw Changed();
@@ -189,7 +196,11 @@ namespace MorningDew {
                             movedNew=true;
                             progress(92);
                             if(!Files.Same(Installed(item.Paths,out _),item.Source.Map))throw Payload.Invalid();
-                            progress(100);
+                            if(edits!=null) {
+                                progress(98);
+                                EnsureIdle();
+                                edits.Save();
+                            }
                         } catch(Exception e) {
                             try {
                                 if(movedNew) {
@@ -211,6 +222,7 @@ namespace MorningDew {
                             }
                             throw;
                         }
+                        progress(100);
                     }
                 } finally {m.ReleaseMutex();}
             }
