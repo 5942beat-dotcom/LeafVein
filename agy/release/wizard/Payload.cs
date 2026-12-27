@@ -15,9 +15,10 @@ namespace MorningDew {
     public sealed class Problem : Exception {
         public readonly string Code, Remedy;
         public Problem(string code,string why,string remedy) : base(why) { Code=code; Remedy=remedy; }
-        public string Summary => "晨露 1.0.0 · "+Code+" · "+Message+Environment.NewLine+Remedy;
+        public string Summary => "晨露 1.0.1 · "+Code+" · "+Message+Environment.NewLine+Remedy;
         public static Problem Describe(Exception e,bool launch=false) {
             if (e is Problem known) return known;
+            if (e is PathIssue route) return Files.Unsafe(route.Message);
             if (launch && e is System.ComponentModel.Win32Exception os) {
                 if(os.NativeErrorCode==5 || os.NativeErrorCode==1260 || os.NativeErrorCode==740)
                     return new Problem("L04","Windows 已阻止启动","请先确认原版可用，按本机策略处理。无需提权或更改防护设置。");
@@ -40,8 +41,9 @@ namespace MorningDew {
     }
 
     internal static class Files {
-        internal const string Id="rhinelab-dew", Release="1.0.0";
-        internal static Problem Unsafe() => new Problem("P06","安装路径不受支持","仅支持本地普通目录。请检查目录链接、重解析点或同名文件。");
+        internal const string Id="rhinelab-dew", Release="1.0.1";
+        internal static Problem Unsafe(string hint="请检查插件或备份目录内的链接、同名文件及异常条目。") =>
+            new Problem("P06","安装路径不受支持",hint);
         internal static Problem Unknown() => new Problem("P07","无法确认原有的晨露副本","插件结构与支持的版本不符，请核对原安装来源。向导不会覆盖这个目录。");
         internal static string Digest(Stream s) {
             using(var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();
@@ -97,7 +99,8 @@ namespace MorningDew {
                 var d=todo.Pop();
                 if(!Folder(d.FullName))throw Unsafe();
                 foreach(var x in d.EnumerateFileSystemInfos()) {
-                    if(++count>512 || (x.Attributes&FileAttributes.ReparsePoint)!=0) throw Unsafe();
+                    if(++count>512) throw Unsafe("插件目录超过 512 项，请检查是否混入了其他文件。");
+                    if((x.Attributes&FileAttributes.ReparsePoint)!=0)throw Unsafe("插件内部含有链接，请保留原文件并核对来源。");
                     if((x.Attributes&FileAttributes.Directory)!=0){todo.Push(new DirectoryInfo(x.FullName));continue;}
                     using(var file=Open(x.FullName)) {
                         bytes+=file.Length;
@@ -132,8 +135,8 @@ namespace MorningDew {
         private readonly string Resource;
         private const string Prefix=Files.Id+"/";
         private static readonly string[] Digests={
-            "93e7335fa0a2e5f25e6c07a7ce6695d553002aed68e4bff028ed94b67c3aeeec",
-            "7d645459f0c3f16a6fbf78b80d517b3abeb23bbe9a8b016a49ad63012e3fd26a"
+            "3c4ef34939a8bf703bc1fa0469871e89446ef500eee57d93eb9d99fc8ca1a8a2",
+            "09387b39ccc3f41667e8bc3e9ba7e4ca26ff16b34b175d1381780d223142b2bf"
         };
         internal static Problem Invalid() => new Problem("Z01","安装包校验未通过","请重新获取完整文件，并核对 SHA-256。不要继续使用此副本。");
         internal static Stream Embedded(string name) => typeof(Payload).Assembly.GetManifestResourceStream(name) ?? throw Invalid();
@@ -174,7 +177,7 @@ namespace MorningDew {
                     using(var input=item.Open())
                     using(var text=new StreamReader(input,new UTF8Encoding(false,true)))return text.ReadToEnd();
                 }
-                return "晨露 1.0.0  ·  "+(Kind==Edition.Voice?"三语版":"纯音效版")+"  ·  非官方同人插件\n"+
+                return "晨露 1.0.1  ·  "+(Kind==Edition.Voice?"三语版":"纯音效版")+"  ·  非官方同人插件\n"+
                     "游戏原声、美术和商标等由各自权利人保留权利。代码许可不涵盖第三方素材。\n\n"+
                     Notice("LICENSE")+"\n\n"+Notice("THIRD_PARTY_NOTICES.md")+
                     "\n\nRhineLabUI · 双环图形\n"+Notice("LICENSE-RhineLabUI.txt")+

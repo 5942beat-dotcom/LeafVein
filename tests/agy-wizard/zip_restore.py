@@ -14,13 +14,13 @@ def now():
 
 def run(dist,build,results):
     checks=json.loads((results/"result.json").read_text("utf-8"))
-    assert checks["exe"]==sha(build/"MorningDew-1.0.0-Setup-win-x64.exe")
+    assert checks["exe"]==sha(build/"MorningDew-1.0.1-Setup-win-x64.exe")
     assert "busy, retry and switch" in checks["cases"]
     existing=results/"home-ui"/".gemini"
     assert existing.is_dir() and existing.resolve().is_relative_to(results.resolve())
     assert existing.resolve()!=(Path.home()/".gemini").resolve()
     origin=dist/"SHA256SUMS"
-    assert sha(origin)=="cfdc792e50a6e538b78a67407b7493693a93d4f80a79e6f095ef402526c9f2f6"
+    assert sha(origin)=="a92c5a33291696499d6b7b221942cc394f23e714d59a4fd938827a337a66fd7e"
     verified={n:val for val,n in (line.split('  ',1) for line in origin.read_text('utf-8-sig').splitlines())}
     start=now()
     testroot=Path(tempfile.mkdtemp(prefix="dew-native-restore-"))

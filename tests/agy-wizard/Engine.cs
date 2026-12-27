@@ -49,8 +49,8 @@ partial class Tests {
         }
     }
     static void RunEngine() {
-        var fx=Expected("Effects.zip","7d645459f0c3f16a6fbf78b80d517b3abeb23bbe9a8b016a49ad63012e3fd26a",28);
-        var voice=Expected("Voice.zip","93e7335fa0a2e5f25e6c07a7ce6695d553002aed68e4bff028ed94b67c3aeeec",43);
+        var fx=Expected("Effects.zip","09387b39ccc3f41667e8bc3e9ba7e4ca26ff16b34b175d1381780d223142b2bf",28);
+        var voice=Expected("Voice.zip","3c4ef34939a8bf703bc1fa0469871e89446ef500eee57d93eb9d99fc8ca1a8a2",43);
         Passed("both embedded ZIP hashes and independent file lists");
         Home("中文 空格 & [试用]");
         const string data=@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\";
@@ -126,18 +126,18 @@ partial class Tests {
         Passed("pure to voice, no mixed files, private data, other plugin and shortcut unchanged");
         var side=Path.Combine(target,@"sidecars\opening\sidecar.json");
         foreach(var f in new[]{meta,side}){
-            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.0","1.0.1"));
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.1","1.0.2"));
         }
         var newer=Map(target);
         Expect("I04",()=>engine.Examine(Edition.Effects));
         Ensure(Matches(Map(target),newer),"downgraded");Passed("no downgrade");
         foreach(var f in new[]{meta,side})
-            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.1","1.4.7"));
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.2","1.4.7"));
         var unverified=Map(target);
         Expect("I04",()=>engine.Examine(Edition.Voice));
         Ensure(Matches(Map(target),unverified),"misidentified unverified 1.4.7");
         Passed("a higher number alone does not prove a legacy build");
-        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.0.0\"}");
+        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.0.1\"}");
         Expect("P07",()=>engine.Examine(Edition.Effects));
         File.WriteAllText(meta,"{");
         Expect("P07",()=>engine.Examine(Edition.Voice));

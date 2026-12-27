@@ -1,4 +1,4 @@
-晨露 Morning Dew 1.0.0  /  {{EDITION}}
+晨露 Morning Dew 1.0.1  /  {{EDITION}}
 Windows x64  ·  Google Antigravity 桌面版 2.43.1  ·  非官方同人
 
 {{FEATURES}}
@@ -29,7 +29,9 @@ Start.cmd 仅在确认后启动签名有效的 Google LLC 原版 Antigravity。�
 两个版本使用同一个插件位置。新包解压到空目录，退出 AGY 后运行新包的 Install.cmd。只保留一版生效。两版共用壁纸、布局、音量、任务提醒和首选语言，分别记住开屏声音、悄悄话定时和任务声音开关。日常三语设置会保留。初次读取设置被拒绝时会阻止保存，请解除文件占用并重启 AGY。旧版若重新保存设置，可能重置音效版独立开关，换回后请核对。音效版不读取私有提醒录音。
 退出 AGY 后双击 Uninstall.cmd 卸载。卸载会把插件移入备份，保留设置、导入图、可选额度组件和 AGY 自己记住的启用状态。双击 Restore.cmd 可恢复最近备份，回退的是插件文件，设置仍用当前值。恢复前请确认备份来源可信。
 插件在 %USERPROFILE%\.gemini\config\plugins\rhinelab-dew
-备份在 %USERPROFILE%\.gemini\morning-dew-backups
+备份通常在 %USERPROFILE%\.gemini\morning-dew-backups
+1.0.1 支持把 .gemini、config、plugins 或 Antigravity 所在目录通过目录联接或符号链接迁到本机固定盘。请先用 Check.cmd 核对实际位置，只向自己信任的目录安装。链接不会被移走。若只有 config 或 plugins 跨盘，备份随插件放在 plugins\.morning-dew-backups。迁移前保留的旧备份不会被自动搬动。还原、卸载请用 1.0.1 包里的工具。
+用户目录、rhinelab-dew 本身、插件内部、备份目录和可执行文件仍需是普通目录或文件。遇到断链、循环或网络路径，请先检查链接目标，勿删除 .gemini。
 默认私有数据在 %USERPROFILE%\.gemini\antigravity\sidecar_data\rhinelab-dew\opening\data
 
 额度查询可选

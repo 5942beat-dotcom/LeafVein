@@ -3,7 +3,7 @@
   "args": [
     "--no-warnings",
     "main.mjs",
-    "1.0.0"
+    "1.0.1"
   ],
   "restart_policy": "always",
   "display_name": "晨露 · 开屏",

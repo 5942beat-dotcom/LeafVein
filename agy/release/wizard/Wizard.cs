@@ -37,7 +37,7 @@ namespace MorningDew {
         public Wizard(Installer engine,WindowsDesktop desktop=null) {
             this.engine=engine;
             physical=desktop;
-            Title="晨露 · Antigravity 安装向导　／　1.0.0";
+            Title="晨露 · Antigravity 安装向导　／　1.0.1";
             FontFamily=new FontFamily(UI);FontSize=15;
             TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
             UseLayoutRounding=true;SnapsToDevicePixels=true;
@@ -69,7 +69,7 @@ namespace MorningDew {
             head.Put(markbox);
             product.Put(Line(1,24,"#AFB2A6").Gap(24,0,22));
             product.Put(T("晨露  ·  Antigravity",15,Ink,true));
-            product.Put(T("1.0.0",15,Muted,true,Mono).Gap(15));
+            product.Put(T("1.0.1",15,Muted,true,Mono).Gap(15));
             head.Put(product,1);
             help.Click+=(o,e)=>Help();
             AutomationProperties.SetAutomationId(help,"Help");
@@ -222,7 +222,8 @@ namespace MorningDew {
                 x.Replace?"已装文件与本包有差异。继续后先备份原目录，再安装所选版本。":
                 "下一步将写入插件目录。安装不会启动 Antigravity。";
             Stage(1,"02   /   SYSTEM CHECK"+(issue==null?"":"     "+issue.Code),main,lead,issue!=null);
-            stage.Put(Fact("安装文件",x.EditionName+"   ·   校验通过"));
+            stage.Put(Fact("安装文件",x.EditionName+"   ·   校验通过"+
+                (x.Paths.Redirected ? "   ·   已识别链接，插件位于 "+x.Paths.Plugins[0]+" 盘" : "")));
             string version=host.Version=="2.43.1.0"?"2.43.1":host.Version;
             stage.Put(Fact("Antigravity",host.Issue!=null?"待核实":version+"   ·   "+(host.Running?"正在运行":"已退出")+"   ·   Google LLC",host.Issue!=null||(!x.Same&&host.Running)));
             string node=host.Node;
@@ -424,15 +425,17 @@ namespace MorningDew {
         }
         void Location()=>Sheet("安装位置和备份",
             "当前用户的插件目录\n%USERPROFILE%\\.gemini\\config\\plugins\\rhinelab-dew\n\n"+
-            "所选插件约占 "+review.Space+" MiB。程序会先在同一磁盘校验新文件，再切换版本。已有副本会移到以下备份目录，旧版占用的空间将保留。\n\n"+
-            "%USERPROFILE%\\.gemini\\morning-dew-backups\n\n"+
+            "所选插件约占 "+review.Space+" MiB。新版校验通过后，原插件会移入备份目录。\n\n"+
+            (review.Paths.Redirected ? "实际插件目录\n"+review.Paths.Target+"\n\n实际备份目录\n"+review.Paths.History+
+                "\n\n请确认这些位置可信。安装会保留原链接。" :
+                "%USERPROFILE%\\.gemini\\morning-dew-backups")+"\n\n"+
             "不会设置开机启动、改动账号、替换快捷方式或修改系统代理。恢复和卸载的方法见安装帮助。");
         void Help()=>Sheet("安装帮助",
             "开始前\n适配 Windows x64、Antigravity 桌面版 2.43.1 和宿主提供的运行环境或 Node 22。先安装并打开一次桌面端。无需管理员权限。\n\n"+
-            "安装和换版\n保存任务，从系统托盘完全退出 Antigravity。选择三语版或纯音效版，检查后再安装。已装同一版本时可跳过写入。仅核对文件，无法判断是否已登录。\n\n"+
+            "安装和换版\n保存任务，从系统托盘完全退出 Antigravity。支持 .gemini、config、plugins 及桌面端上级目录的本地链接。请在「查看安装位置与备份说明」核对实际位置。选择三语版或纯音效版，检查后再安装。已装同一版本时可跳过写入。仅核对文件，无法判断是否已登录。\n\n"+
             "以后怎样打开\n原版用户可以再次双击本向导，选择已装版本，检查后进入「开始使用」。每次完全退出后需重新确认本机调试。使用专用代理或调试入口时，请继续使用原启动器，确认它支持 --remote-debugging-port=0。不要同时开两个入口。\n\n"+
             "看不到双环\n登录并进入工作区，按 Alt + Shift + D。检查「插件 → 已安装」里的晨露是否启用，托盘退出后再按原方式启动。初次默认静音，任务完成与审批提醒共用一个总开关。\n\n"+
             "原版 ZIP 与可选工具\nZIP 版仍可独立使用。解压后可打开 Studio-AGY.html 导出壁纸，或按说明用 Quota.cmd 导入已登录的官方 CLI 1.6.4。向导不包含 Google 程序，不接触登录凭据。额度查询仅支持默认安装位置的桌面端。\n\n"+
-            "卸载和恢复\n完全退出 Antigravity，解压随附原版 ZIP。运行 Uninstall.cmd 移出插件，保存设置与备份。确认备份可信后，Restore.cmd 可恢复最近的插件副本，设置保持当前值。不可执行脚本时请遵守本机策略。若出现 I07，请先保留 .gemini 下的插件与备份目录，勿直接重装。");
+            "卸载和恢复\n完全退出 Antigravity，解压随附原版 ZIP。运行 Uninstall.cmd 移出插件，保存设置与备份。确认备份可信后，Restore.cmd 可恢复最近的插件副本，设置保持当前值。不可执行脚本时请遵守本机策略。若出现 I07，请保留插件和备份目录，勿直接重装。");
     }
 }

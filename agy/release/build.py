@@ -69,7 +69,7 @@ def offline_studio(source):
            '原工坊代码、原 MIT 权利及第三方许可不变，历史许可和第三方声明附后。'
            '游戏角色、美术、标志、壁纸和导出的同人素材不随代码授权，使用和分享需自行核实权利。'
            '本工坊单文件不含 Google 客户端、Node 或语音。\n\n'
-           f'https://github.com/5942beat-dotcom/LeafVein/blob/agy-v{VERSION}/THIRD_PARTY_NOTICES.md\n\n')
+           'https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.0/THIRD_PARTY_NOTICES.md\n\n')
     notices=scope+project_license()+'\n原工坊许可和历史版本声明\n\n'+original
     value=json.dumps(notices,ensure_ascii=False).replace('<',r'\u003c')
     return (text[:pos]+value+text[pos+length:]).encode('utf8')
@@ -158,7 +158,13 @@ def edition(common, fx, studio, effects):
     tools={STUDIO:studio,'开屏预览.html':flavor((RELEASE/'preview.html').read_text('utf8'),effects).encode(),
            '从这里开始.html':content('start.html').encode(),'使用说明.txt':guide.replace('\n','\r\n').encode('utf-8-sig')}
     for tool in SCRIPTS:
-        tools['tools/'+tool+'.ps1']=(RELEASE/(tool+'.ps1')).read_text('utf-8-sig').replace('\n','\r\n').encode('utf-8-sig')
+        src=(RELEASE/(tool+'.ps1')).read_text('utf-8-sig')
+        if tool=='setup':
+            paths=(RELEASE/'wizard/LocalPaths.cs').read_text('utf-8-sig')
+            if any(line.startswith("'@") for line in paths.splitlines()):
+                raise ValueError('Invalid embedded resolver')
+            src=single(src,'/*__DEW_LOCAL_PATHS__*/',paths)
+        tools['tools/'+tool+'.ps1']=src.replace('\n','\r\n').encode('utf-8-sig')
     for action in COMMANDS:
         tools[action+'.cmd']=cmd(action)
     if len(plugin)!=(28 if effects else 43):

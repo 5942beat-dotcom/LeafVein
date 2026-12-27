@@ -7,11 +7,11 @@ using System.IO;
 using System.Threading;
 
 [assembly: AssemblyTitle("晨露 · Antigravity 安装向导")]
-[assembly: AssemblyDescription("晨露 1.0.0 · 三语版与纯音效版安装向导")]
+[assembly: AssemblyDescription("晨露 1.0.1 · 三语版与纯音效版安装向导")]
 [assembly: AssemblyProduct("晨露 Morning Dew")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 [assembly: ComVisible(false)]
 

@@ -62,8 +62,8 @@ $package = [IO.Directory]::GetParent($PSScriptRoot)
 if ($null -eq $package) { throw '无法确定本包根目录。' }
 $source = Open-QuotaFile ([IO.Path]::Combine($package.FullName, 'agy.exe'))
 try {
-    Assert-QuotaDirectory $env:USERPROFILE
-    $directory = [IO.Path]::Combine($env:USERPROFILE, '.gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\usage-1.6.4')
+    $gemini = [MorningDew.LocalPaths]::DataRoot($env:USERPROFILE)
+    $directory = [IO.Path]::Combine($gemini, 'antigravity\sidecar_data\rhinelab-dew\opening\data\usage-1.6.4')
     Assert-QuotaDirectory $directory -Create
     $target = [IO.Path]::Combine($directory, 'agy.exe')
     if ($null -ne (Get-QuotaAttributes $target)) {

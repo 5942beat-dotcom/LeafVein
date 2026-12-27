@@ -46,7 +46,7 @@ partial class Tests {
             try {
                 int id=worker.Id;
                 DateTime stamp=DateTime.UtcNow;
-                void Write(string phase,string version="1.0.0",int delta=0,int? pid=null) {
+                void Write(string phase,string version="1.0.1",int delta=0,int? pid=null) {
                     File.WriteAllText(file,JSON.Serialize(new{version,phase,pid=pid??id,
                         at=stamp.AddSeconds(delta).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'",CultureInfo.InvariantCulture)}));
                 }

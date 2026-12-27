@@ -1,7 +1,7 @@
 ﻿function Get-DewEnvironment {
-  param([switch]$Fast)
+  param([switch]$Fast,$Paths)
   $report = [pscustomobject]@{
-    X64 = $false; Running = $false; HostPath = $null; HostVersion = $null; NodeVersion = $null
+    X64 = $false; Running = $false; HostPath = $null; HostSource = $null; HostVersion = $null; NodeVersion = $null
     Quota = 'missing'; PluginVersion = $null; Runtime = $null
   }
   if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { return $report }
@@ -57,17 +57,21 @@
   foreach ($candidate in @($appFile, "$env:LOCALAPPDATA\Programs\Antigravity\Antigravity.exe",
       "$env:ProgramW6432\Antigravity\Antigravity.exe", "$env:ProgramFiles\Antigravity\Antigravity.exe")) {
     if (!$candidate) { continue }
-    try { $report.HostVersion = Get-DewFileVersion $candidate } catch {}
-    if ($report.HostVersion) { $report.HostPath = $candidate; break }
+    try {
+      $client = [MorningDew.LocalPaths]::Client($candidate)
+      $report.HostVersion = Get-DewFileVersion $client
+    } catch {}
+    if ($report.HostVersion) { $report.HostPath = $client; $report.HostSource = $candidate; break }
   }
   foreach ($folder in ($env:Path -split ';')) {
     try { $report.NodeVersion = Get-DewFileVersion ($folder.Trim().Trim('"') + '\node.exe'); if ($report.NodeVersion) { break } } catch {}
   }
 
-  $geminiRoot = "$env:USERPROFILE\.gemini"
+  $geminiRoot = $Paths.Gemini
   $dataRoot = "$geminiRoot\antigravity\sidecar_data\rhinelab-dew\opening\data"
   if ($env:ANTIGRAVITY_EXECUTABLE_DATA_DIR -and
-      $env:ANTIGRAVITY_EXECUTABLE_DATA_DIR.TrimEnd('\') -ne $dataRoot) {
+      $env:ANTIGRAVITY_EXECUTABLE_DATA_DIR.TrimEnd('\') -notin @($dataRoot,
+        "$env:USERPROFILE\.gemini\antigravity\sidecar_data\rhinelab-dew\opening\data")) {
     $report.Quota = 'custom'
     return $report
   }
@@ -83,7 +87,7 @@
   catch { $report.Quota = 'invalid' }
 
   try {
-    $manifest = Read-DewRecord "$geminiRoot\config\plugins\rhinelab-dew\plugin.json"
+    $manifest = Read-DewRecord "$($Paths.Target)\plugin.json"
     if ($manifest.name -is [string] -and $manifest.name -ceq 'rhinelab-dew' -and
         $manifest.version -is [string] -and $manifest.version -match $versionPattern) { $report.PluginVersion = $manifest.version }
   } catch {}

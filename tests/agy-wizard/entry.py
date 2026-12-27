@@ -45,7 +45,7 @@ def now():
 
 def first(build,report):
     assert __debug__
-    exe=build/"MorningDew-1.0.0-Setup-win-x64.exe"
+    exe=build/"MorningDew-1.0.1-Setup-win-x64.exe"
     with exe.open("rb") as stream:
         digest=hashlib.file_digest(stream,"sha256").hexdigest()
     assert digest==json.loads((report/"result.json").read_text("utf8"))["exe"]
@@ -79,7 +79,7 @@ def first(build,report):
             pid=W.DWORD()
             owner(hwnd,C.byref(pid))
             if pid.value==child.pid:check(post(hwnd,0x0010,0,0))
-        assert list(found.values())==["晨露 · Antigravity 安装向导　／　1.0.0"],list(found.values())
+        assert list(found.values())==["晨露 · Antigravity 安装向导　／　1.0.1"],list(found.values())
         assert wait(child.process,10000)==0,"wizard did not exit"
         code=W.DWORD()
         check(exit_code(child.process,C.byref(code)))

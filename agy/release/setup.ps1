@@ -10,22 +10,25 @@ $base=Split-Path -Parent $PSScriptRoot
 $id='rhinelab-dew'
 $package=Join-Path $base $id
 $profileRoot=$env:USERPROFILE
-$gem=Join-Path $profileRoot '.gemini'
-$plugins=Join-Path $gem 'config\plugins'
-$target=Join-Path $plugins $id
-$history=Join-Path $gem 'morning-dew-backups'
 function Assert-DewDirectory([string]$path,[switch]$Create) {
     $dir=[IO.DirectoryInfo]::new([IO.Path]::GetFullPath($path))
     if($dir.FullName -notmatch '^[A-Za-z]:\\'){throw '请使用 Windows 本地磁盘。'}
     if($dir.Parent){ Assert-DewDirectory $dir.Parent.FullName -Create:$Create }
     elseif([IO.DriveInfo]::new($dir.FullName).DriveType -notin 'Fixed','Removable'){throw '请解压到本地磁盘。'}
-    if(-not [IO.Directory]::Exists($dir.FullName)){
+    if(!(Test-DewFolder $dir.FullName)){
         if(!$Create){throw ('找不到目录 '+$dir.Name+'。请完整解压安装包。')}
         [void][IO.Directory]::CreateDirectory($dir.FullName)
+        if(!(Test-DewFolder $dir.FullName)){throw '无法核实新建目录。'}
     }
-    if([IO.File]::GetAttributes($dir.FullName) -band [IO.FileAttributes]::ReparsePoint){
-        throw ('目录含链接或重解析点，已停止。请检查 '+$dir.Name)
+}
+function Test-DewFolder([string]$path) {
+    try { $flags=[IO.File]::GetAttributes($path) }
+    catch [IO.FileNotFoundException] { return $false }
+    catch [IO.DirectoryNotFoundException] { return $false }
+    if(($flags -band [IO.FileAttributes]::ReparsePoint) -or !($flags -band [IO.FileAttributes]::Directory)){
+        throw ('目录位置有链接或同名文件，请检查 '+[IO.Path]::GetFileName($path))
     }
+    return $true
 }
 function Assert-DewRegular([string]$path) {
     if(-not [IO.File]::Exists($path) -or
@@ -85,8 +88,8 @@ function Read-DewPlugin([string]$dir) {
 function Read-DewPackage {
     $meta=Read-DewObject (Join-Path $base 'files.json')
     if($meta.product -isnot [string] -or $meta.version -isnot [string] -or $meta.edition -isnot [string] -or
-       $meta.product -cne $id -or $meta.version -cne '1.0.0' -or $meta.edition -cnotin @('Trilingual','Effects')){
-        throw '请使用完整的晨露 1.0.0 Windows 安装包。'
+       $meta.product -cne $id -or $meta.version -cne '1.0.1' -or $meta.edition -cnotin @('Trilingual','Effects')){
+        throw '请使用完整的晨露 1.0.1 Windows 安装包。'
     }
     foreach($item in $meta.tools.PSObject.Properties){
         if($item.Name -cnotmatch '^(tools/[a-z]+\.ps1|[A-Za-z]+\.cmd|Studio-AGY\.html|开屏预览\.html|从这里开始\.html|使用说明\.txt)$'){
@@ -147,7 +150,7 @@ function Read-DewBackup {
     foreach($item in $folders){
         Assert-DewDirectory $item.FullName
         $candidate=Join-Path $item.FullName $id
-        if(![IO.Directory]::Exists($candidate)){continue}
+        if(!(Test-DewFolder $candidate)){continue}
         $record=Read-DewObject (Join-Path $item.FullName 'backup.json')
         $prior=Read-DewPlugin $candidate
         if($record.product -isnot [string] -or $record.version -isnot [string] -or $record.product -cne $id -or $record.version -cne $prior.version){throw '还原记录与备份不匹配。'}
@@ -157,20 +160,12 @@ function Read-DewBackup {
     throw '没有可还原的晨露备份。'
 }
 function Start-DewClient($info,$meta) {
-    if(![IO.Directory]::Exists($target)){throw '请先运行 Install.cmd 安装晨露。'}
+    if(!(Test-DewFolder $target)){throw '请先运行 Install.cmd 安装晨露。'}
     Assert-DewDirectory $target
     try { Assert-DewMap (Get-DewMap $target) $meta.files }
     catch { throw '已安装的文件与本包不同。请使用当前版本的 Start.cmd，或先运行本包 Install.cmd。' }
     if(!$info.HostPath){throw '未找到受支持的 Antigravity 桌面端。请先安装并启动一次。'}
     $client=$info.HostPath
-    $clientDir=[IO.Path]::GetDirectoryName($client)
-    Assert-DewDirectory $clientDir
-    Assert-DewRegular $client
-    $signed=Get-AuthenticodeSignature -LiteralPath $client
-    if($signed.Status -ne 'Valid' -or !$signed.SignerCertificate -or
-        $signed.SignerCertificate.GetNameInfo('SimpleName',$false) -cne 'Google LLC'){
-        throw '无法核实 Antigravity 的 Google LLC 签名，未启动。'
-    }
     Write-Host '  为显示双环和开屏，晨露要在这次启动时打开本机调试连接。' -ForegroundColor Yellow
     Write-Host '  使用随机本地端口。其他本机程序也可能借此读取或操作 AGY 窗口。'
     Write-Host '  仅在可信的个人电脑上使用，勿转发端口。完全退出 AGY 后连接结束。'
@@ -180,9 +175,23 @@ function Start-DewClient($info,$meta) {
     Write-Host '  同意并启动本次会话？输入 Y 确认，直接回车取消 [y/N] ' -NoNewline
     if([Console]::ReadLine() -ine 'Y'){throw '已取消，未启动 Antigravity。'}
     if((Get-DewEnvironment -Fast).Running){throw 'Antigravity 已经在运行。请保存工作，完全退出后再试。'}
-    $style=if([Console]::IsInputRedirected){'Hidden'}else{'Normal'}
-    Start-Process -FilePath $client -WorkingDirectory $clientDir -WindowStyle $style -ArgumentList @(
-        '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0')
+    if([MorningDew.LocalPaths]::Client($info.HostSource) -cne $client){
+        throw 'Antigravity 安装位置已改变，请重新检查。'
+    }
+    $clientDir=[IO.Path]::GetDirectoryName($client)
+    Assert-DewDirectory $clientDir
+    Assert-DewRegular $client
+    $opened=[IO.File]::OpenRead($client)
+    try {
+        $signed=Get-AuthenticodeSignature -LiteralPath $client
+        if($signed.Status -ne 'Valid' -or !$signed.SignerCertificate -or
+            $signed.SignerCertificate.GetNameInfo('SimpleName',$false) -cne 'Google LLC'){
+            throw '无法核实 Antigravity 的 Google LLC 签名，未启动。'
+        }
+        $style=if([Console]::IsInputRedirected){'Hidden'}else{'Normal'}
+        Start-Process -FilePath $client -WorkingDirectory $clientDir -WindowStyle $style -ArgumentList @(
+            '--remote-debugging-address=127.0.0.1','--remote-debugging-port=0')
+    } finally { $opened.Dispose() }
     Write-Host '  已请求启动。请在工作区按 Alt + Shift + D 或点击双环。' -ForegroundColor Green
     Write-Host '  若没有出现，请先完成登录并确认已启用晨露，再运行 Check.cmd。'
 }
@@ -190,13 +199,29 @@ function Invoke-DewSetup {
     Assert-DewDirectory $profileRoot
     Assert-DewDirectory $PSScriptRoot
     $meta=Read-DewPackage
+    # Embedded from the same LocalPaths.cs as the graphical installer by build.py.
+    Add-Type -TypeDefinition @'
+/*__DEW_LOCAL_PATHS__*/
+'@
+    $paths=[MorningDew.LocalPaths]::Inspect($profileRoot)
+    $plugins=$paths.Plugins
+    $target=$paths.Target
+    $history=$paths.History
+    $hold=$paths.Acquire()
+    try { Invoke-DewAction } finally { $hold.Dispose() }
+}
+function Invoke-DewAction {
     . (Join-Path $PSScriptRoot 'inspect.ps1')
-    $info=Get-DewEnvironment
+    $info=Get-DewEnvironment -Paths $paths
     $label=if($meta.edition -eq 'Trilingual'){'三语版'}else{'音效版'}
     Write-Host ''
-    Write-Host "  晨露   /   Morning Dew     1.0.0     $label" -ForegroundColor Cyan
+    Write-Host "  晨露   /   Morning Dew     1.0.1     $label" -ForegroundColor Cyan
     Write-Host "  Windows x64   ·   Google Antigravity   ·   非官方同人"
     Write-Host ''
+    if($paths.Redirected){
+        Write-Host ('  已识别本机目录链接。插件实际位置  '+$target)
+        Write-Host ('  备份实际位置  '+$history)
+    }
     if(!$info.X64){throw '需要 Windows x64。'}
     $version=if($info.HostVersion){$info.HostVersion}else{'常见位置未找到，请确认已安装 Windows 桌面版'}
     $node=if($info.NodeVersion){$info.NodeVersion}else{'未检测到系统 Node。请使用宿主提供的运行环境或 Node 22'}
@@ -216,11 +241,11 @@ function Invoke-DewSetup {
     }
     if($Action -ne 'Check' -and $info.Running){throw '请保存工作，从系统托盘完全退出 Antigravity 后再试。本工具不会关闭窗口。'}
     if($Action -eq 'Start'){Start-DewClient $info $meta;return}
-    $exists=[IO.Directory]::Exists($target)
+    $exists=Test-DewFolder $target
     if($exists){
         $active=Read-DewPlugin $target
         Write-Host "  已安装         $($active.displayName) $($active.version)"
-    }elseif([IO.File]::Exists($target)){throw '晨露目标位置已被文件占用。'}
+    }
     if($Action -eq 'Check'){
         if(!$exists){Write-Host '  本用户尚未安装晨露。准备好后请双击 Install.cmd。';return}
         $installedFiles=Get-DewMap $target
@@ -310,14 +335,14 @@ function Invoke-DewSetup {
                 Assert-DewMap (Get-DewMap $target) $backup.Files
                 Write-Host '  操作未完成，先前版本已放回。' -ForegroundColor Yellow
             } catch {
-                Write-Host '  暂时无法自动还原。请保留 .gemini\morning-dew-backups，退出 AGY 后用 Restore.cmd 还原。' -ForegroundColor Yellow
+                Write-Host '  暂时无法自动还原。请保留备份目录，退出 AGY 后用 Restore.cmd 还原。' -ForegroundColor Yellow
             }
         }
         throw $caught
     } finally {
         if($stage -and [IO.Directory]::Exists($stage)){
             # An incomplete tree may contain content created by another writer.
-            Write-Host ('  暂存未移入。请保留并检查 .gemini\morning-dew-backups\'+[IO.Path]::GetFileName($stage)) -ForegroundColor Yellow
+            Write-Host ('  暂存未移入。请保留并检查 '+$stage) -ForegroundColor Yellow
         }
     }
 }

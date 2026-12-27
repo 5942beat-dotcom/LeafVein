@@ -177,8 +177,12 @@ partial class Tests {
         app.Startup+=async (o,e)=>{
             try{
                 Console.WriteLine(begin.ToString("o")+" "+Hash(bin));
+                if(suite=="moved")RunMoved();
                 if(suite=="ui"||suite=="all")await RunInterface();
-                if(suite=="engine"||suite=="all")RunEngine();
+                if(suite=="engine"||suite=="all") {
+                    RunEngine();
+                    await RunLinks();
+                }
                 if(suite=="upgrade"||suite=="all")RunUpgrade();
                 if(suite=="small"||suite=="all")await RunSmall();
                 if(suite=="startup"||suite=="all")await RunStartup();

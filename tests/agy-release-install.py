@@ -28,8 +28,8 @@ def run():
     mounts={}
     print(now(),'TEMP',work,flush=True)
     packages = {
-        'Trilingual': 'MorningDew-1.0.0-Voice-win-x64.zip',
-        'Effects': 'MorningDew-1.0.0-win-x64.zip',
+        'Trilingual': 'MorningDew-1.0.1-Voice-win-x64.zip',
+        'Effects': 'MorningDew-1.0.1-win-x64.zip',
     }
     hashes=[line.split('  ',1) for line in (inputs/'SHA256SUMS').read_text('ascii').splitlines()]
     assert sorted(k for h,k in hashes)==sorted([*packages.values(), 'Studio-AGY.html'])
@@ -129,10 +129,10 @@ try {& $env:DEW_SRC -Action ACTION; exit $LASTEXITCODE} finally {if($stream){$st
     # The next patch and an unrecognised build with a historical number must both be protected.
     identity = [installed/'plugin.json',installed/'sidecars/opening/sidecar.json']
     pristine = {p:p.read_bytes() for p in identity}
-    for version in ('1.0.1','1.4.7'):
+    for version in ('1.0.2','1.4.7'):
         for path,data in pristine.items():
-            assert b'1.0.0' in data
-            path.write_bytes(data.replace(b'1.0.0',version.encode()))
+            assert b'1.0.1' in data
+            path.write_bytes(data.replace(b'1.0.1',version.encode()))
         untouched=fullmap(installed)
         for action in ('Check','Install'):
             assert '更高版本' in call(fx,action,1,tag='protect-'+version)
@@ -174,10 +174,10 @@ try {& $env:DEW_SRC -Action ACTION; exit $LASTEXITCODE} finally {if($stream){$st
     extra=mounts[fx]/'rhinelab-dew/port.txt';extra.write_text('unexpected')
     call(fx,'Install',1,tag='extra')
     extra.unlink()
-    (installed/'plugin.json').write_text('{"name":[],"version":"1.0.0"}')
+    (installed/'plugin.json').write_text('{"name":[],"version":"1.0.1"}')
     call(tri,'Uninstall',1,tag='identity-array')
     assert (installed/'plugin.json').is_file()
-    (installed/'plugin.json').write_text('{"name":"other","version":"1.0.0"}')
+    (installed/'plugin.json').write_text('{"name":"other","version":"1.0.1"}')
     call(tri,'Uninstall',1,tag='foreign')
     call(fx,'Install',1,tag='foreign')
     assert json.loads((installed/'plugin.json').read_text())['name']=='other'

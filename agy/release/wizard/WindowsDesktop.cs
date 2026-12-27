@@ -12,7 +12,7 @@ using System.Security.Principal;
 namespace MorningDew {
     // Process state is independent of window visibility (including the tray).
     public sealed class WindowsDesktop : IDesktop {
-        private readonly string local,programs,data,profile;
+        private readonly string local,programs,profile;
         private readonly int session;
         private bool managed;
         public string ChosenClient {get;set;}
@@ -20,9 +20,9 @@ namespace MorningDew {
             profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             programs=Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            data=Path.Combine(profile,@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data");
             using(var p=Process.GetCurrentProcess()) session=p.SessionId;
         }
+        private string Data => Path.Combine(LocalPaths.DataRoot(profile),@"antigravity\sidecar_data\rhinelab-dew\opening\data");
         private static bool HasFile(string path) {
             return Files.Folder(Path.GetDirectoryName(path)) && Files.Attr(path,false);
         }
@@ -98,8 +98,8 @@ namespace MorningDew {
             try {
                 // A marker in a private CLI directory is a hint, not an authorization
                 // to read the port, change it, or run a replacement proxy.
-                return HasFile(Path.Combine(data,@"usage-1.6.4\port.txt"));
-            } catch(Exception e) when(e is IOException || e is Problem || e is UnauthorizedAccessException) {return true;}
+                return HasFile(Path.Combine(Data,@"usage-1.6.4\port.txt"));
+            } catch(Exception e) when(e is IOException || e is Problem || e is PathIssue || e is UnauthorizedAccessException) {return true;}
         }
         private static string NodeHint() {
             foreach(string raw in (Environment.GetEnvironmentVariable("PATH")??"").Split(';')) {
@@ -129,13 +129,19 @@ namespace MorningDew {
             var paths=ChosenClient==null ? new[]{
                 Path.Combine(local,@"Programs\Antigravity\Antigravity.exe"),
                 Path.Combine(programs,@"Antigravity\Antigravity.exe")} : new[]{ChosenClient};
-            foreach(string file in paths) {
+            foreach(string candidate in paths) {
                 try {
+                    string file=LocalPaths.Client(candidate);
                     if(!HasFile(file))continue;
                     using(var opened=Files.Open(file))info.Version=Signature.Version(opened);
                     info.Path=file;
+                    info.OriginalPath=candidate;
                     return info;
-                } catch(Problem err) {info.Issue=err;return info;}
+                } catch(PathIssue err) {info.Issue=Problem.Describe(err);return info;}
+                  catch(Problem err) {
+                    info.Issue=err.Code=="P06" ? Files.Unsafe("请选择原版 Antigravity.exe。程序本身不能是文件链接。") : err;
+                    return info;
+                  }
                   catch(Exception e) when(e is System.Security.SecurityException || e is IOException || e is UnauthorizedAccessException) {
                     info.Issue=new Problem("H04","无法读取桌面端","确认原版应用可正常打开，并选择本机已安装的 Antigravity.exe。无需调整系统权限。");
                     return info;
@@ -148,6 +154,8 @@ namespace MorningDew {
             if(confirmed==null || confirmed.Issue!=null || confirmed.Managed || ProxyHint())
                 throw new Problem("L02","请保留原有入口","发现自定义启动或代理线索。请使用原入口打开 Antigravity，确认它支持本机调试。");
             if(Busy())throw Installer.Busy();
+            if(LocalPaths.Client(confirmed.OriginalPath)!=confirmed.Path)
+                throw new Problem("H05","安装位置已改变","请重新检查 Antigravity 的位置。");
             using(var opened=Files.Open(confirmed.Path)) {
                 if(Signature.Version(opened)!=confirmed.Version)
                     throw new Problem("H05","桌面端已变化","请重新检查应用版本和签名，再启动。");
@@ -164,7 +172,7 @@ namespace MorningDew {
         public Phase Probe(DateTime sinceUtc) {
             var own=new LocalProcesses(session);
             if(!own.InSession)return Phase.Absent;
-            return ReadStatus(Path.Combine(data,"status.json"),session,sinceUtc,own);
+            return ReadStatus(Path.Combine(Data,"status.json"),session,sinceUtc,own);
         }
         public static Phase ReadStatus(string file,int session,DateTime sinceUtc) =>
             ReadStatus(file,session,sinceUtc,new LocalProcesses(session));

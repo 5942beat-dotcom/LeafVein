@@ -19,12 +19,14 @@ namespace MorningDew {
     }
     public sealed class DesktopInfo {
         public string Path, Version, Node;
+        internal string OriginalPath;
         public bool Running, Managed;
         public Problem Issue;
         public bool Baseline => Version=="2.43.1" || Version=="2.43.1.0";
     }
     public sealed class Review {
         internal Payload Source;
+        internal LocalPaths Paths;
         internal Manifest Original;
         internal Version Old;
         public DesktopInfo Host {get; internal set;}
@@ -42,17 +44,13 @@ namespace MorningDew {
     // Use the same target, guard and snapshot layout as the ZIP setup and Restore.cmd.
     public sealed class Installer {
         private readonly IDesktop desktop;
-        private readonly string home, plugins, target, history;
+        private readonly string home;
         private const string Format="yyyyMMdd-HHmmss-fffffff";
         private const string Guard=@"Local\MorningDewInstall-rhinelab-dew";
 
         public Installer(string profile,IDesktop desktop) {
             if(String.IsNullOrEmpty(profile) || !Regex.IsMatch(profile,@"^[a-zA-Z]:\\")) throw Files.Unsafe();
             home=Path.GetFullPath(profile);
-            var gemini=Path.Combine(home,".gemini");
-            plugins=Path.Combine(gemini,@"config\plugins");
-            history=Path.Combine(gemini,"morning-dew-backups");
-            target=Path.Combine(plugins,Files.Id);
             this.desktop=desktop;
         }
         private static Mutex Exclusive() {
@@ -75,10 +73,13 @@ namespace MorningDew {
                 default: return false;
             }
         }
-        private Manifest Installed(out Version version) {
+        private Manifest Installed(LocalPaths paths,out Version version) {
+            string target=paths.Target;
             version=null;
-            if(!Files.Folder(home))throw Files.Unsafe();
-            if(!Files.Folder(target))return null;
+            try { if(!Files.Folder(target))return null; }
+            catch(Problem p) when(p.Code=="P06") {
+                throw Files.Unsafe("rhinelab-dew 本身须是普通目录。请检查是否单独链接了插件，或有同名文件。");
+            }
             version=Files.Plugin(target);
             var map=Files.HashTree(target);
             if(version>Version.Parse(Files.Release) && !Legacy(version,map))
@@ -86,26 +87,32 @@ namespace MorningDew {
             return map;
         }
         private void CheckBeforeWrite(Review item) {
-            Files.Folder(history);
+            string history=item.Paths.History,target=item.Paths.Target;
+            try { Files.Folder(history); }
+            catch(Problem p) when(p.Code=="P06") {
+                throw Files.Unsafe("备份目录必须是普通目录，请检查是否被链接或同名文件占用。");
+            }
             int max=item.Source.Map.Keys.Max(n=>n.Length);
             if(history.Length+max+54>=259 || target.Length+max+1>=259)
                 throw new PathTooLongException();
-            if(new DriveInfo(Path.GetPathRoot(home)).AvailableFreeSpace<item.Source.Bytes+4*1024*1024)
+            if(new DriveInfo(Path.GetPathRoot(target)).AvailableFreeSpace<item.Source.Bytes+4*1024*1024)
                 throw Problem.NoSpace();
         }
         public Review Examine(Edition edition) {
             // Read-only: nothing is unpacked or installed in this step.
             var info=desktop.Inspect();
             var payload=new Payload(edition);
-            var map=Installed(out var old);
-            var result=new Review{Source=payload,Old=old,Original=map,Host=info};
+            var paths=LocalPaths.Inspect(home);
+            var map=Installed(paths,out var old);
+            var result=new Review{Paths=paths,Source=payload,Old=old,Original=map,Host=info};
             if(!result.Same) CheckBeforeWrite(result);
             return result;
         }
         private void Confirm(Review item) {
-            if(!Files.Same(item.Original,Installed(out Version current)) || current!=item.Old)throw Changed();
+            if(!Files.Same(item.Original,Installed(item.Paths,out Version current)) || current!=item.Old)throw Changed();
         }
         private string ReserveBackup(Review item) {
+            string history=item.Paths.History;
             DateTime stamp=DateTime.UtcNow;
             string last=new DirectoryInfo(history).EnumerateDirectories()
                 .Select(x=>x.Name).Where(n=>Regex.IsMatch(n,@"\A[0-9]{8}-[0-9]{6}-[0-9]{7}-[a-f0-9]{8}\z"))
@@ -151,56 +158,59 @@ namespace MorningDew {
             if(item.Host.Running && !item.Same)throw Busy();
             using(var m=Exclusive()) {
                 try {
-                    Confirm(item);
-                    if(item.Same)return;
-                    EnsureIdle();
-                    CheckBeforeWrite(item);
-                    string staging=Path.Combine(history,"staging-"+Guid.NewGuid().ToString("N"));
-                    if(Files.Folder(staging))throw Changed();
-                    Files.Folder(staging,true);
-                    bool movedOld=false, movedNew=false;
-                    string backup=null;
-                    try {
-                        progress(6);
-                        item.Source.Extract(staging,progress);
-                        progress(75);
-                        Files.Folder(plugins,true);
+                    using(var directories=item.Paths.Acquire()) {
+                        string plugins=item.Paths.Plugins, target=item.Paths.Target, history=item.Paths.History;
                         Confirm(item);
+                        if(item.Same)return;
                         EnsureIdle();
-                        if(item.Original!=null) {
-                            backup=ReserveBackup(item);
-                            Directory.Move(target,backup);
-                            movedOld=true;
-                            if(!Files.Same(Files.HashTree(backup),item.Original))throw Changed();
-                        }
-                        progress(85);
-                        EnsureIdle();
-                        if(!Files.Folder(plugins) || !Files.Folder(staging))throw Files.Unsafe();
-                        Directory.Move(staging,target);
-                        movedNew=true;
-                        progress(92);
-                        if(!Files.Same(Installed(out _),item.Source.Map))throw Payload.Invalid();
-                        progress(100);
-                    } catch(Exception e) {
+                        CheckBeforeWrite(item);
+                        string staging=Path.Combine(history,"staging-"+Guid.NewGuid().ToString("N"));
+                        if(Files.Folder(staging))throw Changed();
+                        Files.Folder(staging,true);
+                        bool movedOld=false, movedNew=false;
+                        string backup=null;
                         try {
-                            if(movedNew) {
-                                if(!Files.Folder(target) || !Files.Folder(history)) throw Changed();
-                                Directory.Move(target,staging);
+                            progress(6);
+                            item.Source.Extract(staging,progress);
+                            progress(75);
+                            Files.Folder(plugins,true);
+                            Confirm(item);
+                            EnsureIdle();
+                            if(item.Original!=null) {
+                                backup=ReserveBackup(item);
+                                Directory.Move(target,backup);
+                                movedOld=true;
+                                if(!Files.Same(Files.HashTree(backup),item.Original))throw Changed();
                             }
+                            progress(85);
+                            EnsureIdle();
+                            if(!Files.Folder(plugins) || !Files.Folder(staging))throw Files.Unsafe();
+                            Directory.Move(staging,target);
+                            movedNew=true;
+                            progress(92);
+                            if(!Files.Same(Installed(item.Paths,out _),item.Source.Map))throw Payload.Invalid();
+                            progress(100);
+                        } catch(Exception e) {
+                            try {
+                                if(movedNew) {
+                                    if(!Files.Folder(target) || !Files.Folder(history)) throw Changed();
+                                    Directory.Move(target,staging);
+                                }
+                                if(movedOld) {
+                                    if(!Files.Folder(plugins) || !Files.Folder(backup))throw Changed();
+                                    Directory.Move(backup,target);
+                                    if(!Files.Same(Files.HashTree(target),item.Original))throw Changed();
+                                }
+                            } catch {
+                                throw new Problem("I07","安装中断，请保留备份","无法确认原目录已复原。请勿重复安装。保留插件文件及本次安装位置说明中的备份目录。");
+                            }
+                            DiscardKnown(staging,item.Source.Map);
                             if(movedOld) {
-                                if(!Files.Folder(plugins) || !Files.Folder(backup))throw Changed();
-                                Directory.Move(backup,target);
-                                if(!Files.Same(Files.HashTree(target),item.Original))throw Changed();
+                                Problem reason=Problem.Describe(e);
+                                throw new Problem(reason.Code,reason.Message+"，原版已放回",reason.Remedy);
                             }
-                        } catch {
-                            throw new Problem("I07","安装中断，请保留备份","无法确认原目录已复原。请勿重复安装，保留 .gemini 下的 morning-dew-backups 目录和插件文件。");
+                            throw;
                         }
-                        DiscardKnown(staging,item.Source.Map);
-                        if(movedOld) {
-                            Problem reason=Problem.Describe(e);
-                            throw new Problem(reason.Code,reason.Message+"，原版已放回",reason.Remedy);
-                        }
-                        throw;
                     }
                 } finally {m.ReleaseMutex();}
             }
@@ -211,11 +221,13 @@ namespace MorningDew {
             if(item.Host.Issue!=null)throw item.Host.Issue;
             using(var m=Exclusive()) {
                 try {
-                    EnsureIdle();
-                    if(!Files.Same(Installed(out _),item.Source.Map))throw Changed();
-                    DateTime since=DateTime.UtcNow;
-                    desktop.Start(item.Host);
-                    return since;
+                    using(var directories=item.Paths.Acquire()) {
+                        EnsureIdle();
+                        if(!Files.Same(Installed(item.Paths,out _),item.Source.Map))throw Changed();
+                        DateTime since=DateTime.UtcNow;
+                        desktop.Start(item.Host);
+                        return since;
+                    }
                 } finally {m.ReleaseMutex();}
             }
         }

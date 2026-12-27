@@ -6,7 +6,7 @@ $binPath=(Resolve-Path -LiteralPath $Bin).Path
 $fx=Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler=Get-ChildItem -Path "$env:ProgramFiles\dotnet\sdk\*\Roslyn\bincore\csc.dll" -File |
     Sort-Object -Property @{Expression={[version]$_.Directory.Parent.Parent.Name.Split('-')[0]}} -Descending |Select-Object -First 1
-$exe=Join-Path $binPath 'MorningDew-1.0.0-Setup-win-x64.exe'
+$exe=Join-Path $binPath 'MorningDew-1.0.1-Setup-win-x64.exe'
 $test=Join-Path $binPath 'Wizard.Tests.exe'
 $opts=@('-nologo','-target:exe','-nostdlib+','-noconfig','-langversion:7.3','-utf8output','-codepage:65001',
         '-platform:x64','-warnaserror+',"-out:$test","-r:$exe","-win32manifest:$PSScriptRoot\..\..\agy\release\wizard\app.manifest")
@@ -14,7 +14,7 @@ foreach($r in @('mscorlib','System','System.Core','System.Xaml','System.Web.Exte
     'System.Security','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework','WPF\UIAutomationTypes','WPF\UIAutomationProvider')){
     $opts+="-r:$fx\$r.dll"
 }
-foreach($testFile in 'Tests.cs','Engine.cs','Interface.cs','Host.cs') {
+foreach($testFile in 'Tests.cs','Engine.cs','Interface.cs','Host.cs','Links.cs') {
     $path=Join-Path $PSScriptRoot $testFile
     $opts+=$path
 }
