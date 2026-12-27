@@ -1,14 +1,19 @@
 # 晨露 Morning Dew · Antigravity 桌面插件
 
-![晨露 1.0.0 正式版 · 缪尔赛思 · 中日英三语配音](agy/docs/cover.png)
+![晨露 1.0.1 正式版 · 安装器支持软链接搬家](agy/docs/cover.png)
 
 博士，今天想听缪尔赛思用哪种语言问好？在工作区点开双环，可以换一段问候，也可以约好休息时间。离开窗口后，任务完成或需要你审批时，她还会提醒你回来看看。
 
-## 晨露 1.0.0 正式版 · 从旧版迁移，保留设置
+## 晨露 1.0.1 正式版 · 安装器支持软链接搬家
 
-晨露首个正式版从 **1.0.0** 开始编号。下一次小修订将使用 **1.0.1**。
+**用软链接把 `.gemini` 搬到其他盘的用户，现在可以保留原链接，直接安装晨露。** 如果 1.0.0 在「检查环境」时报了 `P06`，请换用 [1.0.1 安装向导](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-Setup-win-x64.exe) 重新检查。无需把文件搬回去，也请勿删除 `.gemini`。
 
-用过 [1.4.7 β1](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.4.7-beta.1) 的用户，请完全退出 AGY，直接运行下方 **1.0.0 安装向导**。选好版本，点「检查环境」，看到「可以迁移到正式版」后选「备份并安装」。不用先卸载。旧插件会先备份，设置、自选壁纸和私有代理配置保留。使用 ZIP 时，请用本页新版的 `Install.cmd`。
+- **哪些目录可以搬？** 图形向导和 ZIP 工具都支持 `.gemini`、`.gemini\config`、`.gemini\config\plugins` 和 Antigravity 安装目录的 Windows 目录符号链接或目录联接（Junction）。链接须指向本机固定磁盘上已存在的文件夹，可以跨盘。
+- **怎样确认安装位置？** 选好版本后点「检查环境」。识别到插件路径中的链接时，向导会显示插件所在的盘。点「查看安装位置与备份说明」，核对实际目录后再安装。
+- **备份存在哪里？** 通常在 `%USERPROFILE%\.gemini\morning-dew-backups`。如果单独搬走 `config` 或 `plugins`，使插件与 `.gemini` 分属两块盘，新备份就放在 `plugins\.morning-dew-backups`，和插件在同一盘。原有备份不会自动搬迁。还原请用 1.0.1 ZIP 中的 `Restore.cmd`。
+- **仍然提示 `P06`？** 按提示检查对应目录是否有断链、循环链接、网络路径或同名文件。Windows 用户目录本身、`rhinelab-dew` 插件目录及其内部文件、备份目录和 `Antigravity.exe` 本身仍须是普通目录或文件。反馈时只需提供短码和提示，请隐去个人路径。
+
+**从 1.0.0 或 [1.4.7 β1](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.4.7-beta.1) 升级**　保存工作，从系统托盘完全退出 AGY。选择原来的版本，点「检查环境」→「备份并安装」。无需先卸载，设置、自选壁纸和私有代理配置会保留。首次安装请点「安装晨露」。1.0.0 已正常使用且没有搬家需求的用户可以继续使用。
 
 ## 下载晨露 · Windows x64
 
@@ -16,21 +21,21 @@
 
 | 下载项 | 包含内容 | 下载 |
 | --- | --- | --- |
-| **图形安装向导** | 内含下方两个版本，离线安装，仅启用所选版本 | [安装向导 EXE · 160.3 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.0/MorningDew-1.0.0-Setup-win-x64.exe) |
-| **三语版** | 中、日、英两段开屏、八句悄悄话和任务语音 | [三语版 ZIP · 118.4 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.0/MorningDew-1.0.0-Voice-win-x64.zip) |
-| **纯音效版** | 保留角色画面、环境音、休息字幕和提示音，无人声 | [音效版 ZIP · 40.6 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.0/MorningDew-1.0.0-win-x64.zip) |
-| **离线工坊** | 只做 4K 壁纸时下载，用浏览器打开 | [Studio-AGY.html · 4.7 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.0/Studio-AGY.html) |
+| **图形安装向导** | 内含下方两个版本，离线安装，仅启用所选版本 | [安装向导 EXE · 160.3 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-Setup-win-x64.exe) |
+| **三语版** | 中、日、英两段开屏、八句悄悄话和任务语音 | [三语版 ZIP · 118.4 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-Voice-win-x64.zip) |
+| **纯音效版** | 保留角色画面、环境音、休息字幕和提示音，无人声 | [音效版 ZIP · 40.6 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-win-x64.zip) |
+| **离线工坊** | 只做 4K 壁纸时下载，用浏览器打开 | [Studio-AGY.html · 4.7 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/Studio-AGY.html) |
 
 **手动安装可选 ZIP。** 文件名带 `-Voice` 的是三语版，不带的是纯音效版，任选一份即可。两个 ZIP 都含使用说明、开屏预览、离线工坊和维护工具。
 
-**向导 SHA-256**　`f801f4173b1a805cf1bef0ffd8d745cbb519d458fa998a958e82ed01cce4a580`
+**向导 SHA-256**　`8cb1fbe3dd8329f21431f0a8fdb58cbd643fcbd89c5fe084ea7a271da9596cca`
 
-[ZIP 和工坊的 SHA-256 清单](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.0/SHA256SUMS) · [Codex 版《叶脉》](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.1) · [晨露 1.0.0 正式版 发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.0.0)
+[ZIP 和工坊的 SHA-256 清单](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/SHA256SUMS) · [Codex 版《叶脉》](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.2) · [晨露 1.0.1 正式版 发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.0.1)
 
 ## 用图形向导安装
 
 1. **准备桌面端。** 安装 Windows x64 版 Google Antigravity（AGY）并打开一次。保存工作，等任务结束，从系统托盘完全退出 AGY。
-2. **核对下载。** 在下载文件夹打开 PowerShell，运行 `Get-FileHash .\MorningDew-1.0.0-Setup-win-x64.exe`。与上方 SHA-256 逐位核对，字母大小写不影响结果。若不一致，请勿运行。
+2. **核对下载。** 在下载文件夹打开 PowerShell，运行 `Get-FileHash .\MorningDew-1.0.1-Setup-win-x64.exe`。与上方 SHA-256 逐位核对，字母大小写不影响结果。若不一致，请勿运行。
 3. **选版并安装。** 以普通用户身份双击带 `Setup` 的 EXE。想听中、日、英配音，选上方「三语版」。只想听环境音和提示音，选下方「纯音效版」。点「检查环境」，看到「可以安装」后，再点「安装晨露」。
 
 向导需要 .NET Framework 4.8。适配基线为 AGY 2.43.1，使用桌面端自带的 Node 环境或兼容的 Node 22。
@@ -57,8 +62,8 @@
 在下载目录打开 PowerShell，按下载方式选一条命令。向导看上方摘要，ZIP 查看清单中同名文件的摘要。
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MorningDew-1.0.0-Setup-win-x64.exe
-Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.0*-win-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MorningDew-1.0.1-Setup-win-x64.exe
+Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.1*-win-x64.zip
 ~~~
 
 向导和安装脚本均未签名。请使用本项目发布页，遵守 Windows 和组织的安全策略。遇到拦截请先核实来源和摘要，无需关闭系统防护或修改全局执行策略。
@@ -96,8 +101,8 @@ Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.0*-win-x64.zip
 
 ## 使用与再分发
 
-[叶脉禁止有偿再分发许可 1.0](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.0/LICENSE) 适用于此版中项目方有权授权并明确采用该许可的晨露新增原创内容。个人与企业均可用于办公、内部部署和承接付费项目。可以研究、修改、免费分享许可范围内的代码和文档。未经相应权利人书面许可，不得转售、付费下载、付费捆绑或作为付费会员权益提供。免费分发须保留版权声明和许可全文，修改版须说明改动，不得冒充原作者或官方。原 [MIT 许可](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.0/legal/leafvein-mit.txt) 继续有效，第三方许可不变。
+[叶脉禁止有偿再分发许可 1.0](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.1/LICENSE) 适用于此版中项目方有权授权并明确采用该许可的晨露新增原创内容。个人与企业均可用于办公、内部部署和承接付费项目。可以研究、修改、免费分享许可范围内的代码和文档。未经相应权利人书面许可，不得转售、付费下载、付费捆绑或作为付费会员权益提供。免费分发须保留版权声明和许可全文，修改版须说明改动，不得冒充原作者或官方。原 [MIT 许可](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.1/legal/leafvein-mit.txt) 继续有效，第三方许可不变。
 
 ## 非官方同人与素材
 
-《明日方舟》非官方同人项目。三语开屏和休息提醒使用游戏录音选段，任务完成和审批使用 AI 合成语音，非配音演员本人新录。开屏表演由 Google Flow 辅助制作。角色、美术、标识、音视频和表演独立于代码许可，仅供个人学习与非商业交流。代码许可不授予含这些素材的整包再分发权。署名与声明不能代替再分发授权。[素材来源与权利说明](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.0/THIRD_PARTY_NOTICES.md)
+《明日方舟》非官方同人项目。三语开屏和休息提醒使用游戏录音选段，任务完成和审批使用 AI 合成语音，非配音演员本人新录。开屏表演由 Google Flow 辅助制作。角色、美术、标识、音视频和表演独立于代码许可，仅供个人学习与非商业交流。代码许可不授予含这些素材的整包再分发权。署名与声明不能代替再分发授权。[素材来源与权利说明](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.1/THIRD_PARTY_NOTICES.md)
