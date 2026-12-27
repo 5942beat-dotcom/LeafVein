@@ -2,7 +2,7 @@
 
 # 从源码运行叶脉
 
-源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.3-license)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.4)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
 
 ## 构建离线工坊
 
@@ -13,6 +13,15 @@ node tools/studio.mjs dist
 ```
 
 用 Edge 或 Chrome 打开 `dist/Studio.html`。单文件已包含排版逻辑、样式和声明，可以离线使用。要在工坊中载入同人版固定预设，可在输出目录后依次传入对应发行包中的暖白、石墨 PNG 路径。工坊可预览双环动效和布局，构建时不会把开屏视频嵌入 HTML。
+
+## 验证原版工作区启动
+
+0.4.0 β4 的三语版和纯音效版使用相同的启动流程。构建 Windows 包需要 x64 环境、PowerShell 7.2+、Windows SDK 的 Windows.winmd 和 .NET Framework 4.8。使用下方两版的构建参数加上 `-OneClick`，分别指定空输出目录。外层 EXE 校验并展开内嵌 ZIP，解压版 `Start.cmd` 启动目录中的 `LeafVein.exe`，两条路径都会先核验随包文件。未构建的源码目录保留原脚本入口。
+
+- 普通启动沿用 Windows PowerShell 欢迎窗、启动设置和独立窗口选项。只有系统明确报告脚本策略限制时，才提示使用编译的原版工作区入口。这次启动不保存启动选择、不创建快捷方式、不查额度。
+- 只有创建进程明确失败且没有收到子进程或本次状态时，`EPERM` 或 `EACCES` 才允许尝试一次已启用的 `chatgpt-desktop.exe`。验证当前用户的商店注册、签名、应用执行别名、子进程归属和包身份后才确认管道。工作区未响应、登录未完成或别名不可用都不会再次启动，也不会切换到独立窗口。
+- 重新打开时核对窗口与助手的身份，等待同一请求的确认。短暂的状态文件占用可重试，持续占用时不报告成功，不断开已有连接。`workspace-v1/errors.log` 记录阶段和短码，`uv` 是运行库错误号。
+- 运行 `node --test tests/workspace-*.test.mjs`。分别用 Windows PowerShell x64 运行 `tests/launcher.test.ps1 -Exe <外层 EXE>` 和 `tests/workspace-entry.test.ps1 -Exe <EXE>`。后者加 `-CheckStore` 只读核对本机注册及别名，不启动 ChatGPT。Windows 10 22H2 仍需实机验证首次打开、双环设置、再次打开和托盘唤回。
 
 ## 运行桌面版
 
@@ -102,7 +111,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 
 ## 构建 Windows 包
 
-β3 许可修订发行在同一个 [Release](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.3-license) 提供三语版和纯音效版。首次使用默认浅色，可在外观设置中选择深色、跟随 Codex 或日出日落。保留用户已有选择。欢迎窗及菜单的双环和加减号在浅色下为纯黑，深色下为近白，高对比度下使用系统颜色。应用外观与可选的「同步 Codex 外观」分别设置。
+β4 在同一个 [Release](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.0-beta.4) 提供三语版和纯音效版。首次使用默认浅色，可在外观设置中选择深色、跟随 Codex 或日出日落。保留用户已有选择。欢迎窗及菜单的双环和加减号在浅色下为纯黑，深色下为近白，高对比度下使用系统颜色。应用外观与可选的「同步 Codex 外观」分别设置。
 
 两版的通用源码在根目录下。构建脚本按清单从 `editions/Effects/` 和 `editions/Trilingual/` 选取各自的随包说明。三语版额外使用该目录中的菜单、任务提醒、渲染模板及相关模块。预览页和工坊读取本版实际打包的界面代码。开屏、邀约和任务录音需单独提供，勿将这些文件或已嵌入录音的渲染脚本提交到源码仓库。
 
@@ -112,7 +121,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 ./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build
 ```
 
-选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。脚本默认构建版本为 `0.4.0-beta.3`，如需指定其他语义版本号，可追加 `-Version <版本号>`。它会更改目录、ZIP 和一键版文件名。发布时请另行同步工坊版本标识、文档、截图和下载地址。
+选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。脚本默认构建版本为 `0.4.0-beta.4`，如需指定其他语义版本号，可追加 `-Version <版本号>`。它会更改目录、ZIP 和一键版文件名。发布时请另行同步工坊版本标识、文档、截图和下载地址。
 
 如需一键版，在相同构建命令后加 `-OneClick`。它使用 Windows 自带的 .NET Framework 4.x x64 C# 编译器，将本次构建的 ZIP 和逐文件 SHA-256 清单嵌入同名 EXE，输出目录的 `SHA256SUMS` 也会包含此文件。分发时请保留完整校验清单。项目不包含签名证书。
 
@@ -149,11 +158,11 @@ $edition = './edition'
 
 画幅与水波的坐标在 [framing.js](../studio/framing.js) 里统一计算。预设按《晨露》两段母片标定，使用同一等比变换定位影片、流形中心和涟漪。若换用自己的片子，请同步校准起止时间、焦点和安全边界，或关闭 **水波展开当前工作区**。测试时覆盖窄分屏、16∶10、最大化窗口和超宽屏，播放中改变窗口大小，确认水波散开时输入区已可用。
 
-装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.4.0-beta.3-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。另可用 `python tests/preview.py ./build-cinema/LeafVein-0.4.0-beta.3-win-x64` 核对独立 `开屏预览.html` 与缺片提示。测试使用临时页面，不连接客户端或更改系统入口。
+装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.4.0-beta.4-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。另可用 `python tests/preview.py ./build-cinema/LeafVein-0.4.0-beta.4-win-x64` 核对独立 `开屏预览.html` 与缺片提示。测试使用临时页面，不连接客户端或更改系统入口。
 
-同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.4.0-beta.3-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
+同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.4.0-beta.4-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
 
-用 `python tests/audio.py ./build-cinema/LeafVein-0.4.0-beta.3-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
+用 `python tests/audio.py ./build-cinema/LeafVein-0.4.0-beta.4-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
 
 客户端能直接播放时沿用影片原声。只有用户保存了有声偏好、冷启动时有声播放被拒绝，才启动短时助手。它用 [Media Foundation Source Reader](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--decoding-audio) 解码当前 MP4 的音轨，再由 [XAudio2](https://learn.microsoft.com/en-us/windows/win32/xaudio2/how-to--play-a-sound-with-xaudio2) 播放。影片继续充当时钟，播放器在暂停、恢复和静音时立即更新助手，正常播放时每 300 毫秒核对一次进度。
 
@@ -179,7 +188,7 @@ $edition = './edition'
 
 ### 前台计时、字幕与日配提醒
 
-`tools/build.ps1` 会把计时和八组字幕打进两个桌面版。若省略 `-Whispers`，即便选了日语开屏，工作区也只使用无声字幕。向音效版传入录音目录会报错。β3 的三语版必须提供上述三组素材。定时提醒和前台计时初始都关闭。
+`tools/build.ps1` 会把计时和八组字幕打进两个桌面版。若省略 `-Whispers`，即便选了日语开屏，工作区也只使用无声字幕。向音效版传入录音目录会报错。β4 的三语版必须提供上述三组素材。定时提醒和前台计时初始都关闭。
 
 如有权使用对应录音，请将已裁好的八个 44.1 kHz 单声道 MP3 放在仓库外的同一目录，构建时使用独立的输出目录。
 
@@ -198,7 +207,7 @@ $edition = './edition'
 | `pause.mp3` | 经典 036 | 开头至 4.44 |
 | `break.mp3` | 经典 030 | 1.70 至结尾 |
 
-[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.0-beta.3-license/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.0-beta.3-license/studio/whispers.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
+[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.0-beta.4/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.0-beta.4/studio/whispers.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
 
 运行 `python tests/whispers.py <日配版解压目录>`，可在末尾传入截图目录。测试使用离线页面和加速时钟，覆盖定时、试听、空闲、字幕、受限播放和清理。再运行 `python tests/editions.py <音效版解压目录> <日配版解压目录>`，检查八段日配解码、音效版不调用播放器、字幕轮换及换版后设置互不影响。请核对[录音来源及使用范围](../THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。
 

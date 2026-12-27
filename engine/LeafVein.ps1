@@ -28,6 +28,7 @@ if($WhatIfPreference -or $Action -notin 'Doctor','Check'){
 $ProgressPreference='SilentlyContinue'
 $env:NODE_OPTIONS=''
 $env:LEAFVEIN_USAGE_CLI=''
+$env:LEAFVEIN_WORKSPACE_LIMITED=''
 $env:NODE_USE_ENV_PROXY=''
 . (Join-Path $PSScriptRoot 'Windows.ps1')
 . (Join-Path $PSScriptRoot 'Theme.ps1')
@@ -228,9 +229,14 @@ try {
   if($mode -eq 'Workspace'){
     if($Action -eq 'Doctor'){
       $node=Get-LeafNode
-      $paths=Get-LeafWorkspacePaths
-      $apps=@(Get-LeafAppRoots $codex)
-      $own=$apps.Count -eq 1 -and (Test-LeafWorkspaceOwner $apps[0] (Read-LeafWorkspaceStatus $paths.Status) $node $paths.Script $codex)
+      $native=Get-LeafPackageWorkspace $node $codex
+      if($native){
+        try{$own=$native.OwnedProcess() -gt 0}catch{$own=$false}
+      }else{
+        $paths=Get-LeafWorkspacePaths
+        $apps=@(Get-LeafAppRoots $codex)
+        $own=$apps.Count -eq 1 -and (Test-LeafWorkspaceOwner $apps[0] (Read-LeafWorkspaceStatus $paths.Status) $node $paths.Script $codex)
+      }
       [pscustomobject]@{App=$codex.Version;Node=(& $node --version);Mode=$mode;Port=$null;OwnWindow=$own;QuotaAvailable=[bool](Get-LeafVeinUsageClient $codex);Artwork=(Test-Path -LiteralPath (Join-Path $templates 'background.png'))}
       return
     }

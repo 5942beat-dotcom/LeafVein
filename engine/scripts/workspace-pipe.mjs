@@ -78,7 +78,9 @@ export class WorkspacePipe {
         clearTimeout(timer);
         if (error) reject(error); else resolve(value);
       };
-      const timer = setTimeout(() => finish(new Error(method + ' timed out')), duration);
+      const timer = setTimeout(() => {
+        finish(Object.assign(new Error(method + ' timed out'), {code:'ETIMEDOUT'}));
+      }, duration);
       this.#pending.set(id, {method, finish, sessionId});
       try {
         this.#input.write(JSON.stringify({id, method, params, sessionId}) + '\0',

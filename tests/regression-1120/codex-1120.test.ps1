@@ -26,7 +26,10 @@ if ($Exe) {
         "$wpf\WindowsBase.dll","$wpf\PresentationCore.dll","$wpf\PresentationFramework.dll","$wpf\UIAutomationTypes.dll")) {
       [void]$params.ReferencedAssemblies.Add($ref)
     }
-    $compiled = $provider.CompileAssemblyFromSource($params, @($launcherSource))
+    # The source-only diagnostic test never calls the workspace launcher.
+    # The -Exe suite below uses the full compiled Windows SDK implementation.
+    $stub = 'namespace LeafVein { static class WorkspaceEntry { internal static void OpenLimited(string dir, string local) { throw new System.NotSupportedException(); } } }'
+    $compiled = $provider.CompileAssemblyFromSource($params, @($launcherSource,$stub))
     if ($compiled.Errors.HasErrors) {
       throw ($compiled.Errors | Out-String)
     }
@@ -66,6 +69,23 @@ $accessMsg = [string]$diagnose.Invoke($null, [object[]]@(5, "System.Unauthorized
 Assert-Check ($accessMsg.Contains('退出码 5') -and $accessMsg.Contains('UnauthorizedAccessException') -and !$accessMsg.Contains('执行策略')) 'C-01 file access denial is not mislabeled as execution policy block'
 $genericMsg = [string]$diagnose.Invoke($null, [object[]]@(7, 'Runtime failure sample', 'C:\Test\LeafVein'))
 Assert-Check ($genericMsg.Contains('退出码 7') -and $genericMsg.Contains('Runtime failure sample') -and !$genericMsg.Contains('执行策略')) 'C-01 generic error is not mislabeled as execution policy block'
+
+Assert-Check ($policyMsg.Contains('Get-ExecutionPolicy -List')) 'C-01 confirmed policy failure suggests a read-only check'
+foreach($text in @('', 'UnauthorizedAccessException: file access denied','Other error')) {
+  $uncertain = [string]$diagnose.Invoke($null,[object[]]@(1,$text,'fixture'))
+  Assert-Check ($uncertain.Contains('退出码 1') -and $uncertain.Contains('Start.cmd') -and
+    $uncertain.Contains('若提示') -and !$uncertain.Contains('Windows 阻止了')) 'C-01 exit 1 alone does not establish a script policy block'
+}
+foreach($encoding in @([Text.Encoding]::Unicode,[Text.Encoding]::BigEndianUnicode)){
+  $bytes=$encoding.GetBytes("无法加载 Desktop.ps1，因为在此系统上禁止运"+[Environment]::NewLine+"行脚本。")
+  foreach($bom in @($true,$false)){
+    $arg=New-Object 'object[]' 1
+    $arg[0]=if($bom){[byte[]]($encoding.GetPreamble()+$bytes)}else{$bytes}
+    $arg[0]=[byte[]]$arg[0]
+    $decoded=[string]$decodeStderr.Invoke($null,$arg)
+    Assert-Check ([bool]$isPolicy.Invoke($null,[object[]]@($decoded))) "C-01 UTF-16 policy diagnostic $($encoding.WebName) BOM=$bom"
+  }
+}
 
 # Verify stderr decoding handles UTF-8 BOM and native OEM code page bytes.
 $utf8Bom = [byte[]]::new(3 + [Text.Encoding]::UTF8.GetByteCount('PSSecurityException'))

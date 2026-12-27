@@ -15,9 +15,10 @@ from playwright.sync_api import sync_playwright
 def fixture(base):
     studio = base / "studio"
     css = "\n".join((studio / name).read_text('utf8') for name in ('layout.css', 'settings.css'))
+    appearance = ('appearance-mode.js',) if (studio / 'appearance-mode.js').is_file() else ()
     scripts = ''.join('<script src="' + (studio / filename).as_uri() + '"></script>'
                       for filename in ('layout-ui.js', 'layout-model.js', 'layout.js',
-                                       'framing.js', 'movie.js', 'settings.js'))
+                                       'framing.js', *appearance, 'movie.js', 'settings.js'))
     return '<!doctype html><meta charset="utf-8"><body>' + scripts + '<script>const css=' + json.dumps(css) + r""";
     const [mode,scenario]=location.search.slice(1).split('-');
     const sound=scenario!=='silent';

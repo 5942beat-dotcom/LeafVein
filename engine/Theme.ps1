@@ -32,12 +32,12 @@ function Read-LeafImage([string]$Path) {
   return [pscustomobject]@{Bytes=$bytes;Tone=$tone}
 }
 
-function Write-LeafBytes([string]$Path,[byte[]]$Data) {
+function Write-LeafBytes([string]$Path,[byte[]]$Data,[switch]$CreateOnly) {
   Assert-DreamSkinNoReparseComponents $Path
   $tmp=$Path+'.'+[Guid]::NewGuid().ToString('N')+'.tmp'
   try {
     [IO.File]::WriteAllBytes($tmp,$Data)
-    if([IO.File]::Exists($Path)) {
+    if(!$CreateOnly -and [IO.File]::Exists($Path)) {
       # Windows PowerShell 5.1 converts a null string argument to an empty
       # path. Use a sibling backup and release it only after replacement.
       $prior=$tmp+'.replaced'
@@ -55,16 +55,21 @@ function Initialize-LeafTheme {
   $art=Join-Path $dir 'background.png'
   Assert-DreamSkinNoReparseComponents $dir
   Assert-DreamSkinNoReparseComponents $art
+  $firstInstall=!$ImageFile -and !$UseDefault
   if (!$ImageFile) {
     $ImageFile=if(!$UseDefault -and [IO.File]::Exists($art)){$art}else{Join-Path $Templates 'background.png'}
   }
   $image=Read-LeafImage $ImageFile
   $json=[IO.File]::ReadAllBytes((Join-Path $Templates 'theme.json'))
   $css=[IO.File]::ReadAllBytes((Join-Path $Templates ($image.Tone+'\theme.css')))
+  foreach($item in $art,(Join-Path $dir 'theme.css'),(Join-Path $dir 'theme.json')){
+    Assert-DreamSkinNoReparseComponents $item
+    if([IO.Directory]::Exists($item)){throw '主题文件路径已被文件夹占用。'}
+  }
   [void][IO.Directory]::CreateDirectory($dir)
   # A user image never determines a path under the profile. Write the image
   # before its descriptor, so a first install cannot advertise a missing PNG.
-  if($ImageFile -ine $art){Write-LeafBytes $art $image.Bytes}
+  if($ImageFile -ine $art){Write-LeafBytes $art $image.Bytes -CreateOnly:$firstInstall}
   Write-LeafBytes (Join-Path $dir 'theme.css') $css
   Write-LeafBytes (Join-Path $dir 'theme.json') $json
   return $image.Tone

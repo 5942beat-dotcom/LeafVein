@@ -57,11 +57,19 @@ function Get-LeafLinkDescription($Context){
   return 'LeafVein · 叶脉主题'
 }
 
-function Get-LeafLinkTarget($Context){
+function Get-LeafLinkTarget($Context,[switch]$Legacy){
   # Launcher remains the stable package identity for existing v1 backups.
   $isOriginal=Test-LeafOriginalContext $Context
   $dir=[IO.Path]::GetDirectoryName($Context.Launcher)
   if($isOriginal){Assert-LeafOriginalPackage $dir}
+  elseif(!$Legacy){
+    $portable=Join-Path $dir 'LeafVein.exe'
+    Assert-DreamSkinNoReparseComponents $portable
+    if([IO.File]::Exists($portable)){
+      return [pscustomobject]@{Target=$portable; Arguments=''; Entry=$portable; WindowStyle=1}
+    }
+    if([IO.File]::Exists((Join-Path $dir 'runtime\node.exe'))){throw '未找到叶脉启动器，请重新解压完整包。'}
+  }
   $entry=Join-Path $dir 'engine\Desktop.ps1'
   Assert-DreamSkinNoReparseComponents $entry
   if([IO.File]::Exists($entry)){
@@ -87,6 +95,10 @@ function Get-LeafLinkType($Context,$Path){
     if(!$isOriginal -and $target -ieq $Context.Launcher -and !$arg){return 'LeafVein'}
     $spec=Get-LeafLinkTarget $Context
     if($target -ieq $spec.Target -and $arg -ceq $spec.Arguments){return 'LeafVein'}
+    if(!$isOriginal -and $spec.Target -like '*\LeafVein.exe'){
+      $old=Get-LeafLinkTarget $Context -Legacy
+      if($target -ieq $old.Target -and $arg -ceq $old.Arguments){return 'LeafVein'}
+    }
     return
   }
   $appId='OpenAI.Codex_2p2nqsd0c76g0!App'

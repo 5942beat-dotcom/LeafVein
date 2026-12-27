@@ -119,7 +119,11 @@ def check(page, fixture, payload):
     page.set_viewport_size({"width": 1920, "height": 1240})
     settle()
     ui("trigger").click()
+    if ui("tab-alerts").count():
+        ui("tab-alerts").click()
     ui("mode-trace").click()
+    if ui("tab-workspace").count():
+        ui("tab-workspace").click()
     assert not ui("switch-motion").is_checked()
     ui("switch-motion").click()
     assert state() == {**off, "switchMotion": True, "mode": "trace"}

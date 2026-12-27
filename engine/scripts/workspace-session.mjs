@@ -1,16 +1,17 @@
 // Standard launcher. The application chooses its own data root. No credentials,
 // profile files, identifiers, existing browser sessions or stored presets enter here.
 import { spawn } from 'node:child_process';
-import { readFile, lstat, writeFile, rename, rm } from 'node:fs/promises';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { getSystemErrorName } from 'node:util';
+import { readFile, lstat, open, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { WorkspacePipe } from './workspace-pipe.mjs';
-import { runWatch } from './injector.mjs';
 
 const token = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
 const target = /^[a-z]:\\(?:Program Files\\)?WindowsApps\\OpenAI\.Codex_\d+\.\d+\.\d+\.\d+_x64__2p2nqsd0c76g0\\app\\ChatGPT\.exe$/i;
 
-// The PowerShell parent has already matched the Store manifest and signature.
+// The parent has already matched the Store manifest and signature.
 // Never forward command-line options, debugger settings or a profile override.
 export function workspaceLaunch(args, inherited) {
   const [executable, launch] = args;
@@ -27,10 +28,10 @@ export function workspaceLaunch(args, inherited) {
 
 // One fixed, bounded request file under the launcher's own cache. A request
 // can only change the theme state of this one child, never supply a target.
-export function workspaceControl(directory, launch, app, watcher=process.pid) {
+export function workspaceControl(directory, launch, app, watcher=process.pid, alias=false) {
   const request=path.join(directory,'request.json');
   const status=path.join(directory,'status.json');
-  let current={id:'',paused:false}, last='', checked='', checkedSession;
+  let current={id:'',paused:false}, last='', blocked='', checked='', checkedSession;
   async function readControl() {
     let info, value;
     try {
@@ -38,7 +39,9 @@ export function workspaceControl(directory, launch, app, watcher=process.pid) {
       if (!info.isFile() || info.size>512) return current;
       value=JSON.parse(await readFile(request,'utf8'));
     } catch (e) {
-      if (e.code==='ENOENT' || e instanceof SyntaxError) return current;
+      // A temporarily unreadable request must not tear down a live child.
+      if (['ENOENT','EBUSY','EACCES','EPERM','EIO','EMFILE','ENFILE'].includes(e.code) ||
+          e instanceof SyntaxError) return current;
       throw e;
     }
     if (value?.launch!==launch || !token(value.id) || current.id===value.id ||
@@ -47,20 +50,50 @@ export function workspaceControl(directory, launch, app, watcher=process.pid) {
     return current;
   }
   async function publish(state) {
-    const body=JSON.stringify({launch,app,watcher,id:current.id,state});
-    if (body===last) return;
-    // A replacement launcher may already own the directory when a slow
-    // previous client finally exits. Its shutdown must not erase the new ACK.
-    if (state==='exited' || state==='failed') {
-      if (!last) return;
-      const info=await lstat(status);
-      if (!info.isFile() || info.size>1024 || (await readFile(status,'utf8'))!==last) return;
-    }
+    const body=JSON.stringify({launch,app,watcher,id:current.id,state,...(alias?{alias:true}:{})});
+    if (body===last || body===blocked) return;
+    const closing=state==='exited' || state==='failed';
+    if (closing && !last) return;
     const temp=status+'.'+launch+'.tmp';
-    await writeFile(temp,body,{flag:'wx'});
-    try {await rename(temp,status);}
-    catch(err){await rm(temp,{force:true});throw err;}
-    last=body;
+    let moved=false,created=false;
+    try {
+      const handle=await open(temp,'wx');
+      created=true;
+      try { await handle.writeFile(body); } finally { await handle.close(); }
+      // Even a reader with FILE_SHARE_DELETE can briefly prevent replacement on
+      // Windows. Retry only the file operation, for at most 2032 ms in delays.
+      for (let wait=16;;wait*=2) {
+        try {
+          if (last && (closing || wait>16)) {
+            const info=await lstat(status);
+            if (!info.isFile() || info.size>1024 || (await readFile(status,'utf8'))!==last) return;
+          }
+          await rename(temp,status);
+          moved=true;
+          last=body;
+          blocked='';
+          return;
+        } catch (error) {
+          if (process.platform!=='win32' || !['EPERM','EBUSY','EACCES'].includes(error.code)) throw error;
+          if (wait>1024) {
+            if (!last) throw error;
+            // Closing a live Electron pipe can close the window. Leave this
+            // request unacknowledged. A fresh request can resume publication.
+            blocked=body;
+            return;
+          }
+          await delay(wait);
+        }
+      }
+    } catch (error) {
+      // After the first receipt, preserve the existing pipe on a storage
+      // failure. Never claim a new receipt or delete an unowned temp file.
+      if (!last || !['ENOSPC','EDQUOT','EIO','EMFILE','ENFILE','EBUSY','EPERM','EACCES','EEXIST','EROFS'].includes(error.code))
+        throw error;
+      blocked=body;
+    } finally {
+      if (created && !moved) await rm(temp,{force:true}).catch(()=>{});
+    }
   }
   async function progress(sessions) {
     if (current.paused) {
@@ -104,33 +137,70 @@ export function workspaceExited(child, timeout=2200) {
   });
 }
 
-async function start() {
-  if (process.platform!=='win32' || !path.isAbsolute(process.env.LOCALAPPDATA || '')) throw Error('Unsupported environment');
-  const spec=workspaceLaunch(process.argv.slice(2),process.env);
-  const home=path.join(process.env.LOCALAPPDATA,'LeafVein');
-  const folder=path.join(home,'workspace-v1');
-  if (!(await lstat(folder)).isDirectory()) throw Error('Invalid workspace folder');
-  // The standard watcher normally prints target IDs and diagnostic strings.
-  // This entry records only the small, fixed status object above.
-  console.log=console.info=console.warn=console.error=()=>{};
-  const child=spawn(spec.executable,spec.args,spec.options);
-  const pipe=new WorkspacePipe(child);
-  const control=workspaceControl(folder,spec.launch,child.pid);
+export async function runWorkspace(runtime,spawnChild,watch,parent) {
+  let stage='LV-W-INIT', child, control;
   try {
-    await pipe.ready();
-    await control.publish('pending');
-    await runWatch({themeDir:path.join(home,'active'),coldOpening:true},{pipe,...control});
-    if (!await workspaceExited(child)) throw Error('Workspace connection ended');
-    await control.publish('exited');
-  } catch {
-    await control.publish('failed').catch(()=>{});
-    process.exitCode=1;
-  } finally {
-    pipe.close();
-    child.unref();
+    if (runtime.platform!=='win32' || !path.isAbsolute(runtime.env.LOCALAPPDATA || '')) throw Error('Unsupported environment');
+    const spec=workspaceLaunch(runtime.argv.slice(2),runtime.env);
+    const home=path.join(runtime.env.LOCALAPPDATA,'LeafVein');
+    const folder=path.join(home,'workspace-v1');
+    if (!(await lstat(folder)).isDirectory()) throw Error('Invalid workspace folder');
+    const {WorkspacePipe}=await import('./workspace-pipe.mjs');
+    const runWatch=watch ?? (await import('./injector.mjs')).runWatch;
+
+    await parent?.prepare?.();
+    stage='LV-W-SPAWN';
+    child=spawnChild(spec.executable,spec.args,spec.options);
+    let pipe;
+    try {
+      // A failed spawn can emit error without ever providing stdio.
+      await once(child,'spawn');
+      stage='LV-W-HANDSHAKE';
+      pipe=new WorkspacePipe(child);
+      if (parent) {
+        stage='LV-W-OWNER';
+        await parent.confirm(child.pid);
+        stage='LV-W-HANDSHAKE';
+      }
+      await pipe.ready();
+
+      stage='LV-W-STATUS';
+      control=workspaceControl(folder,spec.launch,child.pid,runtime.pid,parent?.alias);
+      await control.publish('pending');
+
+      stage='LV-W-WATCH';
+      await runWatch({themeDir:path.join(home,'active'),coldOpening:true},{pipe,...control});
+      if (!await workspaceExited(child)) throw Error('Workspace connection ended');
+      await control.publish('exited');
+    } finally {
+      try {pipe?.close();}
+      finally {child.unref();}
+    }
+  } catch (error) {
+    // A missing reply alone cannot tell us whether the child exited.
+    if (stage==='LV-W-HANDSHAKE') {
+      if (error?.code==='ETIMEDOUT') stage='LV-W-TIMEOUT';
+      else if (child.exitCode!=null || child.signalCode!=null) stage='LV-W-EXIT';
+    }
+    runtime.exitCode=1;
+    // Windows normalizes several native errors to the same libuv code.
+    // Record only known labels and a matching number, never error.message or paths.
+    if (stage==='LV-W-SPAWN' && ['EPERM','EACCES','ENOENT'].includes(error?.code)) {
+      const {code,errno}=error;
+      stage+=' '+code;
+      if (Number.isInteger(errno) && errno<0 && errno>=-4095 && getSystemErrorName(errno)===code) {
+        stage+=' uv='+errno;
+      }
+      // Private signal to Workspace.ps1. This is not a Win32 error number.
+      if (!child?.pid && (code==='EPERM' || code==='EACCES')) runtime.exitCode=0x4c56;
+    }
+    runtime.stderr.write(stage+'\n');
+    if (control) await control.publish('failed').catch(()=>{});
   }
 }
 
 if (path.resolve(process.argv[1] || '')===fileURLToPath(import.meta.url)) {
-  start().catch(()=>{process.stderr.write('Workspace launch unavailable.\n');process.exitCode=1;});
+  // Watcher diagnostics may contain target IDs or application data.
+  console.log=console.info=console.warn=console.error=()=>{};
+  await runWorkspace(process,spawn);
 }

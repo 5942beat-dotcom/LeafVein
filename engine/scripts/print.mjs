@@ -97,6 +97,7 @@ export async function loadPrint(root, meter, image) {
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
   return template.replace(token, () => [
     'const leafVeinMeter = ' + Boolean(meter) + ';',
+    'const leafWorkspaceLimited = ' + (process.env.LEAFVEIN_WORKSPACE_LIMITED==='1') + ';',
     'if (rl09Entry) cssText = ' + JSON.stringify([fit,entry,usage].join('\n')) + ' + cssText;',
     'const leafLayoutCss = ' + JSON.stringify(css+'\n'+controls) + ';',
     'const leafOpeningModes = ' + JSON.stringify(modes) + ';',

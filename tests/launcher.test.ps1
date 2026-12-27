@@ -26,7 +26,8 @@ function Expand-LeafTestPackage {
 function Confirm-LeafRefusal($reason){
   $err=$null
   try { $null=Expand-LeafTestPackage } catch { $err=$_.Exception.GetBaseException() }
-  Assert-LeafPackage ($err -is [IO.IOException] -and $err.Message.Contains('未覆盖') -and $err.Message.Contains('全部解压') -and $err.Message.Contains('Start.cmd')) $reason
+  $hint=$err.Message.Contains('全部解压') -and $err.Message.Contains('Start.cmd')
+  Assert-LeafPackage ($err -is [IO.IOException] -and $err.Message.Contains('未覆盖') -and $hint) $reason
 }
 $zip=[IO.Path]::ChangeExtension($exeFile.FullName,'.zip')
 $embedded=$assembly.GetManifestResourceStream('LeafVein.zip')
@@ -86,20 +87,33 @@ $process=[Diagnostics.Process]::Start($info.Invoke($null,[object[]]@([string]$du
 try{
   Assert-LeafPackage ($process.WaitForExit(12000) -and !$process.ExitCode -and [IO.File]::ReadAllText((Join-Path $dummy 'opened.txt')) -ceq 'OK') 'marker script started in Chinese path with spaces'
 }finally{$process.Dispose()}
+# Inspect the portable entry in a separate process so no file is held open.
+function Confirm-PortableFolder([string]$Case,[switch]$Reject){
+  $arguments=@('-NoLogo','-NoProfile','-NonInteractive','-STA','-File',"$PSScriptRoot\portable.test.ps1",'-Directory',$folder)
+  if($Reject){$arguments+='-Reject'}
+  $result=& (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') @arguments
+  Assert-LeafPackage ($LASTEXITCODE -eq 0 -and $result -contains 'PASS portable package validation') $Case
+}
+$hasPortable=[IO.File]::Exists((Join-Path $folder 'LeafVein.exe'))
+if($hasPortable){Confirm-PortableFolder 'ZIP launcher accepts the intact directory'}
 # Test corrupt, extra and missing files on our own disposable copy.
 $note=Join-Path $folder '快速开始.txt'
 $bytes=[IO.File]::ReadAllBytes($note)
 [IO.File]::WriteAllText($note,'test')
 Confirm-LeafRefusal 'changed file declined'
+if($hasPortable){Confirm-PortableFolder 'ZIP launcher refuses changed content' -Reject}
 Assert-LeafPackage ([IO.File]::ReadAllText($note) -ceq 'test') 'no overwrite on refusal'
 [IO.File]::Delete($note)
 Confirm-LeafRefusal 'missing file declined'
+if($hasPortable){Confirm-PortableFolder 'ZIP launcher refuses missing content' -Reject}
 [IO.File]::WriteAllBytes($note,$bytes)
 $extra=Join-Path $folder 'unexpected.txt'
 [IO.File]::WriteAllText($extra,'test')
 Confirm-LeafRefusal 'additional file declined'
+if($hasPortable){Confirm-PortableFolder 'ZIP launcher refuses additional content' -Reject}
 [IO.File]::Delete($extra)
 Assert-LeafPackage ((Expand-LeafTestPackage) -ceq $folder) 'intact package can be used after recovery'
+if($hasPortable){Confirm-PortableFolder 'ZIP launcher accepts the restored directory'}
 # Only this invocation owns the GUID directory. Never delete a path from a log
 # or from the application under test. Inspect the entire tree before deleting.
 function Remove-LeafLauncherScratch {

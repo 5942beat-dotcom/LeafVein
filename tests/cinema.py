@@ -99,10 +99,15 @@ def verify_mark(page):
         && getComputedStyle(p,'::before').opacity==='1'""")
 
 
+def appearance_modules(studio):
+    # The trilingual early player uses the same theme resolver as the desktop.
+    return ["appearance-mode.js"] if (studio / "appearance-mode.js").is_file() else []
+
+
 def install(page, folder):
     studio = folder / "studio"
     css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
-    for name in ["layout-ui.js", "framing.js", "leaf-intro.js", "movie.js", "settings.js"]:
+    for name in ["layout-ui.js", "framing.js", "leaf-intro.js", *appearance_modules(studio), "movie.js", "settings.js"]:
         page.add_script_tag(path=studio / name)
     for name in ["leaf-fit.css", "leaf-entry.css"]:
         page.add_style_tag(path=studio / name)
@@ -135,7 +140,7 @@ def cold_launch(page, site, folder):
     for action in ["skip", "timeout", "continue"]:
         page.goto(site.as_uri() + "?" + action)
         page.evaluate("document.querySelector('main').remove()")
-        for name in ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", "movie.js", "settings.js"]:
+        for name in ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", *appearance_modules(studio), "movie.js", "settings.js"]:
             page.add_script_tag(path=studio / name)
         page.evaluate("""style=>{
           window.css=style;
@@ -195,7 +200,7 @@ def landing(page, site, folder):
     """Run the new-page choice before any simulated user gesture."""
     studio = folder / "studio"
     target = site.with_name("landing.html")
-    scripts = ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", "movie.js", "settings.js"]
+    scripts = ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", *appearance_modules(studio), "movie.js", "settings.js"]
     css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
     target.write_text("""<!doctype html><meta charset="utf-8">
         <aside data-ds-part="sidebar"><div data-sidebar-primary-navigation>
@@ -349,6 +354,8 @@ def exercise(page, folder):
     assert page.evaluate("calls.at(-1)==='shortcuts' && opening.takeShortcut() && !opening.takeShortcut()")
     page.evaluate("opening.shortcutDone(false)")
     expect(ui("settings").locator(".shortcut-info")).to_contain_text("Shortcut.cmd")
+    if ui("tab-alerts").count():
+        ui("tab-alerts").click()
     ui("mode-full").click()
     ui("frame-contain").click()
     ui("sound").check()

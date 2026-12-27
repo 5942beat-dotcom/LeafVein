@@ -112,7 +112,22 @@ Assert-Result (!(Get-LeafLinkType $ctx $other)) 'a legacy description never auth
 $testLink.Arguments=$quietLink.Arguments
 $testLink.Save()
 Assert-Result ((Get-LeafLinkType $ctx $other) -ceq 'LeafVein') 'unchanged historical target and arguments keep the old managed type'
+# An upgrade in the test folder must still recognize a legacy desktop link.
+$portable=Join-Path (Split-Path -Parent $ctx.Launcher) 'LeafVein.exe'
+[IO.File]::WriteAllText($portable,'fixture only, never executed')
+Assert-Result ((Get-LeafLinkType $ctx $quiet.Path) -ceq 'LeafVein') 'legacy script link stays recognizable after adding the portable launcher'
 Invoke-LeafShortcut $ctx $quiet
+Add-LeafDesktopShortcut $ctx
+$built=Get-LeafShortcut $ctx 'Desktop-LeafVein'
+$link=(New-Object -ComObject WScript.Shell).CreateShortcut($built.Path)
+Assert-Result ($built.Action -eq 'Remove' -and $link.TargetPath -ieq $portable -and !$link.Arguments -and $link.WindowStyle -eq 1) 'packaged desktop link opens the verified launcher with no arguments'
+$link.Arguments='-Extra'
+$link.Save()
+Assert-Result (!(Get-LeafLinkType $ctx $built.Path)) 'unrecognized portable arguments are never managed'
+$link.Arguments=''
+$link.Save()
+Invoke-LeafShortcut $ctx (Get-LeafShortcut $ctx 'Desktop-LeafVein')
+[IO.File]::Delete($portable)
 New-TestLink $create.Path $explorer $app
 Assert-Rejected {Invoke-LeafShortcut $ctx $create} 'a foreign same-name file cannot be replaced'
 

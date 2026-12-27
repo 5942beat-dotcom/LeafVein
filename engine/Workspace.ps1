@@ -80,58 +80,110 @@ function Show-LeafWorkspaceWindow($App,$State,$Paths,[string]$NodePath,$Codex) {
   } finally {$client.Dispose()}
 }
 
+function Get-LeafWorkspaceEarlyExitMessage {
+  '工作区助手提前退出。请检查 ChatGPT 的启动提示，未改用独立窗口。'
+}
+
 function Wait-LeafWorkspaceState($Paths,[string]$Launch,[string]$RequestId,$Codex,[string]$NodePath,$Job,$Instance) {
   $timer=[Diagnostics.Stopwatch]::StartNew()
   $limit=if($Job){46000}else{11500}
+  $watcher=if($Job){$Job.Id}else{$Instance.ParentProcessId}
+  # Get-Process may lose the exit code unless we hold the handle while the helper runs.
+  if($Job -is [Diagnostics.Process]){
+    try {$null=$Job.Handle}
+    catch [InvalidOperationException] { } # Already exited. Check for a matching reply below.
+    catch [ComponentModel.Win32Exception] { } # Its exit code may be unavailable.
+  }
+  function Read-LeafWorkspaceReply {
+    $reply=Read-LeafWorkspaceStatus $Paths.Status
+    if(!$reply -or $reply.launch -cne $Launch -or $reply.watcher -ne $watcher -or $reply.id -cne $RequestId){return}
+    if($reply.state -ceq 'failed'){throw '工作区连接失败。叶脉未关闭 ChatGPT，也未改用独立窗口。'}
+    if($reply.state -ceq 'exited'){throw '工作区连接已结束。ChatGPT 已正常退出，未改用独立窗口。'}
+    return $reply
+  }
+  function Assert-LeafWatcherRunning {
+    if($Job -and $Job.HasExited){
+      # The watcher may have published its final status since the last poll.
+      $null=Read-LeafWorkspaceReply
+      # Only workspace-session.mjs reports this private permission failure code.
+      if($Job.PSObject.Properties['ExitCode'] -and $Job.ExitCode -eq 0x4c56){
+        throw '叶脉直接启动 ChatGPT 时权限不足。未改用独立窗口。'
+      }
+      throw (Get-LeafWorkspaceEarlyExitMessage)
+    }
+  }
   $waiting=$null
   do{
-    if($Job -and $Job.HasExited){throw '工作区助手提前退出。请检查 ChatGPT 的启动提示，未改用独立窗口。'}
-    $s=Read-LeafWorkspaceStatus $Paths.Status
-    if($s -and $s.launch -ceq $Launch -and (!$Job -or $s.watcher -eq $Job.Id)){
-      if($s.state -in 'failed','exited'){throw '工作区连接已结束。未关闭 ChatGPT，未改用独立窗口。'}
-      if($s.id -ceq $RequestId){
-        if(!$Instance){
-          $roots=@(Get-LeafAppRoots $Codex)
-          if($roots.Count -ne 1){throw '无法确认唯一 ChatGPT 实例，未连接其他窗口。'}
-          $Instance=$roots[0]
-          Assert-LeafWorkspaceOwner $Instance $s $Paths $NodePath $Codex
-        }
-        if($s.state -ne 'pending'){
-          Assert-LeafWorkspaceOwner $Instance $s $Paths $NodePath $Codex
-          return $s
-        }
-        $waiting=$s
+    $s=Read-LeafWorkspaceReply
+    Assert-LeafWatcherRunning
+    if($s){
+      if(!$Instance){
+        $roots=@(Get-LeafAppRoots $Codex)
+        if($roots.Count -ne 1){throw '无法确认唯一 ChatGPT 实例，未连接其他窗口。'}
+        $Instance=$roots[0]
+        Assert-LeafWorkspaceOwner $Instance $s $Paths $NodePath $Codex
       }
+      $waiting=$s
+      if($s.state -ne 'pending'){break}
     }
     Start-Sleep -Milliseconds 180
   }while($timer.ElapsedMilliseconds -lt $limit)
+  Assert-LeafWatcherRunning
   if($waiting){
     Assert-LeafWorkspaceOwner $Instance $waiting $Paths $NodePath $Codex
+    Assert-LeafWatcherRunning
     return $waiting
   }
   throw '没有收到本次工作区请求的确认。请检查 ChatGPT 窗口，未改用独立窗口。'
 }
 
+# The ZIP and self-extracting EXE ship the same compiled workspace broker.
+# An unbuilt source tree retains the direct script entry and its ownership checks.
+function Get-LeafPackageWorkspace([string]$NodePath,$Client) {
+  $launcher=Join-Path (Split-Path -Parent $PSScriptRoot) 'LeafVein.exe'
+  if(![IO.File]::Exists($launcher)){
+    $runtime=Join-Path (Split-Path -Parent $PSScriptRoot) 'runtime\node.exe'
+    if([IO.File]::Exists($runtime)){throw '未找到叶脉启动器，请重新解压完整包。'}
+    return
+  }
+  Assert-DreamSkinNoReparseComponents $launcher
+  $assembly=[Reflection.Assembly]::LoadFile($launcher)
+  $type=$assembly.GetType('LeafVein.WorkspaceEntry',$true)
+  $type::ForPackage($Client.Executable,$NodePath,$cache)
+}
+
 function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile) {
   if($env:CODEX_ELECTRON_USER_DATA_PATH){throw '检测到自定义用户数据目录。为保护原工作区，已取消操作。'}
   Assert-DreamSkinCodexDirectLaunchTarget $codex
-  $paths=Get-LeafWorkspacePaths
-  $apps=@(Get-LeafAppRoots $codex)
-  if($apps.Count -gt 1){throw '同时检测到多个 ChatGPT 主实例。请保存任务，从托盘退出后再操作。未接管任何窗口。'}
   $node=Get-LeafNode
-  if($apps.Count){
-    $app=$apps[0]
-    $state=Read-LeafWorkspaceStatus $paths.Status
-    Assert-LeafWorkspaceOwner $app $state $paths $node $codex
+  $native=Get-LeafPackageWorkspace $node $codex
+  if($native){
+    $owned=$native.OwnedProcess()
+  }else{
+    $paths=Get-LeafWorkspacePaths
+    $apps=@(Get-LeafAppRoots $codex)
+    if($apps.Count -gt 1){throw '同时检测到多个 ChatGPT 主实例。请保存任务，从托盘退出后再操作。未接管任何窗口。'}
+    $owned=$apps.Count
+  }
+  if($owned){
+    if(!$native){
+      $app=$apps[0]
+      $state=Read-LeafWorkspaceStatus $paths.Status
+      Assert-LeafWorkspaceOwner $app $state $paths $node $codex
+    }
     if($Action -in 'Apply','Default'){
       $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
     }
-    if($Action -eq 'Open'){Show-LeafWorkspaceWindow $app $state $paths $node $codex}
-    $command=switch($Action){'Restore'{'pause'} 'Check'{'check'} default{'resume'}}
-    $request=[guid]::NewGuid().ToString('N')
-    $data=@{action=$command;launch=$state.launch;id=$request}|ConvertTo-Json -Compress
-    Write-LeafBytes $paths.Request ([Text.Encoding]::UTF8.GetBytes($data))
-    $ack=Wait-LeafWorkspaceState $paths $state.launch $request $codex $node $null $app
+    if($native){
+      $ack=[pscustomobject]@{state=$native.Control($owned,$Action)}
+    }else{
+      if($Action -eq 'Open'){Show-LeafWorkspaceWindow $app $state $paths $node $codex}
+      $command=switch($Action){'Restore'{'pause'} 'Check'{'check'} default{'resume'}}
+      $request=[guid]::NewGuid().ToString('N')
+      $data=@{action=$command;launch=$state.launch;id=$request}|ConvertTo-Json -Compress
+      Write-LeafBytes $paths.Request ([Text.Encoding]::UTF8.GetBytes($data))
+      $ack=Wait-LeafWorkspaceState $paths $state.launch $request $codex $node $null $app
+    }
     if($Action -eq 'Restore'){
       if($ack.state -ne 'paused'){throw '未确认主题已暂停。'}
       Write-Host '已暂停叶脉主题，ChatGPT 与任务继续运行。再次打开叶脉可恢复。完全退出请使用 ChatGPT 原生托盘。'
@@ -142,16 +194,21 @@ function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile)
   } else {
     if($Action -eq 'Restore'){Write-Host '没有正在运行的 ChatGPT，未执行退出操作。';return}
     if($Action -eq 'Check'){throw '没有正在运行的原版工作区。'}
-    if($Meter -eq 'On'){$env:LEAFVEIN_USAGE_CLI=Get-LeafVeinUsageClient $codex}
+    $cli=if($Meter -eq 'On'){Get-LeafVeinUsageClient $codex}
     $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
-    $check=& $node $injector --check-payload --theme-dir $active
-    if($LASTEXITCODE -ne 0 -or !(($check -join '')|ConvertFrom-Json).pass){throw '主题资源验证失败。'}
-    [void][IO.Directory]::CreateDirectory($paths.Folder)
-    $launch=[guid]::NewGuid().ToString('N')
-    Assert-LeafSingleInstance $codex
-    $job=Start-DreamSkinDetachedNodeDaemon -NodePath $node -ArgumentList @($paths.Script,$codex.Executable,$launch) -StdoutPath $paths.Output -StderrPath $paths.Errors
-    try {$ack=Wait-LeafWorkspaceState $paths $launch '' $codex $node $job $null}
-    finally {$job.Dispose()}
+    if($native){
+      $ack=[pscustomobject]@{state=$native.StartPrepared($cli)}
+    }else{
+      if($cli){$env:LEAFVEIN_USAGE_CLI=$cli}
+      $check=& $node $injector --check-payload --theme-dir $active
+      if($LASTEXITCODE -ne 0 -or !(($check -join '')|ConvertFrom-Json).pass){throw '主题资源验证失败。'}
+      [void][IO.Directory]::CreateDirectory($paths.Folder)
+      $launch=[guid]::NewGuid().ToString('N')
+      Assert-LeafSingleInstance $codex
+      $job=Start-DreamSkinDetachedNodeDaemon -NodePath $node -ArgumentList @($paths.Script,$codex.Executable,$launch) -StdoutPath $paths.Output -StderrPath $paths.Errors -EarlyExitMessage (Get-LeafWorkspaceEarlyExitMessage)
+      try {$ack=Wait-LeafWorkspaceState $paths $launch '' $codex $node $job $null}
+      finally {$job.Dispose()}
+    }
   }
   if($ack.state -eq 'active'){Write-Host '已确认原版窗口中的叶脉主题。再次打开叶脉可唤回，完全退出请使用 ChatGPT 原生托盘。'}
   else{Write-Warning '已连接原版应用，尚未确认工作区。请完成登录并进入工作区后运行 Check.cmd。'}

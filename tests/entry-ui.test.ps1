@@ -40,14 +40,23 @@ if([IO.File]::Exists("$PSScriptRoot\fail")){throw "当前会话中已有 ChatGPT
 }'
   [IO.File]::WriteAllText("$eng\LeafVein.ps1",$launch,[Text.Encoding]::UTF8)
   [IO.File]::WriteAllText("$eng\Rhine.ps1",$notice,[Text.Encoding]::UTF8)
-  foreach($name in 'Start','Settings'){
+  # A packaged Start.cmd with all script fixtures present but no EXE must
+  # stop. Do not put the real launcher or a client inside this fixture.
+  $routes='Start','Settings'
+  if([IO.File]::Exists("$Root\LeafVein.exe")){
+    $null=Run-Entry Start 1
+    if([IO.File]::Exists("$eng\action.txt")){throw 'Missing launcher ran the script'}
+    'PASS missing portable launcher never runs Desktop.ps1'
+    $routes=@('Settings')
+  }
+  foreach($name in $routes){
     $expected=if($name -eq 'Start'){'Open'}else{'Settings'}
     $null=Run-Entry $name 0
     if([IO.File]::ReadAllText("$eng\action.txt") -cne $expected){throw "Unexpected routing $name"}
     "PASS $name routes to $expected"
   }
   [IO.File]::WriteAllText("$eng\fail",'fixture')
-  $null=Run-Entry Start 2
+  $null=Run-Entry $routes[0] 2
   $text=[IO.File]::ReadAllText("$eng\diagnostic.txt")
   if(($text -split 'Error').Count -ne 2 -or !$text.Contains('已有 ChatGPT') -or !$text.Contains('任务栏右下角')){throw "Bad diagnostic $text"}
   'PASS one actionable notice for a running client'

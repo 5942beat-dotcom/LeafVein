@@ -14,7 +14,7 @@ $consentFile=Join-Path $box 'consent-v1.txt'
 $stateFile=Join-Path $box 'workspace-v1\status.json'
 $nodeCmd=Join-Path $scratch 'node-test.cmd'
 $fx=@{Mode='Workspace';Meter='Off';Prompt=0;Opened=0;Theme=0;Port=0;Isolated=0;Pipe=0;Requests='';Busy=$false;Late=$false}
-$clientPath='C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe'
+$clientPath='C:\Program Files\WindowsApps\OpenAI.Codex_26.1000.1000.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe'
 function New-Client([string]$Line){
   [pscustomobject]@{ProcessId=333;SessionId=37;CreationDate=[datetime]'2026-10-01';ExecutablePath=$clientPath;CommandLine=$Line;ParentProcessId=222}
 }
@@ -32,6 +32,84 @@ try{
   [void][IO.Directory]::CreateDirectory("$eng\scripts")
   $env:LOCALAPPDATA=$scratch
   $env:CODEX_ELECTRON_USER_DATA_PATH=''
+
+  # Exercise the real status reader and desktop notice without starting a client or UI.
+  & {
+    . (Join-Path $source 'Windows.ps1')
+    . (Join-Path $source 'Workspace.ps1')
+    function Get-LeafAppRoots {throw 'Unexpected process lookup'}
+    function Assert-LeafWorkspaceOwner {throw 'Unexpected ownership check'}
+    function Start-Sleep {throw 'Unexpected wait'}
+    $paths=@{Status=Join-Path $scratch 'status.json'}
+    $job=[pscustomobject]@{Id=222;HasExited=$true}
+    $wait={Wait-LeafWorkspaceState $paths $id '' $null '' $job $null}
+    $early='工作区助手提前退出'
+    Denied $wait $early
+    & {
+      # The bootstrap may observe a PID that has already disappeared.
+      function Clear-DreamSkinStandardHandleInheritance {}
+      function Start-Process {
+        [IO.File]::WriteAllText($env:DREAMSKIN_DAEMON_INFO,'{"pid":222}')
+        $process=[pscustomobject]@{ExitCode=0}
+        $process | Add-Member ScriptMethod WaitForExit {return $true}
+        return $process
+      }
+      $clock=@{Time=[datetime]'2026-10-01'}
+      function Get-Date {return $clock.Time}
+      function Get-Process {return $null}
+      function Start-Sleep {$clock.Time=$clock.Time.AddSeconds(6)}
+      $gone={Start-DreamSkinDetachedNodeDaemon -NodePath 'fixture' -ArgumentList @('test') -StdoutPath "$scratch\out" -StderrPath "$scratch\private" -EarlyExitMessage (Get-LeafWorkspaceEarlyExitMessage)}
+      Denied $gone '^工作区助手提前退出。请检查 ChatGPT 的启动提示，未改用独立窗口。$'
+    }
+    $status=@{launch=$id;app=333;watcher=222;state='';id=''}
+    function Write-TestStatus {[IO.File]::WriteAllText($paths.Status,($status|ConvertTo-Json -Compress))}
+    $desktop=Join-Path $scratch 'Desktop.ps1'
+    [IO.File]::Copy((Join-Path $source 'Desktop.ps1'),$desktop)
+    [IO.File]::WriteAllText("$scratch\LeafVein.ps1",'param($Action); & $wait')
+    [IO.File]::WriteAllText("$scratch\Rhine.ps1",'function Show-LeafNotice($Heading,$Text,$Kind){$fx.Notice=$Text}')
+    foreach($case in @(
+      @{State='failed';Reason='工作区连接失败'}
+      @{State='exited';Reason='工作区连接已结束'}
+      @{State='active';Reason=$early}
+    )){
+      $status.state=$case.State
+      Write-TestStatus
+      $fx.Notice=''
+      & $desktop -Action Open
+      Expect ($LASTEXITCODE -eq 2 -and $fx.Notice.StartsWith($case.Reason) -and $fx.Notice -match '未改用独立窗口' -and
+        $fx.Notice -match '原版 ChatGPT.*正常打开.*保存.*任务结束.*托盘.*退出.*再启动叶脉' -and
+        $fx.Notice -notmatch '全部解压') "exited watcher with $($case.State) gives specific recovery advice"
+    }
+    $job | Add-Member NoteProperty ExitCode 0x4c56
+    $fx.Notice=''
+    & $desktop -Action Open
+    Expect ($LASTEXITCODE -eq 2 -and $fx.Notice -match '权限不足.*未改用独立窗口' -and
+      $fx.Notice -match '开始菜单.*WindowsApps.*LV-W-SPAWN' -and $fx.Notice -notmatch '全部解压|错误 5') 'direct launch refusal has safe advice without inferring a native code'
+    $status.state='failed'
+    Write-TestStatus
+    Denied $wait '工作区连接失败'
+    foreach($code in 5,1,$null){
+      $job.ExitCode=$code
+      $status.state='active'
+      Write-TestStatus
+      Denied $wait $early
+    }
+    $status.state='pending'
+    Write-TestStatus
+    Denied $wait $early
+    $status.state='unknown'
+    Write-TestStatus
+    Denied $wait '工作区状态文件异常'
+    $status.state='failed'
+    foreach($field in 'launch','watcher','id'){
+      $value=$status[$field]
+      $status[$field]=if($field -eq 'watcher'){444}else{[guid]::NewGuid().ToString('N')}
+      Write-TestStatus
+      Denied $wait $early
+      $status[$field]=$value
+    }
+  }
+
   foreach($name in 'Windows.ps1','Instances.ps1','Session.ps1','Workspace.ps1','Theme.ps1',
       'scripts\workspace-pipe.mjs','scripts\workspace-session.mjs'){
     [IO.File]::Copy((Join-Path $source $name),(Join-Path $eng $name))
@@ -80,7 +158,8 @@ function Start-DreamSkinCodexDirect($Codex,$Arguments) {
   if($Arguments -notcontains "--user-data-dir=$managed" -or $Arguments -notcontains '--remote-debugging-port=9437'){throw 'isolated args'}
   $fx.Isolated++;throw 'SIMULATED_ISOLATED_LAUNCH'
 }
-function Start-DreamSkinDetachedNodeDaemon($NodePath,$ArgumentList,$StdoutPath,$StderrPath) {
+function Start-DreamSkinDetachedNodeDaemon($NodePath,$ArgumentList,$StdoutPath,$StderrPath,$EarlyExitMessage) {
+  if($EarlyExitMessage -notmatch '工作区助手提前退出'){throw 'missing workspace-only early exit message'}
   if($NodePath -ne $nodeCmd -or $ArgumentList.Count -ne 3 -or $ArgumentList[0] -ne "$eng\scripts\workspace-session.mjs" -or
     $ArgumentList[1] -ne $clientPath -or $ArgumentList[2] -cnotmatch '^[0-9a-f]{32}$'){throw 'bad workspace arguments'}
   $fx.Pipe++

@@ -429,6 +429,9 @@ if __name__ == "__main__":
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)[:180]))
         n = 0
+        # The release defaults to light even on a dark host. This test
+        # exercises navigation under both host schemes, so opt in to follow.
+        page.add_init_script("localStorage.setItem('leafvein.appearance.v1', JSON.stringify({mode:'follow'}))")
         for meter, scheme in [(True, "light"), (False, "dark")]:
             page.emulate_media(color_scheme=scheme)
             install(page, fixture, load(base, Path(tmp), meter), "trace" if meter else "off")

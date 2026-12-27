@@ -2,7 +2,7 @@
 // wallpaper. Focus mode is temporary and never changes CLI permission.
 function leafStartupOptions(){
   const key='leafvein.startup.v1';
-  // Use the trial's language preference without rewriting the startup settings.
+  // Use the limited's language preference without rewriting the startup settings.
   const voiceKey='leafvein.voice.v1';
   const languages=null /* VOICE_LANGUAGES */;
   function readVoice(){
@@ -31,6 +31,7 @@ function leafStartupOptions(){
 }
 function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypography},{watch,enable,queue,arrival,print}){
   const {root,trigger,el,button,icon,get}=ui;
+  const limited=typeof leafWorkspaceLimited!=='undefined' && leafWorkspaceLimited;
   const seen=Symbol.for('leafvein.intro.v1');
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const {key,frames,read,voiceKey,languages,readVoice}=leafStartupOptions();
@@ -118,14 +119,16 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     try{p=JSON.parse(localStorage.getItem(metricKey))}catch{}
     quotaWanted=p?.quota!==false;
     quota.checked=!!meter&&quotaWanted;
-    speed.checked=typeof p?.speed==='boolean'?p.speed:!!meter;
+    // Permission to read CLI quota never enables assistant text sampling.
+    speed.checked=p?.speed===true;
     metricStored=true;
   }
   function syncMeters(){
     metrics?.configure(quota.checked,speed.checked);
     help.textContent=[
-      !meter?'显示额度需要在 Settings.cmd 中允许查询。':'',
-      speed.checked?'t/s 表示每秒输出的 token 数。≈ 为近 3 秒估算，收到用量后显示分段均速。':''
+      limited?'兼容启动时不查询剩余额度。':!meter?'显示额度需要在 Settings.cmd 中允许查询。':'',
+      speed.checked?'t/s 为每秒输出的 token 数。≈ 为本机近 3 秒估算，收到用量后显示分段均速。':
+        '开启测速后，在本机统计当前助手新增的文字，不保存正文。'
     ].filter(Boolean).join(' ');
     help.hidden=!help.textContent;
   }
@@ -218,9 +221,15 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   const value=el('span',level,'number');
   el('hr',workspace);
   const shortcuts=button(workspace,'shortcuts','启动快捷方式','shortcut',true);
-  shortcuts.className='action';shortcuts.setAttribute('aria-haspopup','dialog');
-  el('span',shortcuts,'','管理');icon(shortcuts,'next');
-  const shortcutText='点「管理」可查看启动设置位置。更改快捷方式前会再次确认。';
+  shortcuts.className='action';
+  if(limited){
+    shortcuts.disabled=true;
+    el('span',shortcuts,'','兼容启动时停用');
+  }else{
+    shortcuts.setAttribute('aria-haspopup','dialog');
+    el('span',shortcuts,'','管理');icon(shortcuts,'next');
+  }
+  const shortcutText=limited?'再次打开时，请使用同一份叶脉启动程序。':'点「管理」可查看启动设置位置。更改快捷方式前会再次确认。';
   const entry=el('div',workspace,'shortcut-info',shortcutText);
   entry.setAttribute('role','status');
   const hotkeys=typeof leafHotkeysUI==='function'?leafHotkeysUI({
@@ -238,7 +247,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   let shortcutUntil=0,shortcutTimer=0;
   function shortcutDone(ok){
     clearTimeout(shortcutTimer);shortcutUntil=0;
-    if(disposed)return;
+    if(disposed||limited)return;
     if(ok==='open'){entry.textContent='请在 Windows 窗口中选择启动入口。';return}
     shortcuts.disabled=false;
     entry.toggleAttribute('data-problem',!ok);

@@ -17,6 +17,14 @@ PREFS = "JSON.parse(localStorage.getItem('leafvein.appearance.v1'))"
 CLEAN = 'window.__CODEX_DREAM_SKIN_STATE__.cleanup()'
 
 
+def open_appearance(ui):
+    ui('trigger').click()
+    # Trilingual groups appearance controls on a separate tab.
+    tab = ui('tab-appearance')
+    if tab.count():
+        tab.click()
+
+
 def assert_tone(page, tone):
     page.wait_for_function("""tone=>{
         const root=document.documentElement;
@@ -34,7 +42,7 @@ def manual_and_location(p, fixture, payload):
     ui = lambda name: p.locator('#lv-' + name)
     native = lambda: p.locator('html').get_attribute('data-theme')
     p.evaluate("window.firstPrint=carrier();window.originalStartup=localStorage['leafvein.startup.v1']")
-    ui('trigger').click()
+    open_appearance(ui)
     assert ui('tone-light').get_attribute('aria-pressed') == 'true'
     assert native() == 'light' and p.evaluate(PREFS) is None
     ui('tone-dark').click()
@@ -102,7 +110,7 @@ def manual_and_location(p, fixture, payload):
     assert native() is None
     nav.install(p, fixture, payload)
     assert_tone(p, 'dark')
-    ui('trigger').click()
+    open_appearance(ui)
     ui('location-change').click()
     assert ui('latitude').input_value() == '69.65'
     ui('location-forget').click()
@@ -132,7 +140,7 @@ def clock_switches(p, fixture, payload):
     p.clock.install(time='2026-12-24T06:44:00+08:00')
     nav.install(p, fixture, payload)
     ui = lambda name: p.locator('#lv-' + name)
-    ui('trigger').click()
+    open_appearance(ui)
     ui('tone-solar').click()
     ui('city').fill('福州市')
     ui('city').press('Enter')
@@ -183,7 +191,7 @@ def device_location(p, fixture, payload):
         };
         window.answer=(result,index=tickets.length-1)=>b.finish(tickets[index].id,result);
     }""")
-    ui('trigger').click()
+    open_appearance(ui)
     ui('tone-light').click()
     ui('tone-solar').click()
     assert p.evaluate('tickets.length') == 0
@@ -229,7 +237,7 @@ def device_location(p, fixture, payload):
     assert '定位地点' in p.locator('.skyline').inner_text()
     p.evaluate(CLEAN)
     nav.install(p,fixture,payload)
-    ui('trigger').click()
+    open_appearance(ui)
     assert '定位地点' in p.locator('.skyline').inner_text()
     ui('location-change').click()
     ui('location-forget').click()
@@ -244,7 +252,7 @@ def device_location(p, fixture, payload):
 def storage(p, fixture, payload):
     nav.install(p, fixture, payload)
     ui = lambda name: p.locator('#lv-' + name)
-    ui('trigger').click()
+    open_appearance(ui)
     def external(value):
         p.evaluate("""([key,value])=>{
             if(value) localStorage.setItem(key,value);else localStorage.clear();

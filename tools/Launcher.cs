@@ -1,5 +1,5 @@
-// Windows x64 portable entry. Runs the same on-disk Desktop.ps1 as the
-// normal shortcut, with no downloaded code, elevation or policy override.
+// Windows x64 portable package verification and WPF dialogs. The standard
+// path uses Desktop.ps1. A blocked script can offer native workspace mode.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -25,7 +25,8 @@ using System.Windows.Threading;
 namespace LeafVein {
     internal static class Launcher {
         static readonly Assembly Self = typeof(Launcher).Assembly;
-        const string ZipHelp = "可改用 ZIP 版。右键压缩包选「全部解压」，解压到本机路径较短的新文件夹，再双击 Start.cmd。";
+        static readonly bool Portable = Self.GetManifestResourceInfo("LeafVein.zip") == null;
+        const string ZipHelp = "请右键 ZIP 选「全部解压」，解压到本机路径较短的新文件夹，再双击 Start.cmd。";
         static string Digest(Stream stream) {
             using (var sha = SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
@@ -33,7 +34,7 @@ namespace LeafVein {
 
         // Package files are immutable. Project preferences, login and logs
         // belong outside the package and are never touched by this wrapper.
-        static void CheckPath(string path) {
+        internal static void CheckPath(string path) {
             var root = Path.GetPathRoot(path);
             if (path.Length > 245 || String.IsNullOrEmpty(root) || root.Length != 3 || new DriveInfo(root).DriveType != DriveType.Fixed)
                 throw new IOException("请使用本机固定磁盘上较短的用户目录。\n" + ZipHelp);
@@ -54,10 +55,14 @@ namespace LeafVein {
             int seen = 0;
             while (dirs.Count > 0) {
                 foreach (var file in Directory.EnumerateFileSystemEntries(dirs.Pop())) {
+                    if (file.Length > 245) throw new IOException("程序目录过长。\n" + ZipHelp);
                     var attr = File.GetAttributes(file);
                     if ((attr & FileAttributes.ReparsePoint) != 0)
                         throw new InvalidDataException("程序目录含有链接。");
                     if ((attr & FileAttributes.Directory) != 0) { dirs.Push(file); continue; }
+                    // The portable launcher cannot include its own digest in its resources.
+                    // The outer EXE still verifies it against the embedded ZIP index.
+                    if (Portable && String.Equals(file, Self.Location, StringComparison.OrdinalIgnoreCase)) continue;
                     var name = file.Substring(folder.Length + 1).Replace('\\', '/');
                     string expected;
                     if (!files.TryGetValue(name, out expected))
@@ -90,6 +95,14 @@ namespace LeafVein {
             }
             if (!files.ContainsKey("engine/Desktop.ps1") || !files.ContainsKey("Start.cmd"))
                 throw new InvalidDataException("未找到启动文件。");
+            if (Portable) {
+                CheckPath(Self.Location);
+                var folder = Path.GetDirectoryName(Self.Location);
+                try { Verify(folder, files); }
+                catch (InvalidDataException ex) { throw new IOException(ex.Message + "\n" + ZipHelp); }
+                progress(100);
+                return folder;
+            }
             var parent = Path.Combine(local, "LeafVein", "packages");
             var destination = Path.Combine(parent, package);
             CheckPath(destination);
@@ -189,6 +202,18 @@ namespace LeafVein {
 
         internal static string DecodeStderr(byte[] bytes) {
             if (bytes == null || bytes.Length == 0) return "";
+            // Windows PowerShell diagnostics may also arrive as UTF-16.
+            if (bytes.Length >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe)
+                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            if (bytes.Length >= 2 && bytes[0] == 0xfe && bytes[1] == 0xff)
+                return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            if (Array.IndexOf(bytes, (byte)0) >= 0) {
+                // For an unmarked stream only accept an unambiguous policy message.
+                foreach (var encoding in new [] { Encoding.Unicode, Encoding.BigEndianUnicode }) {
+                    var decoded = encoding.GetString(bytes);
+                    if (IsScriptPolicyFailure(decoded)) return decoded;
+                }
+            }
             int offset = 0;
             if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) offset = 3;
             int count = bytes.Length - offset;
@@ -226,11 +251,18 @@ namespace LeafVein {
             if (IsScriptPolicyFailure(stderr)) {
                 return "Windows 阻止了叶脉的启动脚本（退出码 " + exitCode + "）。\n\n"
                     + "请核对下载来源和发布页上的 SHA-256 校验值。\n"
+                    + "可在 Windows PowerShell 运行 Get-ExecutionPolicy -List 只读查看限制。\n"
                     + "请勿降低系统安全策略。脚本受限时，请联系设备管理员。\n\n只想预览排版，可以打开下方目录中的 Studio.html。\n"
                     + dir;
             }
             var summary = SummarizeStderr(stderr);
             var detail = summary.Length > 0 ? ("\n" + summary) : "";
+            if (exitCode == 1) {
+                return "叶脉启动脚本未正常完成（退出码 1）。" + detail + "\n\n"
+                    + "可在下方目录双击 Start.cmd 查看完整提示。\n"
+                    + "若提示禁止运行脚本或要求数字签名，请在 Windows PowerShell 运行 Get-ExecutionPolicy -List 查看限制。请勿降低系统安全策略。\n\n"
+                    + dir;
+            }
             return "叶脉启动脚本未正常完成（退出码 " + exitCode + "）。" + detail + "\n\n"
                 + "请确认已安装支持 Codex 的微软商店版 ChatGPT。若它仍在运行，先保存工作，再从系统托盘右键 ChatGPT 选择「退出」。\n"
                 + "双击下方目录中的 Start.cmd，可查看完整终端提示。\n\n"
@@ -338,7 +370,7 @@ namespace LeafVein {
             finally { timer.Stop(); }
         }
 
-        static string PrepareWithProgress(string local) {
+        internal static string PrepareWithProgress(string local) {
             int progress = -1;
             var task = Task.Run(() => Prepare(local, n => Interlocked.Exchange(ref progress, n)));
             bool open = ((IAsyncResult)task).AsyncWaitHandle.WaitOne(350) ||
@@ -389,7 +421,12 @@ namespace LeafVein {
                         errTask.Wait(1500);
                         byte[] errBytes;
                         lock (errLock) { errBytes = errStream.ToArray(); }
-                        throw new IOException(DiagnoseLaunchFailure(proc.ExitCode, DecodeStderr(errBytes), dir));
+                        var details = DecodeStderr(errBytes);
+                        if (IsScriptPolicyFailure(details)) {
+                            WorkspaceEntry.OpenLimited(dir, local);
+                            return 0;
+                        }
+                        throw new IOException(DiagnoseLaunchFailure(proc.ExitCode, details, dir));
                     }
                 } catch (Exception ex) {
                     Notice("叶脉启动未完成", ex.Message, false).ShowDialog();

@@ -105,7 +105,7 @@ export function buildThemeHealth({ lint, voices, slots }) {
     completeVoiceCount: Array.isArray(voices?.complete) ? voices.complete.length : 0,
     approvalVoiceCount: Array.isArray(voices?.approval) ? voices.approval.length : 0,
     slotCount: slots.slots?.length || 1,
-    version: '三语版 β3'
+    version: '三语版 β4'
   };
 }
 
@@ -128,6 +128,7 @@ export async function loadPrint(root, meter, image) {
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
   return template.replace(token, () => [
     'const leafVeinMeter = ' + Boolean(meter) + ';',
+    'const leafWorkspaceLimited = ' + (process.env.LEAFVEIN_WORKSPACE_LIMITED==='1') + ';',
     'const leafCompletionVoices = ' + JSON.stringify(voices) + ';',
     'const leafThemeSlots = ' + JSON.stringify(slots) + ';',
     'const leafThemeHealth = ' + JSON.stringify(health) + ';',

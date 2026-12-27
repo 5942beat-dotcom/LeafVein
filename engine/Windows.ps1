@@ -356,7 +356,8 @@ function Start-DreamSkinDetachedNodeDaemon {
     [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$ArgumentList,
     [Parameter(Mandatory = $true)][string]$StdoutPath,
     [Parameter(Mandatory = $true)][string]$StderrPath,
-    [ValidateRange(1000, 60000)][int]$BootstrapTimeoutMilliseconds = 15000
+    [ValidateRange(1000, 60000)][int]$BootstrapTimeoutMilliseconds = 15000,
+    [string]$EarlyExitMessage
   )
   Clear-DreamSkinStandardHandleInheritance
 
@@ -412,6 +413,7 @@ function Start-DreamSkinDetachedNodeDaemon {
     if ($null -eq $daemon) { Start-Sleep -Milliseconds 200 }
   }
   if ($null -eq $daemon) {
+    if($EarlyExitMessage){throw $EarlyExitMessage}
     throw "The Dream Skin daemon exited immediately after being spawned (pid $($daemonResult.pid)). See $StderrPath"
   }
   return $daemon

@@ -40,7 +40,9 @@ function Invoke-LeafShortcutSelection($Form){
     $verb=$state.actions[$item.Action]
     $lines=@($state.detail.Text,'','快捷方式位置',$item.Path)
     if($item.Action -in 'Create','Replace'){
-      $lines+=@('','启动脚本',(Get-LeafLinkTarget $state.context).Entry)
+      $entry=(Get-LeafLinkTarget $state.context).Entry
+      $label=if([IO.Path]::GetExtension($entry) -eq '.exe'){'启动程序'}else{'启动脚本'}
+      $lines+=@('',$label,$entry)
     }
     $answer=Show-LeafNotice -Owner $Form -Heading "确认$verb？" -Text ($lines -join [Environment]::NewLine) -Confirm $verb -Kind Warning
     if($answer -cne 'Yes'){return}

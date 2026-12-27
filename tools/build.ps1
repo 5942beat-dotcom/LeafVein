@@ -11,7 +11,7 @@ param(
   [string]$Whispers,
   [string]$CompletionAudio,
   [switch]$OneClick,
-  [string]$Version='0.4.0-beta.3'
+  [string]$Version='0.4.0-beta.4'
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -121,6 +121,7 @@ $manifest=@(
   'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
   'themes/dark/theme.css','themes/dark/codex-theme.txt'
 )
+$manifest+='engine/scripts/workspace-entry.mjs'
 $editionDocs=@('README.md','SECURITY.md','THIRD_PARTY_NOTICES.md','快速开始.txt','docs/guide.md')
 $overlay=@()
 if($Edition -ne 'Japanese'){
@@ -151,6 +152,7 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
 }
 foreach($file in $manifest){
   $base=if($file -in $overlay){Join-Path $root "editions/$Edition"}else{$root}
+  if($file -eq 'Start.cmd'){$base=$PSScriptRoot}
   Copy-LeafFile (Join-Path $base $file) $file
 }
 foreach($file in ($alerts.Keys | Sort-Object)){
@@ -184,10 +186,13 @@ Copy-LeafFile (Get-Item -LiteralPath $Night).FullName 'themes/dark/background.pn
 if($LASTEXITCODE){throw 'Studio build failed.'}
 $index=Join-Path $target 'Studio.html'
 [IO.File]::Copy((Join-Path $dir 'Studio.html'),$index,$false)
+$manifest+=@('runtime/node.exe','themes/background.png','themes/dark/background.png','Studio.html')
+& (Join-Path $PSScriptRoot 'build-launcher.ps1') -Folder $dir -Files $manifest
+$manifest+='LeafVein.exe'
 # Write one directory, forward-slash paths and a fixed timestamp on every host.
 $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
 try {
-  foreach($entry in $manifest+@('runtime/node.exe','themes/background.png','themes/dark/background.png','Studio.html')){
+  foreach($entry in $manifest){
     $item=$archive.CreateEntry("$buildName/$entry",[IO.Compression.CompressionLevel]::Optimal)
     $item.LastWriteTime=[DateTimeOffset]::new(2026,12,24,0,0,0,[TimeSpan]::Zero)
     $sourceStream=[IO.File]::OpenRead((Join-Path $dir $entry))
