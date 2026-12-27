@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {promises as fs} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import {usageSnapshot,makeUsageMonitor,readUsage} from '../engine/scripts/rl09-limits.mjs';
 
@@ -97,4 +100,41 @@ test('a speed-only page never starts a quota lookup, and can rejoin a fresh cach
  assert.equal(calls,1);assert.equal(paints,2);
  at=null;await tick(sessions,now+240000);
  assert.equal(calls,1);
+});
+
+test('quota retries only a denied launch with an identical desktop CLI',async()=>{
+ const local=await fs.mkdtemp(path.join(os.tmpdir(),'leafvein-usage-'));
+ const previous=process.env.LOCALAPPDATA;
+ try{
+   process.env.LOCALAPPDATA=local;
+   const cli=path.join(local,'codex.exe');
+   const bin=path.join(local,'OpenAI','Codex','bin');
+   const copy=path.join(bin,'0123456789abcdef','codex.exe');
+   await fs.mkdir(path.dirname(copy),{recursive:true});
+   await fs.writeFile(cli,'verified');
+   await fs.writeFile(copy,'modified');
+   let calls=[],code='EPERM';
+   const query=async file=>{
+     calls.push(file);
+     if(file===cli)throw Object.assign(new Error('launch failed'),{code});
+     return usageSnapshot({rateLimits:{primary:five,secondary:week}},now);
+   };
+   await assert.rejects(readUsage(cli,undefined,query),{code:'EPERM'});
+   assert.deepEqual(calls,[cli]);
+   await fs.copyFile(cli,copy);
+   for(code of ['EPERM','EACCES']){
+     calls=[];
+     const result=await readUsage(cli,undefined,query);
+     assert.deepEqual(calls,[cli,copy]);
+     assert.equal(result.five.remaining,57);
+     assert.equal(result.week.remaining,18);
+   }
+   calls=[];code='ENOENT';
+   await assert.rejects(readUsage(cli,undefined,query),{code:'ENOENT'});
+   assert.deepEqual(calls,[cli]);
+ }finally{
+   if(previous===undefined)delete process.env.LOCALAPPDATA;
+   else process.env.LOCALAPPDATA=previous;
+   await fs.rm(local,{recursive:true,force:true});
+ }
 });

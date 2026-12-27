@@ -3,6 +3,31 @@
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
 import path from "node:path";
+import {createHash} from "node:crypto";
+import {createReadStream,promises as fs} from "node:fs";
+
+// Only retry a denied launch with a byte-identical desktop CLI.
+async function digest(file,signal) {
+  const hash=createHash("sha256");
+  for await(const block of createReadStream(file,{signal,highWaterMark:1024*1024})) hash.update(block);
+  return hash.digest("hex");
+}
+async function desktopCopy(cli,signal) {
+  const local=process.env.LOCALAPPDATA;
+  if(!local||!path.isAbsolute(local))return;
+  const root=path.join(local,"OpenAI","Codex","bin");
+  const original=await fs.stat(cli);
+  const expected=await digest(cli,signal);
+  for(const dir of await fs.readdir(root,{withFileTypes:true})){
+    signal?.throwIfAborted();
+    if(!dir.isDirectory()||!/^[a-f0-9]{16}$/i.test(dir.name))continue;
+    const file=path.join(root,dir.name,"codex.exe");
+    try {
+      const info=await fs.lstat(file);
+      if(info.isFile()&&info.size===original.size&&await digest(file,signal)===expected)return file;
+    } catch {signal?.throwIfAborted()}
+  }
+}
 
 export function usageSnapshot(reply, at=Date.now()) {
   const buckets=reply?.rateLimitsByLimitId;
@@ -18,7 +43,17 @@ export function usageSnapshot(reply, at=Date.now()) {
   return {status:bucket?"ready":"unavailable",at,five:windowFor(300),week:windowFor(10080)};
 }
 
-export function readUsage(cli,signal) {
+export async function readUsage(cli,signal,query=queryUsage) {
+  try{return await query(cli,signal)}
+  catch(error){
+    if(!["EPERM","EACCES"].includes(error.code)||signal?.aborted)throw error;
+    const copy=await desktopCopy(cli,signal);
+    if(!copy)throw error;
+    return query(copy,signal);
+  }
+}
+
+function queryUsage(cli,signal) {
   // A fresh stdio connection on each refresh keeps no auxiliary service or auth cache.
   return new Promise((resolve,reject)=>{
     signal?.throwIfAborted();
@@ -31,17 +66,17 @@ export function readUsage(cli,signal) {
     const abort=()=>finish(null);
     signal?.addEventListener("abort",abort,{once:true});
     let teardown;
-    function finish(value){
+    function finish(value,error){
       if(settled)return;
       settled=true;
       signal?.removeEventListener("abort",abort);
       clearTimeout(timeout);
       lines.close();
       child.stdin.end();
-      if(child.exitCode===null)teardown=setTimeout(()=>{if(child.exitCode===null)child.kill()},2000);
-      if(value)resolve(value);else reject(new Error("Usage not available"));
+      if(child.pid&&child.exitCode===null)teardown=setTimeout(()=>{if(child.exitCode===null)child.kill()},2000);
+      if(value)resolve(value);else reject(error??new Error("Usage not available"));
     }
-    child.once("error",()=>finish(null));
+    child.once("error",error=>finish(null,error));
     child.once("close",()=>{finish(null);clearTimeout(teardown)});
     child.stdin.on("error",()=>finish(null));
     child.stdout.on("error",()=>finish(null));
