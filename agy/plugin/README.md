@@ -1,4 +1,4 @@
-# 晨露 · 莱茵生命 1.4.7
+# 晨露 · 莱茵生命 1.0.0
 
 Windows x64 · Google Antigravity 桌面应用 · 缪尔赛思三语本机版
 

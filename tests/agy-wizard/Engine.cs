@@ -49,8 +49,8 @@ partial class Tests {
         }
     }
     static void RunEngine() {
-        var fx=Expected("Effects.zip","3ebfa624f5b6bfdf5870bf99f6647031b8c1043af940d7373b24b481cf79b5a0",28);
-        var voice=Expected("Voice.zip","e815528a0cdb128e638b8031a19434e621f5e1f04cd87d8cd18c4c4683f37edb",43);
+        var fx=Expected("Effects.zip","7d645459f0c3f16a6fbf78b80d517b3abeb23bbe9a8b016a49ad63012e3fd26a",28);
+        var voice=Expected("Voice.zip","93e7335fa0a2e5f25e6c07a7ce6695d553002aed68e4bff028ed94b67c3aeeec",43);
         Passed("both embedded ZIP hashes and independent file lists");
         Home("中文 空格 & [试用]");
         const string data=@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\";
@@ -126,12 +126,18 @@ partial class Tests {
         Passed("pure to voice, no mixed files, private data, other plugin and shortcut unchanged");
         var side=Path.Combine(target,@"sidecars\opening\sidecar.json");
         foreach(var f in new[]{meta,side}){
-            File.WriteAllText(f,File.ReadAllText(f).Replace("1.4.7","1.4.8"));
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.0","1.0.1"));
         }
         var newer=Map(target);
         Expect("I04",()=>engine.Examine(Edition.Effects));
         Ensure(Matches(Map(target),newer),"downgraded");Passed("no downgrade");
-        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.4.7\"}");
+        foreach(var f in new[]{meta,side})
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.1","1.4.7"));
+        var unverified=Map(target);
+        Expect("I04",()=>engine.Examine(Edition.Voice));
+        Ensure(Matches(Map(target),unverified),"misidentified unverified 1.4.7");
+        Passed("a higher number alone does not prove a legacy build");
+        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.0.0\"}");
         Expect("P07",()=>engine.Examine(Edition.Effects));
         File.WriteAllText(meta,"{");
         Expect("P07",()=>engine.Examine(Edition.Voice));
@@ -161,13 +167,15 @@ partial class Tests {
     }
     static void RunUpgrade() {
         foreach(var fixture in new[]{
-            new[]{ "1.4.6","82f332e6bad474e21943b3d7d3fcba08b549e1d807bf364b4a08e8930fbab774" },
-            new[]{ "1.4.7","120229055644706e10085fc7026d2d620f6a3a984088df1f3f0a02fb153206e2" }
+            new[]{ "1.4.6","82f332e6bad474e21943b3d7d3fcba08b549e1d807bf364b4a08e8930fbab774","DEW_LOCAL_146" },
+            new[]{ "1.4.7","120229055644706e10085fc7026d2d620f6a3a984088df1f3f0a02fb153206e2","DEW_LOCAL_147" },
+            new[]{ "1.4.7","e815528a0cdb128e638b8031a19434e621f5e1f04cd87d8cd18c4c4683f37edb","DEW_PUBLIC_VOICE" },
+            new[]{ "1.4.7","3ebfa624f5b6bfdf5870bf99f6647031b8c1043af940d7373b24b481cf79b5a0","DEW_PUBLIC_FX" }
         }){
-            string source=Environment.GetEnvironmentVariable("DEW_LOCAL_"+fixture[0].Replace(".",""));
-            if(String.IsNullOrEmpty(source)){Console.WriteLine("SKIP optional local archive "+fixture[0]);continue;}
+            string source=Environment.GetEnvironmentVariable(fixture[2]);
+            if(String.IsNullOrEmpty(source)){Console.WriteLine("SKIP optional archive "+fixture[2]);continue;}
             Ensure(Hash(source)==fixture[1],"fixture hash");
-            Home("old-"+fixture[0]);
+            Home("old-"+fixture[2]);
             using(var stream=File.OpenRead(source))
             using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
                 const string prefix="rhinelab-dew/";
@@ -181,10 +189,10 @@ partial class Tests {
             }
             var original=Map(target);
             var x=engine.Examine(Edition.Voice);
-            Ensure(x.Previous==fixture[0] && x.Replace && !x.Switching,"old version "+fixture[0]);
+            Ensure(x.Previous==fixture[0] && x.Replace && x.Migrating && !x.Switching,"old version "+fixture[0]);
             Installed(x);
             Ensure(Matches(Map(Copies().Single()),original) && engine.Examine(Edition.Voice).Same,"upgrade failed");
-            Passed("local "+fixture[0]+" ("+original.Count+" files) to beta.1 voice, original preserved");
+            Passed(fixture[2]+" ("+original.Count+" files) to stable voice, original preserved");
         }
     }
 }

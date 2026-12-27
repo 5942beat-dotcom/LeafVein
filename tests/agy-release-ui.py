@@ -72,7 +72,7 @@ def checkPages(b):
     assert spin(p,lambda:p.evaluate('film.readyState>=2&&!film.seeking'))
     snap(p,'preview')
     p.goto((ROOT/'Studio-AGY.html').as_uri())
-    proof(p.locator('#about .mono').inner_text().strip()=='1.4.7 β1','studio release label')
+    proof(p.locator('#about .mono').inner_text().strip()=='1.0.0','studio release label')
     p.locator('#about').click()
     notice=p.locator('#dialogBody pre').text_content()
     proof('LeafVein No Paid Redistribution License 1.0' in notice and 'MIT License' in notice and
@@ -120,14 +120,14 @@ def run(b):
          'ANTIGRAVITY_EXECUTABLE_DATA_DIR':str(data)}
     side=plugin/'sidecars/opening'
     args=obj(side/'sidecar.json')
-    assert args['command']=='node' and args['args']==['--no-warnings','main.mjs','1.4.7']
+    assert args['command']=='node' and args['args']==['--no-warnings','main.mjs','1.0.0']
     assert work.parent==Path(tempfile.gettempdir()).resolve() and app.is_relative_to(work)
     worker=subprocess.Popen(['node',*args['args']],cwd=side,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         proof(spin(p,lambda:obj(state).get('phase')=='ready'), 'sidecar panel ready')
         st=obj(state)
         result['status']={k:st.get(k) for k in ['version','voice','mode','phase','complete','approval']}
-        proof(st['pid']==worker.pid and st['version']=='1.4.7' and st['voice']=='ja' and st['mode']=='short','actual plugin PID and defaults')
+        proof(st['pid']==worker.pid and st['version']=='1.0.0' and st['voice']=='ja' and st['mode']=='short','actual plugin PID and defaults')
         proof((st['complete'],st['approval'])==((0,0) if FX else (2,1)), 'edition selection and private clip policy')
         p.wait_for_function('paper()?.state?.().connected')
         snap(p,'desktop')

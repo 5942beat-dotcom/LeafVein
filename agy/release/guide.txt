@@ -1,8 +1,11 @@
-晨露 Morning Dew 1.4.7 β1  /  {{EDITION}}
+晨露 Morning Dew 1.0.0  /  {{EDITION}}
 Windows x64  ·  Google Antigravity 桌面版 2.43.1  ·  非官方同人
 
 {{FEATURES}}
 {{SWITCH}}
+
+从旧版迁移
+正式版从 1.0.0 开始编号。安装前先完全退出 AGY。已核实的旧版会先备份再换成所选版本，设置和壁纸继续保留。若提示已装版本更新，请先核对安装来源，不要直接删除插件目录。回退请使用本包 Restore.cmd，确认备份可信后再操作。
 
 开始使用
 1. 安装包二选一。文件名带 -Voice 的是三语版，不带的是纯音效版。用 PowerShell 的 Get-FileHash 核对 ZIP 的 SHA-256，用记事本打开从同一发布页下载的 SHA256SUMS，核对同名文件的摘要。全部解压到新的本地文件夹。请勿把两版解压到一起。只看短片可打开「开屏预览.html」，只做壁纸可打开 Studio-AGY.html。

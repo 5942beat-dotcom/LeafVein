@@ -85,8 +85,8 @@ function Read-DewPlugin([string]$dir) {
 function Read-DewPackage {
     $meta=Read-DewObject (Join-Path $base 'files.json')
     if($meta.product -isnot [string] -or $meta.version -isnot [string] -or $meta.edition -isnot [string] -or
-       $meta.product -cne $id -or $meta.version -cne '1.4.7' -or $meta.edition -cnotin @('Trilingual','Effects')){
-        throw '请使用完整的晨露 1.4.7 β1 Windows 安装包。'
+       $meta.product -cne $id -or $meta.version -cne '1.0.0' -or $meta.edition -cnotin @('Trilingual','Effects')){
+        throw '请使用完整的晨露 1.0.0 Windows 安装包。'
     }
     foreach($item in $meta.tools.PSObject.Properties){
         if($item.Name -cnotmatch '^(tools/[a-z]+\.ps1|[A-Za-z]+\.cmd|Studio-AGY\.html|开屏预览\.html|从这里开始\.html|使用说明\.txt)$'){
@@ -101,12 +101,28 @@ function Read-DewPackage {
     Assert-DewMap (Get-DewMap $package) $meta.files
     return $meta
 }
+# Only reviewed pre-1.0 sidecars may cross the release numbering reset.
+function Test-DewLegacy([string]$version,$files) {
+    $entry=$files['sidecars/opening/main.mjs']
+    switch -Exact ($version) {
+        '1.4.6' { return $entry -eq '83b5ff304fef45fc36ac42fc5e26ee649d0984f31d22121bb8e48998a6504564' }
+        '1.4.7' { return $entry -in @(
+            '04506fe2e8cce45faf08d9bad2219e5ec04051cfb77d558fd4562a726a7f8a95',
+            '9ecd264a11183ad89be94a60d6443aaca24ed4134755564eb862cf2fdc9bc009'
+        ) }
+        default { return $false }
+    }
+}
 function Get-DewSlots {
     Get-ChildItem -LiteralPath $history -Directory -Force | Where-Object {$_.Name -cmatch '^\d{8}-\d{6}-\d{7}-[0-9a-f]{8}$'} | Sort-Object Name -Descending
 }
-function Save-DewSnapshot([string]$from,[string]$reason) {
+function Save-DewSnapshot([string]$from,[string]$reason,$reviewed) {
     $p=Read-DewPlugin $from
     $map=Get-DewMap $from
+    if($null -ne $reviewed -and ($map.PSBase.Count -ne $reviewed.PSBase.Count -or
+        @($reviewed.PSBase.Keys | Where-Object { $reviewed[$_] -ne $map[$_] }).Count -gt 0)){
+        throw '安装检查后原目录已变化，已保留当前文件。请重新检查。'
+    }
     # Keep restore order monotonic across a clock or timezone change.
     Assert-DewDirectory $history -Create
     $stamp=[datetime]::UtcNow
@@ -178,7 +194,7 @@ function Invoke-DewSetup {
     $info=Get-DewEnvironment
     $label=if($meta.edition -eq 'Trilingual'){'三语版'}else{'音效版'}
     Write-Host ''
-    Write-Host "  晨露   /   Morning Dew     1.4.7 β1     $label" -ForegroundColor Cyan
+    Write-Host "  晨露   /   Morning Dew     1.0.0     $label" -ForegroundColor Cyan
     Write-Host "  Windows x64   ·   Google Antigravity   ·   非官方同人"
     Write-Host ''
     if(!$info.X64){throw '需要 Windows x64。'}
@@ -211,7 +227,10 @@ function Invoke-DewSetup {
         $same=$active.version -ceq $meta.version -and ($active.displayName -ceq $meta.label -or
             $installedFiles['sidecars/opening/bridge.mjs'] -eq $meta.files.'sidecars/opening/bridge.mjs' -or
             $installedFiles['panel.js'] -eq $meta.files.'panel.js')
-        if($same){
+        if([version]$active.version -gt [version]$meta.version){
+            if(!(Test-DewLegacy $active.version $installedFiles)){throw '检测到更高版本，已保留。请使用匹配版本的安装包。'}
+            Write-Host '  已识别早期版本。安装正式版时将备份旧插件，保留设置和壁纸。'
+        }elseif($same){
             Assert-DewMap $installedFiles $meta.files
             Write-Host '  已安装文件与此包一致。' -ForegroundColor Green
         }else{Write-Host '  已安装内容与此包不同，仅检查了插件标识和启动项。请用对应版本核对文件。'}
@@ -231,9 +250,13 @@ function Invoke-DewSetup {
     }
     if($Action -eq 'Uninstall' -and !$exists){Write-Host '  未发现已安装的晨露。';return}
     if($Action -eq 'Restore'){$restore=Read-DewBackup;$source=$restore.Path;$expected=$restore.Files}
+    $old=$null
     if($Action -eq 'Install' -and $exists){
-        if([version]$active.version -gt [version]$meta.version){throw '检测到更高版本，已保留。请使用匹配版本的安装包。'}
         $old=Get-DewMap $target
+        if([version]$active.version -gt [version]$meta.version){
+            if(!(Test-DewLegacy $active.version $old)){throw '检测到更高版本，已保留。请使用匹配版本的安装包。'}
+            Write-Host '  正式版从 1.0.0 开始编号。将先备份旧插件，保留设置和壁纸。'
+        }
         if($old.PSBase.Count -eq @($meta.files.PSObject.Properties).Count -and
             @($old.PSBase.Keys|Where-Object {$old[$_] -ne $meta.files.$_}).Count -eq 0){
             Write-Host '  已经安装相同版本，文件全部一致。请用 Start.cmd 或已有调试入口启动，在工作区按 Alt + Shift + D。';return
@@ -259,7 +282,7 @@ function Invoke-DewSetup {
         Assert-DewDirectory $plugins -Create
         if((Get-DewEnvironment -Fast).Running){throw '发现 Antigravity 正在运行，请退出后重试。'}
         if($Action -eq 'Install'){Assert-DewMap (Get-DewMap $stage) $expected}
-        if($exists){$backup=Save-DewSnapshot $target $Action}
+        if($exists){$backup=Save-DewSnapshot $target $Action $old}
         if($Action -eq 'Uninstall'){
             Write-Host '  已卸载晨露。设置和自定义壁纸仍在，双击 Restore.cmd 可恢复。' -ForegroundColor Green
         }else{

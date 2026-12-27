@@ -33,6 +33,7 @@ namespace MorningDew {
         public string Previous => Old==null ? "尚未安装" : Old.ToString();
         public bool Same => Original!=null && Files.Same(Original,Source.Map);
         public bool Replace => Original!=null && !Same;
+        public bool Migrating => Old!=null && Old>Version.Parse(Files.Release);
         public bool Switching => Replace && Old.ToString()==Files.Release &&
             Original.ContainsKey("media/zh/full.mp4")!=Source.Map.ContainsKey("media/zh/full.mp4");
         public long Space => (Source.Bytes+1048575L)/1048576L;
@@ -63,14 +64,26 @@ namespace MorningDew {
         internal static Problem Busy() => new Problem("H02","Antigravity 仍在运行","先保存工作，右键单击系统托盘中的 Antigravity 图标并退出，再重新检查。向导不会关闭任何窗口。");
         private static Problem Changed() => new Problem("I03","检查后安装状态有变化","当前操作已停止。请重新检查版本和文件，再确认是否继续。");
         private void EnsureIdle() { if(desktop.Busy())throw Busy(); }
+        // Pre-1.0 builds shipped higher numbers. Match the reviewed entry point,
+        // never a version range that could also contain a future stable release.
+        private static bool Legacy(Version version, Manifest map) {
+            if(!map.TryGetValue("sidecars/opening/main.mjs",out var digest)) return false;
+            switch(version.ToString()) {
+                case "1.4.6": return digest=="83b5ff304fef45fc36ac42fc5e26ee649d0984f31d22121bb8e48998a6504564";
+                case "1.4.7": return digest=="04506fe2e8cce45faf08d9bad2219e5ec04051cfb77d558fd4562a726a7f8a95" ||
+                                      digest=="9ecd264a11183ad89be94a60d6443aaca24ed4134755564eb862cf2fdc9bc009";
+                default: return false;
+            }
+        }
         private Manifest Installed(out Version version) {
             version=null;
             if(!Files.Folder(home))throw Files.Unsafe();
             if(!Files.Folder(target))return null;
             version=Files.Plugin(target);
-            if(version>Version.Parse(Files.Release))
+            var map=Files.HashTree(target);
+            if(version>Version.Parse(Files.Release) && !Legacy(version,map))
                 throw new Problem("I04","已装版本更新","已保留较新版本的晨露。请使用与其匹配的安装包。");
-            return Files.HashTree(target);
+            return map;
         }
         private void CheckBeforeWrite(Review item) {
             Files.Folder(history);

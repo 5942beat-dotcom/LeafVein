@@ -37,7 +37,7 @@ namespace MorningDew {
         public Wizard(Installer engine,WindowsDesktop desktop=null) {
             this.engine=engine;
             physical=desktop;
-            Title="晨露 · Antigravity 安装向导　／　1.4.7 β1";
+            Title="晨露 · Antigravity 安装向导　／　1.0.0";
             FontFamily=new FontFamily(UI);FontSize=15;
             TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
             UseLayoutRounding=true;SnapsToDevicePixels=true;
@@ -69,7 +69,7 @@ namespace MorningDew {
             head.Put(markbox);
             product.Put(Line(1,24,"#AFB2A6").Gap(24,0,22));
             product.Put(T("晨露  ·  Antigravity",15,Ink,true));
-            product.Put(T("1.4.7 β1",15,Muted,true,Mono).Gap(15));
+            product.Put(T("1.0.0",15,Muted,true,Mono).Gap(15));
             head.Put(product,1);
             help.Click+=(o,e)=>Help();
             AutomationProperties.SetAutomationId(help,"Help");
@@ -215,8 +215,9 @@ namespace MorningDew {
         void DisplayCheck() {
             var x=review;var host=x.Host;var issue=host.Issue;
             if(issue==null && host.Running && !x.Same)issue=Installer.Busy();
-            string main=issue!=null?issue.Message:x.Same?"已安装相同版本":x.Switching?"可以切换版本":x.Replace?"已找到现有副本":"可以安装";
+            string main=issue!=null?issue.Message:x.Same?"已安装相同版本":x.Migrating?"可以迁移到正式版":x.Switching?"可以切换版本":x.Replace?"已找到现有副本":"可以安装";
             string lead=issue!=null?issue.Remedy:x.Same?"已装插件与所选版本完全一致，无需重复安装。":
+                x.Migrating?"正式版从 1.0.0 开始编号。先备份旧插件，保留设置和壁纸。":
                 x.Switching?"仅保留所选版本生效。旧版将先备份，壁纸与设置保留。":
                 x.Replace?"已装文件与本包有差异。继续后先备份原目录，再安装所选版本。":
                 "下一步将写入插件目录。安装不会启动 Antigravity。";

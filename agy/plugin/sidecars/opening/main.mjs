@@ -9,10 +9,10 @@ import {usageReader} from './usage.mjs'
 const previewOnly = process.argv.includes('--verify-once')
 const version = JSON.parse(read('plugin.json')).version
 // On a sidecar-only reload the running AGY supervisor can retain its old argv.
-// Accept that one upgrade only if both installed manifests agree.
+// During a legacy reload, both installed manifests must agree on the new release.
 if(process.argv[2]&&!previewOnly&&process.argv[2]!==version){
   const installed=JSON.parse(read('sidecars/opening/sidecar.json'))
-  if(process.argv[2]!=='1.4.6'||version!=='1.4.7'||installed.command!=='node'||
+  if(!['1.4.6','1.4.7'].includes(process.argv[2])||version!=='1.0.0'||installed.command!=='node'||
     JSON.stringify(installed.args)!==JSON.stringify(['--no-warnings','main.mjs',version]))
     throw Error('Mismatched plugin version')
 }

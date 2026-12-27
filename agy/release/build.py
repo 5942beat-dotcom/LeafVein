@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Build two local Windows beta ZIPs from pinned, separately supplied media."""
+"""Build two Windows release ZIPs from pinned, separately supplied media."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -12,8 +12,8 @@ from pathlib import Path
 RELEASE = Path(__file__).resolve().parent
 AGY = RELEASE.parent
 ID = 'rhinelab-dew'
-VERSION = '1.4.7'
-BETA = 'MorningDew-1.4.7-beta.1'
+VERSION = json.loads((AGY/'plugin/plugin.json').read_text('utf-8-sig'))['version']
+PACKAGE = 'MorningDew-'+VERSION
 STUDIO = 'Studio-AGY.html'
 PINS = {
     'short.mp4': '61dbdb5c83fa8c1f52bd9580e308d234260f6b2dee5a4b7ddaafec6644cd34bd',
@@ -56,7 +56,7 @@ def project_license():
 def offline_studio(source):
     # Only the About badge and license text change. Preserve the full earlier notices.
     text=single(source.decode('utf8'),'<span class="mono">0.3.0 β</span>',
-                '<span class="mono">'+VERSION+' β1</span>')
+                '<span class="mono">'+VERSION+'</span>')
     key='"notices":'
     if text.count(key)!=1:
         raise ValueError('Expected one Studio credits field')
@@ -64,12 +64,12 @@ def offline_studio(source):
     original,length=json.JSONDecoder().raw_decode(text[pos:])
     if not isinstance(original,str) or 'MIT License' not in original:
         raise ValueError('Missing original Studio notices')
-    scope=('晨露离线工坊 1.4.7 β1 · agy-v1.4.7-beta.1\n\n'
+    scope=(f'晨露离线工坊 {VERSION} · agy-v{VERSION}\n\n'
            '新增并由项目方有权授权的发行文档与打包改动采用下列许可，允许正常商业工作，未经书面许可不得有偿再分发。'
            '原工坊代码、原 MIT 权利及第三方许可不变，历史许可和第三方声明附后。'
            '游戏角色、美术、标志、壁纸和导出的同人素材不随代码授权，使用和分享需自行核实权利。'
            '本工坊单文件不含 Google 客户端、Node 或语音。\n\n'
-           'https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.4.7-beta.1/THIRD_PARTY_NOTICES.md\n\n')
+           f'https://github.com/5942beat-dotcom/LeafVein/blob/agy-v{VERSION}/THIRD_PARTY_NOTICES.md\n\n')
     notices=scope+project_license()+'\n原工坊许可和历史版本声明\n\n'+original
     value=json.dumps(notices,ensure_ascii=False).replace('<',r'\u003c')
     return (text[:pos]+value+text[pos+length:]).encode('utf8')
@@ -153,7 +153,7 @@ def edition(common, fx, studio, effects):
         raise ValueError('Historical MIT notice changed')
     plugin['legal/leafvein-mit.txt']=legacy
     plugin['THIRD_PARTY_NOTICES.md']=(notice+'\n\n### 引用与署名\n\n'+credits.strip()+'\n').encode()
-    plugin['README.md']=('# 晨露 · Morning Dew 1.4.7 β1 · '+short+'\n\n'+guide+
+    plugin['README.md']=(f'# 晨露 · Morning Dew {VERSION} · '+short+'\n\n'+guide+
                          '\n\n[本版许可](LICENSE) · [素材与第三方说明](THIRD_PARTY_NOTICES.md)\n').encode()
     tools={STUDIO:studio,'开屏预览.html':flavor((RELEASE/'preview.html').read_text('utf8'),effects).encode(),
            '从这里开始.html':content('start.html').encode(),'使用说明.txt':guide.replace('\n','\r\n').encode('utf-8-sig')}
@@ -204,7 +204,7 @@ def main():
                               check=True,stdout=subprocess.PIPE)
         receipt=json.loads(result.stdout)
         if receipt.get('baseVersion')!=VERSION or receipt.get('version')!=VERSION or receipt.get('name')!=ID:
-            raise ValueError('Expected the reviewed 1.4.7 local asset set')
+            raise ValueError(f'Expected the reviewed {VERSION} local asset set')
         common={}
         # Read only the fixed entries chosen by the Node builder. Compare against its in-memory input.
         for name,expected in receipt['digests'].items():
@@ -220,7 +220,7 @@ def main():
         for effects in (False,True):
             entries=edition(common,fx,studio,effects)
             suffix = '' if effects else '-Voice'
-            archive(ready/(BETA+suffix+'-win-x64.zip'),entries)
+            archive(ready/(PACKAGE+suffix+'-win-x64.zip'),entries)
         (ready/STUDIO).write_bytes(studio)
         checks=''.join(sha(f.read_bytes())+'  '+f.name+'\n' for f in sorted(ready.iterdir()))
         (ready/'SHA256SUMS').write_text(checks,encoding='ascii',newline='\n')
