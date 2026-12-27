@@ -165,7 +165,7 @@ def edition(common, fx, studio, effects):
         raise ValueError('Review plugin file count '+str(len(plugin)))
     meta = dict(product=ID,version=VERSION,edition=lang,label=label,
                 files={k:sha(v) for k,v in sorted(plugin.items())},tools={k:sha(v) for k,v in sorted(tools.items())})
-    return lang,{**tools,'files.json':raw(meta),**{ID+'/'+k:v for k,v in plugin.items()}}
+    return {**tools,'files.json':raw(meta),**{ID+'/'+k:v for k,v in plugin.items()}}
 
 
 def archive(output,entries):
@@ -218,11 +218,12 @@ def main():
         ready=work/'out'
         ready.mkdir()
         for effects in (False,True):
-            lang,entries=edition(common,fx,studio,effects)
-            archive(ready/(BETA+'-'+lang+'-win-x64.zip'),entries)
+            entries=edition(common,fx,studio,effects)
+            suffix = '' if effects else '-Voice'
+            archive(ready/(BETA+suffix+'-win-x64.zip'),entries)
         (ready/STUDIO).write_bytes(studio)
         checks=''.join(sha(f.read_bytes())+'  '+f.name+'\n' for f in sorted(ready.iterdir()))
-        (ready/'SHA256SUMS.txt').write_text(checks,encoding='ascii',newline='\n')
+        (ready/'SHA256SUMS').write_text(checks,encoding='ascii',newline='\n')
         ready.rename(target)
         print(checks,end='')
 

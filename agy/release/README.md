@@ -14,10 +14,10 @@ Windows x64 · Google Antigravity 桌面版。发行分支为 platform/agy，标
 python -X utf8 -B agy/release/build.py $localPlugin $effectsMedia $studioFile $releaseDir
 ```
 
-程序先由 [插件构建器](../build.mjs) 限定源文件及素材，发布脚本再核对构建器返回的文件名和内存摘要。媒体摘要见 [本机素材表](../local-assets.sha256.json) 及 [build.py](build.py)。制包后回读 ZIP 内容，输出两个安装 ZIP、Studio-AGY.html 和 SHA256SUMS.txt。使用相同源文件字节和相同 Python、zlib 环境重建。ZIP 校验可查传输错误，不能代替可信的发布来源与代码签名。
+程序先由 [插件构建器](../build.mjs) 限定源文件及素材，发布脚本再核对构建器返回的文件名和内存摘要。媒体摘要见 [本机素材表](../local-assets.sha256.json) 及 [build.py](build.py)。制包后回读 ZIP 内容，输出两个安装 ZIP、Studio-AGY.html 和 SHA256SUMS。文件名与叶脉采用同一规则，只有三语版带 `-Voice`。为兼容原安装和用户设置，files.json 中的内部版别仍为 Trilingual 和 Effects。使用相同源文件字节和相同 Python、zlib 环境重建。ZIP 校验可查传输错误，不能代替可信的发布来源与代码签名。
 
-- Trilingual 提供中、日、英的 6 秒及 14 秒开屏、八句悄悄话和任务提示。新装默认日语。
-- Effects 移除影片人声、悄悄话录音与任务录音。保留开屏环境音、八句字幕和两种任务提示音。不会加载用户目录里的任务录音。
+- `MorningDew-1.4.7-beta.1-Voice-win-x64.zip` 提供中、日、英的 6 秒及 14 秒开屏、八句悄悄话和任务提示。新装默认日语。
+- `MorningDew-1.4.7-beta.1-win-x64.zip` 移除影片人声、悄悄话录音与任务录音。保留开屏环境音、八句字幕和两种任务提示音。不会加载用户目录里的任务录音。
 - 两版都预设 6 秒静音开屏，定时提醒和任务提醒由使用者主动开启。显示偏好共用，两版的声音开关和定时悄悄话开关分别保存。更早的插件重写设置可能使音效版开关恢复为默认值。若设置文件无法解析，在首次保存时保留原始字节为 settings.json.invalid-*。
 - [使用说明模板](guide.txt) 和 [首次使用页](start.html) 填入版本文案后随包交付。安装依赖 Windows PowerShell 5.1，脚本用 RemoteSigned 启动，不写全局执行策略。安装工具可离线工作，组织强制签名时请遵守本机策略。
 - Check 读取常见路径的产品与版本信息，不能证明用户已登录、宿主提供了 Node 或插件已在当前工作区显示。安装与卸载不强制存在宿主。版本不同时需在实际工作区检查适配结果。额度组件导入仅用于默认数据目录，独立提供的 Google CLI 1.6.4 Windows x64 要匹配校验值和 Google LLC 签名。

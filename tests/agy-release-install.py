@@ -27,9 +27,14 @@ def run():
     osenv.pop('ANTIGRAVITY_EXECUTABLE_DATA_DIR',None)
     mounts={}
     print(now(),'TEMP',work,flush=True)
-    for name in ('Trilingual','Effects'):
-        dist,=inputs.glob('*-'+name+'-win-x64.zip')
-        hashes=[line.split('  ',1) for line in (inputs/'SHA256SUMS.txt').read_text('ascii').splitlines()]
+    packages = {
+        'Trilingual': 'MorningDew-1.4.7-beta.1-Voice-win-x64.zip',
+        'Effects': 'MorningDew-1.4.7-beta.1-win-x64.zip',
+    }
+    hashes=[line.split('  ',1) for line in (inputs/'SHA256SUMS').read_text('ascii').splitlines()]
+    assert sorted(k for h,k in hashes)==sorted([*packages.values(), 'Studio-AGY.html'])
+    for name,filename in packages.items():
+        dist=inputs/filename
         assert [h for h,key in hashes if key==dist.name]==[digest(dist)],'Check package SHA-256'
         mounts[name]=work/(name+' 中文 (x64) & [1]')
         with zipfile.ZipFile(dist) as z:
@@ -37,6 +42,7 @@ def run():
                 raise ValueError('Invalid filenames')
             z.extractall(mounts[name])
         print(name,digest(dist),flush=True)
+        assert json.loads((mounts[name]/'files.json').read_text('utf8'))['edition']==name
         plugin=mounts[name]/'rhinelab-dew'
         license_text=(plugin/'LICENSE').read_text('utf8')
         assert 'LeafVein No Paid Redistribution License 1.0' in license_text
