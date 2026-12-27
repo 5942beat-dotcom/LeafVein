@@ -2248,6 +2248,8 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
 @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
   dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"],
   [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
+  /* The Add picker paints its outer panel above the composer, outside the optional listbox. */
+  [data-above-composer-portal] .bg-surface-elevated-secondary,
   button, a, input, textarea, select, [role="button"], [contenteditable="true"],
   .composer-surface-chrome, [class*="ComposerLayoutRoot"], [class*="ComposerLayoutBody"],
   [data-composer-surface-variant][data-composer-radius-variant]

@@ -23,6 +23,8 @@ PAGE = nav.SHELL.replace('</style>', """
   }
   .app-shell-left-panel {background:#fafafa}
   .bg-surface,.bg-token-surface {background:#4e4946}
+  .bg-surface-elevated-secondary {background:#fdfcfb}
+  :root[data-theme=dark] .bg-surface-elevated-secondary {background:#28292a}
   .composer-surface-chrome {background:#fafafa}
   :root[data-theme=dark] .composer-surface-chrome {background:#282828}
   [class*=ComposerLayoutBody] {border-radius:24px}
@@ -35,6 +37,47 @@ def theme(page, tone):
     page.wait_for_function('tone=>document.documentElement.dataset.dreamShell===tone', arg=tone)
     page.wait_for_function("""tone=>document.querySelector('#leafvein-layout')
         .hasAttribute('data-dark')===(tone==='dark')""", arg=tone, timeout=1700)
+
+
+def check_composer_menu(page):
+    # The Add / Plugins picker is mounted above the composer. Its optional
+    # listbox role belongs to the scrolling child, not to the painted panel.
+    page.evaluate("""() => {
+      const fixture=document.createElement('div');
+      fixture.id='composer-picker-test';
+      fixture.innerHTML='<div class="bg-surface-elevated-secondary" id="normal-pane"></div>'+
+        '<div data-above-composer-portal><div class="absolute bottom-0">'+
+          '<div class="bg-surface-elevated-secondary" id="add-panel">'+
+            '<div><div data-mention-section-id="chatgpt-context">Add</div>'+
+            '<div data-mention-section-id="plugins">Plugins</div></div>'+
+          '</div></div></div>';
+      current().querySelector('.lane').append(fixture);
+    }""")
+    panel = page.locator('#add-panel')
+    for tone, expected in [('light', 'rgb(253, 252, 251)'), ('dark', 'rgb(40, 41, 42)')]:
+        theme(page, tone)
+        for listbox in (False, True):
+            colors = panel.evaluate("""(el, listbox) => {
+              const list=el.firstElementChild;
+              if (listbox) list.setAttribute('role','listbox');
+              else list.removeAttribute('role');
+              return [el, document.getElementById('normal-pane')].map(x=>getComputedStyle(x).backgroundColor);
+            }""", listbox)
+            assert colors == [expected, 'rgba(0, 0, 0, 0)'], (tone, listbox, colors)
+    page.emulate_media(forced_colors='active')
+    try:
+        assert panel.evaluate("""el => {
+          const ref=document.createElement('div');
+          ref.style.backgroundColor='Canvas';
+          el.append(ref);
+          const matches=getComputedStyle(el).backgroundColor===getComputedStyle(ref).backgroundColor;
+          ref.remove();
+          return matches;
+        }""")
+    finally:
+        page.emulate_media(forced_colors='none')
+        page.locator('#composer-picker-test').evaluate('el=>el.remove()')
+        theme(page, 'light')
 
 
 def check(page, base, tmp):
@@ -125,6 +168,7 @@ def check(page, base, tmp):
     page.emulate_media(color_scheme='dark')
     theme(page, 'light')
     assert art() == day
+    check_composer_menu(page)
     page.evaluate("delete document.documentElement.dataset.theme")
     page.wait_for_function("document.documentElement.dataset.dreamShell==='dark'")
     assert art() == night

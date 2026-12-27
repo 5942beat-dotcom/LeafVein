@@ -2,6 +2,7 @@
 # The ZIP contains the portable launcher. Only the outer one-click EXE embeds the ZIP.
 [CmdletBinding()]
 param(
+  [semver]$Version,
   [Parameter(Mandatory,ParameterSetName='Archive')][string]$Zip,
   [Parameter(Mandatory,ParameterSetName='Portable')][string]$Folder,
   [Parameter(Mandatory,ParameterSetName='Portable')][string[]]$Files
@@ -43,6 +44,7 @@ if($portable){
     }
   } finally { $archive.Dispose() }
 }
+$versionFile="$index.cs"
 try {
   [IO.File]::WriteAllLines($index,(@("$package-$identity")+$rows),[Text.UTF8Encoding]::new($false))
   $argsList=@('/nologo','/target:winexe','/platform:x64','/optimize+','/warnaserror+','/codepage:65001',
@@ -50,6 +52,15 @@ try {
     '/reference:System.Xaml.dll',"/reference:$wpf\WindowsBase.dll","/reference:$wpf\PresentationCore.dll",
     "/reference:$wpf\PresentationFramework.dll","/reference:$wpf\UIAutomationTypes.dll","/resource:$shell,LeafVein.Rhine.xaml",
     "/resource:$index,LeafVein.index","/out:$exe","$PSScriptRoot\Launcher.cs")
+  if($Version){
+    # Explorer reads the product string separately from the numeric PE version.
+    $metadata=@('[assembly:System.Reflection.AssemblyInformationalVersion("'+$Version.ToString()+'")]')
+    if($Version.Major -le 65535 -and $Version.Minor -le 65535 -and $Version.Patch -le 65535){
+      $metadata+='[assembly:System.Reflection.AssemblyFileVersion("{0}.{1}.{2}.0")]' -f $Version.Major,$Version.Minor,$Version.Patch
+    }
+    [IO.File]::WriteAllLines($versionFile,[string[]]$metadata,[Text.UTF8Encoding]::new($false))
+    $argsList+=$versionFile
+  }
   if(!$portable){$argsList+="/resource:$zipPath,LeafVein.zip"}
   if($package.EndsWith('-Voice-win-x64')){$argsList+='/define:TRILINGUAL'}
   if($package.EndsWith('-JP-win-x64')){$argsList+='/define:JAPANESE'}
@@ -66,4 +77,7 @@ try {
   foreach($part in 'Entry','Store','Processes','Theme','Alias'){$argsList+="$PSScriptRoot\Workspace$part.cs"}
   & $compiler @argsList | Out-Host
   if($LASTEXITCODE -or ![IO.File]::Exists($exe)){throw 'Launcher build failed.'}
-} finally { [IO.File]::Delete($index) }
+} finally {
+  [IO.File]::Delete($versionFile)
+  [IO.File]::Delete($index)
+}

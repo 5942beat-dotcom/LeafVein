@@ -11,7 +11,7 @@ param(
   [string]$Whispers,
   [string]$CompletionAudio,
   [switch]$OneClick,
-  [string]$Version='0.4.0-beta.4'
+  [string]$Version='0.4.1'
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''
@@ -187,7 +187,7 @@ if($LASTEXITCODE){throw 'Studio build failed.'}
 $index=Join-Path $target 'Studio.html'
 [IO.File]::Copy((Join-Path $dir 'Studio.html'),$index,$false)
 $manifest+=@('runtime/node.exe','themes/background.png','themes/dark/background.png','Studio.html')
-& (Join-Path $PSScriptRoot 'build-launcher.ps1') -Folder $dir -Files $manifest
+& (Join-Path $PSScriptRoot 'build-launcher.ps1') -Version $parsedVersion -Folder $dir -Files $manifest
 $manifest+='LeafVein.exe'
 # Write one directory, forward-slash paths and a fixed timestamp on every host.
 $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
@@ -204,7 +204,7 @@ try {
 } finally { $archive.Dispose() }
 $artifacts=@($zip,$index)
 if($OneClick){
-  & (Join-Path $PSScriptRoot 'build-launcher.ps1') -Zip $zip
+  & (Join-Path $PSScriptRoot 'build-launcher.ps1') -Version $parsedVersion -Zip $zip
   $artifacts+=$exe
 }
 $hashes=foreach($file in $artifacts){

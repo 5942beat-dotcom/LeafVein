@@ -40,6 +40,10 @@ $folder=Expand-LeafTestPackage
 $initial=$watch.ElapsedMilliseconds
 $entry=Join-Path $folder 'engine\Desktop.ps1'
 Assert-LeafPackage ($lastProgress -eq 100 -and [IO.File]::Exists($entry)) 'complete first preparation'
+$product=$exeFile.VersionInfo.ProductVersion
+$portable=(Get-Item -LiteralPath (Join-Path $folder 'LeafVein.exe')).VersionInfo
+Assert-LeafPackage ($product -and $portable.ProductVersion -ceq $product -and
+  ([IO.Path]::GetFileName($folder)).StartsWith("LeafVein-$product-",[StringComparison]::Ordinal)) 'both EXEs report the installed product version'
 # The first dialog has to work before any package script can be trusted.
 # Inspect real WPF controls without opening windows or reading live preferences.
 $resource=$assembly.GetManifestResourceStream('LeafVein.Rhine.xaml')

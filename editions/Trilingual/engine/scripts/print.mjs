@@ -105,7 +105,7 @@ export function buildThemeHealth({ lint, voices, slots }) {
     completeVoiceCount: Array.isArray(voices?.complete) ? voices.complete.length : 0,
     approvalVoiceCount: Array.isArray(voices?.approval) ? voices.approval.length : 0,
     slotCount: slots.slots?.length || 1,
-    version: '三语版 β4'
+    version: '三语版 0.4.1'
   };
 }
 
