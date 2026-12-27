@@ -34,6 +34,8 @@ try {
     '请先确认原版 ChatGPT 能正常打开。保存工作并等任务结束后，从 ChatGPT 托盘选择「退出」，再启动叶脉。'
   }elseif($reason -match '实例|另一个入口|托盘'){
     '找不到托盘图标？点任务栏右下角的 ∧，右键 ChatGPT，选择「退出」。等任务结束并保存工作后再操作。'
+  }elseif($reason -match '^商店版 ChatGPT .*验证失败|^文件的嵌入式 Authenticode 签名验证失败'){
+    '请先从开始菜单打开原版 ChatGPT。反馈时只需提供失败步骤和版本号。请勿修改 WindowsApps 权限或关闭安全防护。'
   }elseif($reason -match '商店|Microsoft Store'){
     '可在 Microsoft Store 搜索 ChatGPT，确认安装的是支持 Codex 的版本。'
   }elseif($Action -eq 'Restore'){

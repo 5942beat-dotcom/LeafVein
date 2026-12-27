@@ -2248,8 +2248,11 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
 @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
   dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"],
   [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
-  /* The Add picker paints its outer panel above the composer, outside the optional listbox. */
+  /* The picker paints outside its optional listbox. It can float under
+     body, mount above the composer or render inline with its own radius. */
+  [data-composer-overlay-floating-ui],
   [data-above-composer-portal] .bg-surface-elevated-secondary,
+  .bg-surface-elevated-secondary[class*="--radius-suggestion-menu"],
   button, a, input, textarea, select, [role="button"], [contenteditable="true"],
   .composer-surface-chrome, [class*="ComposerLayoutRoot"], [class*="ComposerLayoutBody"],
   [data-composer-surface-variant][data-composer-radius-variant]
@@ -2258,6 +2261,19 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
   :scope .bg-surface-elevated-secondary::before,
   :scope main:is(.main-surface, [data-app-shell-main-surface], [class*="MainContentSurface"]) [class*="bg-token-surface"] {
     background-color: transparent !important;
+  }
+}
+
+/* The scroll area may fade at the edges. Paint its parent at full opacity
+   using the host's picker color, even if it is a translucent control token.
+   Only match the menu itself, never the rows or ordinary thread surfaces. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]
+  :is(.bg-surface-elevated-secondary, [data-composer-overlay-floating-ui] > div):has(> div[data-mention-list-scroll-area]) {
+  background-color: rgb(from var(--color-surface-elevated-secondary,
+    var(--app-color-background-application-menu, var(--lv-surface, Canvas))) r g b / 1) !important;
+
+  @media (forced-colors: active) {
+    background-color: Canvas !important;
   }
 }
 

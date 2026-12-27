@@ -33,6 +33,41 @@ try{
   $env:LOCALAPPDATA=$scratch
   $env:CODEX_ELECTRON_USER_DATA_PATH=''
 
+  # The ordinary desktop resolves the Store app before it reaches the native broker.
+  & {
+    . (Join-Path $source 'Windows.ps1')
+    $appRoot=Join-Path $scratch 'registered'
+    [void][IO.Directory]::CreateDirectory("$appRoot\app")
+    [IO.File]::WriteAllText("$appRoot\app\ChatGPT.exe",'fixture')
+    $packageInfo=[pscustomobject]@{Name='OpenAI.Codex';InstallLocation=$appRoot;PackageFullName='fixture'
+      PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';Version='1.0.0.0';SignatureKind='Store';Status='Ok'}
+    function Get-AppxPackage {
+      if($scenario -eq 'empty'){return}
+      if($scenario -eq 'registration'){throw [UnauthorizedAccessException]::new('private account')}
+      if($scenario -eq 'query'){throw [IO.IOException]::new('private account')}
+      $packageInfo
+    }
+    function Get-AppxPackageManifest {
+      if($scenario -eq 'denied'){throw [Runtime.InteropServices.COMException]::new('private file',[int]0x80070005)}
+      if($scenario -eq 'missing'){throw [IO.FileNotFoundException]::new('private file')}
+      [xml]'<Package><Applications><Application Id="App" Executable="app\ChatGPT.exe"/></Applications></Package>'
+    }
+    foreach($case in @(
+        @('empty','当前用户未注册'),
+        @('registration','注册信息验证失败。读取权限不足'),
+        @('query','注册信息验证失败。已停止操作'),
+        @('denied','应用文件或清单验证失败。读取权限不足'),
+        @('missing','已找到注册信息，但无法确认'))){
+      $scenario=$case[0]
+      $failure=''
+      try{$null=Get-DreamSkinCodexInstall}catch{$failure=$_.Exception.Message}
+      Expect ($failure.Contains($case[1]) -and !$failure.Contains('private') -and
+        ($failure.Contains('安装或更新') -eq ($scenario -eq 'empty'))) "Store discovery: $scenario"
+    }
+    $scenario='ok'
+    Expect ((Get-DreamSkinCodexInstall).AppUserModelId -ceq 'OpenAI.Codex_2p2nqsd0c76g0!App') 'Store discovery: expected app'
+  }
+
   # Exercise the real status reader and desktop notice without starting a client or UI.
   & {
     . (Join-Path $source 'Windows.ps1')
@@ -79,6 +114,14 @@ try{
       Expect ($LASTEXITCODE -eq 2 -and $fx.Notice.StartsWith($case.Reason) -and $fx.Notice -match '未改用独立窗口' -and
         $fx.Notice -match '原版 ChatGPT.*正常打开.*保存.*任务结束.*托盘.*退出.*再启动叶脉' -and
         $fx.Notice -notmatch '全部解压') "exited watcher with $($case.State) gives specific recovery advice"
+    }
+    & {
+      $wait={throw '商店版 ChatGPT 应用清单验证失败。读取权限不足，已停止操作。'}
+      $fx.Notice=''
+      & $desktop -Action Open
+      Expect ($LASTEXITCODE -eq 2 -and $fx.Notice -match '读取权限不足' -and
+        $fx.Notice -match '请勿修改 WindowsApps 权限' -and
+        $fx.Notice -notmatch '安装或更新|搜索 ChatGPT|全部解压') 'Store read refusal keeps the cause without an install prompt'
     }
     $job | Add-Member NoteProperty ExitCode 0x4c56
     $fx.Notice=''

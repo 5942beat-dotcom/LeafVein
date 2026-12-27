@@ -42,6 +42,16 @@ function Get-DreamSkinProcessExecutablePath {
   }
 }
 
+function Test-LeafStoreReadDenied([Management.Automation.ErrorRecord]$Record) {
+  if ($Record.CategoryInfo.Category -eq 'PermissionDenied') { return $true }
+  for ($cause=$Record.Exception; $null -ne $cause; $cause=$cause.InnerException) {
+    if ($cause -is [UnauthorizedAccessException] -or $cause -is [Security.SecurityException] -or
+        $cause.HResult -eq [int]0x80070005 -or
+        ($cause -is [ComponentModel.Win32Exception] -and $cause.NativeErrorCode -eq 5)) { return $true }
+  }
+  return $false
+}
+
 function ConvertTo-DreamSkinCodexInstall {
   param(
     [Parameter(Mandatory = $true)][object]$Package,
@@ -54,8 +64,8 @@ function ConvertTo-DreamSkinCodexInstall {
   }
   $packageRoot = "$($Package.InstallLocation)"
   $executable = Join-Path $packageRoot 'app\ChatGPT.exe'
-  if (-not (Test-Path -LiteralPath $executable)) { return $null }
   try {
+    if (-not (Test-Path -LiteralPath $executable -PathType Leaf -ErrorAction Stop)) { return $null }
     if (-not $PSBoundParameters.ContainsKey('Manifest')) {
       $Manifest = Get-AppxPackageManifest -Package $Package -ErrorAction Stop
     }
@@ -82,6 +92,7 @@ function ConvertTo-DreamSkinCodexInstall {
     if ($applications.Count -ne 1) { return $null }
     $applicationId = "$($applications[0].Id)"
   } catch {
+    if (Test-LeafStoreReadDenied $_) { throw }
     return $null
   }
   $packageFamilyName = "$($Package.PackageFamilyName)"
@@ -102,11 +113,27 @@ function ConvertTo-DreamSkinCodexInstall {
 }
 
 function Get-DreamSkinRegisteredCodexInstalls {
-  $packages = @(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop | Sort-Object Version -Descending)
+  try {
+    $packages = @(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop | Sort-Object Version -Descending)
+  } catch {
+    if (Test-LeafStoreReadDenied $_) { throw '商店版 ChatGPT 注册信息验证失败。读取权限不足，已停止操作。' }
+    throw '商店版 ChatGPT 注册信息验证失败。已停止操作。'
+  }
   $installs = @()
+  $denied = $false
   foreach ($package in $packages) {
-    $install = ConvertTo-DreamSkinCodexInstall -Package $package
-    if ($null -ne $install) { $installs += $install }
+    try {
+      $install = ConvertTo-DreamSkinCodexInstall -Package $package
+      if ($null -ne $install) { $installs += $install }
+    } catch {
+      if (!(Test-LeafStoreReadDenied $_)) { throw }
+      $denied = $true
+    }
+  }
+  # Only a successful, empty query means that this user has no registration.
+  if ($packages.Count -and !$installs.Count) {
+    if ($denied) { throw '商店版 ChatGPT 应用文件或清单验证失败。读取权限不足，已停止操作。' }
+    throw '商店版 ChatGPT 验证失败。已找到注册信息，但无法确认应用文件、清单或入口。'
   }
   return $installs
 }
@@ -137,7 +164,7 @@ function Get-LeafTempRoots {
 
 function Get-DreamSkinCodexInstall {
   $installs = @(Get-DreamSkinRegisteredCodexInstalls)
-  if ($installs.Count -eq 0) { throw '找不到兼容的 ChatGPT，或无法验证来源。请在 Microsoft Store 安装或更新支持 Codex 的 ChatGPT，再打开叶脉。' }
+  if ($installs.Count -eq 0) { throw '当前用户未注册商店版 ChatGPT。请在 Microsoft Store 安装或更新支持 Codex 的 ChatGPT，再打开叶脉。' }
   return $installs[0]
 }
 

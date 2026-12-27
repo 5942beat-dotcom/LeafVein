@@ -180,6 +180,8 @@ namespace LeafVein {
             return sb.ToString();
         }
 
+        const string TraditionalScriptsDisabled = "已停用指令碼執行";
+
         internal static bool IsScriptPolicyFailure(string stderr) {
             var compact = NormalizeForPolicyCheck(stderr);
             if (compact.Length == 0) return false;
@@ -191,6 +193,7 @@ namespace LeafVein {
                 "AuthorizationManagercheckfailed",
                 "AuthorizationManager检查失败",
                 "禁止运行脚本",
+                TraditionalScriptsDisabled,
                 "未进行数字签名",
                 "无法在当前系统上运行该脚本"
             };
@@ -200,6 +203,16 @@ namespace LeafVein {
             return System.Text.RegularExpressions.Regex.IsMatch(compact, @"未对文件.{0,320}?进行数字签名");
         }
 
+        static string TryDecodeCodePage(int codePage, byte[] bytes, int offset, int count) {
+            try {
+                return Encoding.GetEncoding(codePage).GetString(bytes, offset, count);
+            } catch (ArgumentException) {
+                return null;
+            } catch (NotSupportedException) {
+                return null;
+            }
+        }
+
         internal static string DecodeStderr(byte[] bytes) {
             if (bytes == null || bytes.Length == 0) return "";
             // Windows PowerShell diagnostics may also arrive as UTF-16.
@@ -207,28 +220,32 @@ namespace LeafVein {
                 return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
             if (bytes.Length >= 2 && bytes[0] == 0xfe && bytes[1] == 0xff)
                 return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
-            if (Array.IndexOf(bytes, (byte)0) >= 0) {
-                // For an unmarked stream only accept an unambiguous policy message.
-                foreach (var encoding in new [] { Encoding.Unicode, Encoding.BigEndianUnicode }) {
-                    var decoded = encoding.GetString(bytes);
-                    if (IsScriptPolicyFailure(decoded)) return decoded;
-                }
-            }
             int offset = 0;
             if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) offset = 3;
             int count = bytes.Length - offset;
             if (count <= 0) return "";
+            string utf8 = null;
             try {
-                return new UTF8Encoding(false, true).GetString(bytes, offset, count);
+                utf8 = new UTF8Encoding(false, true).GetString(bytes, offset, count);
+                if (utf8.IndexOf('\0') < 0) return utf8;
             } catch (DecoderFallbackException) {
-                try {
-                    return Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage).GetString(bytes, offset, count);
-                } catch (ArgumentException) {
-                    return Encoding.Default.GetString(bytes, offset, count);
-                } catch (NotSupportedException) {
-                    return Encoding.Default.GetString(bytes, offset, count);
-                }
+                // Continue with unmarked UTF-16 and legacy code pages.
             }
+            // A short Chinese UTF-16 diagnostic can contain no zero bytes.
+            // Only accept unmarked UTF-16 with strong policy evidence.
+            foreach (var encoding in new [] { Encoding.Unicode, Encoding.BigEndianUnicode }) {
+                var decoded = encoding.GetString(bytes);
+                if (IsScriptPolicyFailure(decoded)) return decoded;
+            }
+            if (utf8 != null) return utf8;
+
+            int oemPage = System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
+            if (oemPage != 950) {
+                // A different OEM code page can decode Big5 without reporting an error.
+                var big5 = TryDecodeCodePage(950, bytes, offset, count);
+                if (NormalizeForPolicyCheck(big5).Contains(TraditionalScriptsDisabled)) return big5;
+            }
+            return TryDecodeCodePage(oemPage, bytes, offset, count) ?? Encoding.Default.GetString(bytes, offset, count);
         }
 
         static string SummarizeStderr(string stderr) {
@@ -259,13 +276,13 @@ namespace LeafVein {
             var detail = summary.Length > 0 ? ("\n" + summary) : "";
             if (exitCode == 1) {
                 return "叶脉启动脚本未正常完成（退出码 1）。" + detail + "\n\n"
-                    + "可在下方目录双击 Start.cmd 查看完整提示。\n"
+                    + "完整解压后，Start.cmd 与叶脉 EXE 使用同一启动器。\n"
                     + "若提示禁止运行脚本或要求数字签名，请在 Windows PowerShell 运行 Get-ExecutionPolicy -List 查看限制。请勿降低系统安全策略。\n\n"
                     + dir;
             }
             return "叶脉启动脚本未正常完成（退出码 " + exitCode + "）。" + detail + "\n\n"
                 + "请确认已安装支持 Codex 的微软商店版 ChatGPT。若它仍在运行，先保存工作，再从系统托盘右键 ChatGPT 选择「退出」。\n"
-                + "双击下方目录中的 Start.cmd，可查看完整终端提示。\n\n"
+                + "反馈时请提供退出码和错误摘要，隐去个人路径。\n\n"
                 + dir;
         }
 
@@ -423,7 +440,11 @@ namespace LeafVein {
                         lock (errLock) { errBytes = errStream.ToArray(); }
                         var details = DecodeStderr(errBytes);
                         if (IsScriptPolicyFailure(details)) {
-                            WorkspaceEntry.OpenLimited(dir, local);
+                            try {
+                                WorkspaceEntry.OpenLimited(dir, local);
+                            } catch (Exception failure) {
+                                throw new IOException("Windows 已限制启动脚本，兼容启动未完成。\n\n" + failure.Message);
+                            }
                             return 0;
                         }
                         throw new IOException(DiagnoseLaunchFailure(proc.ExitCode, details, dir));

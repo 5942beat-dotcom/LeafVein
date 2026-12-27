@@ -1,5 +1,6 @@
 /* The same floating controls run in the desktop and the offline workbench.
-   All styles here belong to their own shadow root. */
+   Leave the full-window host neutral. Electron subtracts no-drag regions
+   even when pointer events are disabled. Only the shadow contents opt out. */
 :host {
   all:initial;position:fixed;inset:0;z-index:2147483000;
   pointer-events:none;color-scheme:light;color:var(--ink);
@@ -8,7 +9,6 @@
   --paper:#fffefa;--field:#f3f2ec;--ink:#272923;--muted:#66685e;--line:#dfdfd6;
   --solid:#2c2e29;--on:#fffef9;--hover:#eeeee5;--accent:#e9762a;--olive:#8ba72f;
   --outline:#ae4c12;--shadow:0 18px 52px -13px #35332342,0 2px 7px #35332313;
-  -webkit-app-region:no-drag;
 }
 :host([data-dark]){
   color-scheme:dark;

@@ -37,6 +37,9 @@ function leafCompletionClassify(message){
     if(!leafCompletionRequestId(requestId))return null;
     return {kind:isRequest?'approval-requested':'approval-resolved',requestId};
   }
+  if(method==='thread/started')return {kind:'thread'};
+  if(method==='item/completed'&&p.item?.type==='collabAgentToolCall'&&
+     p.item.tool==='spawnAgent'&&p.item.status==='completed')return {kind:'spawn'};
   // A command, tool or assistant message can finish many times in a turn.
   // Its status must never be interpreted as the outcome of the whole task.
   if(method==='item/started'||method==='item/created'||method==='item/agentmessage/delta'){
@@ -74,12 +77,20 @@ function leafCompletionCanNotify(settings,context){
 }
 
 function leafCompletionMachine(cancelApproval){
-  // Keep recent request identities independently of active task clocks.
-  const runs=new Map(),seen=new Set();
-  function remember(identity){
-    if(seen.has(identity))return;
-    if(seen.size>=256)seen.delete(seen.values().next().value);
-    seen.add(identity);
+  // Both request identities and child threads can outlive a single turn.
+  const runs=new Map(),seen=new Set(),children=new Set(),historyLimit=256;
+  function remember(recent,identity){
+    if(recent.has(identity))return;
+    if(recent.size>=historyLimit)recent.delete(recent.values().next().value);
+    recent.add(identity);
+  }
+  function markChild(host,child,parent){
+    if(child===parent||![child,parent].every(x=>typeof x==='string'&&x.length<=256&&x.trim().length>0))return;
+    const key=JSON.stringify([host,child]);
+    remember(children,key);
+    // The parent's spawn result can arrive after the child's first turn starts.
+    const active=runs.get(key);
+    if(active)active.child=true;
   }
   function retire(key){
     const pending=runs.get(key)?.pending;
@@ -97,7 +108,7 @@ function leafCompletionMachine(cancelApproval){
     return last?{phase:last.phase,startedAt:last.startedAt,source:last.source,activeId:last.activeId}:
       {phase:'idle',startedAt:null,source:'',activeId:''};
   }
-  function reset(){runs.clear();seen.clear()}
+  function reset(){runs.clear();seen.clear();children.clear()}
   function receive(message,now,prefs,context={}){
     const event=leafCompletionClassify(message);
     if(!event)return null;
@@ -106,6 +117,17 @@ function leafCompletionMachine(cancelApproval){
     const ids=[p.turnId,p.turn?.id,p.taskId,p.task?.id].filter(x=>x!=null);
     const id=ids[0]??'';
     if([host,thread,id].some(x=>typeof x!=='string'||x.length>256)||ids.some(x=>x!==id))return null;
+    if(p.thread?.id===thread){
+      markChild(host,thread,p.thread.parentThreadId??p.thread.source?.subAgent?.thread_spawn?.parent_thread_id);
+    }
+    if(event.kind==='thread')return null;
+    if(event.kind==='spawn'){
+      const {senderThreadId,receiverThreadIds}=p.item;
+      if(senderThreadId===thread&&Array.isArray(receiverThreadIds)&&receiverThreadIds.length<=historyLimit){
+        for(const child of receiverThreadIds)markChild(host,child,thread);
+      }
+      return null;
+    }
     const key=JSON.stringify([host,thread]);
     const at=Number.isFinite(now)?now:0;
     const settings=leafCompletionPreferences(prefs);
@@ -115,7 +137,7 @@ function leafCompletionMachine(cancelApproval){
       // Bound retained state even if a host stops delivering terminal events.
       if(run)retire(key);
       else if(runs.size>=64)retire(runs.keys().next().value);
-      run={phase:'running',startedAt:at,source,activeId:event.id||'',id,unit:event.unit};
+      run={phase:'running',startedAt:at,source,activeId:event.id||'',id,unit:event.unit,child:children.has(key)};
       runs.set(key,run);
     }
     if(event.kind==='start'){
@@ -133,7 +155,7 @@ function leafCompletionMachine(cancelApproval){
     if(event.kind==='approval-resolved'){
       // A resolution can overtake the original request in the renderer.
       if(leafCompletionRequestId(requestId)&&(id||run?.id))
-        remember(JSON.stringify([host,thread,id||run.id,requestId]));
+        remember(seen,JSON.stringify([host,thread,id||run.id,requestId]));
       if(run?.pending?.has(requestId)&&(!id||id===run.id))resolve(run,requestId);
       return null;
     }
@@ -143,7 +165,7 @@ function leafCompletionMachine(cancelApproval){
         if(!leafCompletionRequestId(requestId))return null;
         const identity=JSON.stringify([host,thread,id,requestId]);
         if(seen.has(identity)||run?.pending?.has(requestId))return null;
-        remember(identity);
+        remember(seen,identity);
       }else if(run?.phase==='approval')return null;
       if(!run)begin('approval');
       const pending=run.pending??=new Map();
@@ -161,7 +183,7 @@ function leafCompletionMachine(cancelApproval){
     }
     if(!run)return null;
     retire(key);
-    if(event.kind!=='complete'||!notify||(run.source==='item'&&!run.id))return null;
+    if(event.kind!=='complete'||run.child||!notify||(run.source==='item'&&!run.id))return null;
     const duration=Math.max(0,at-run.startedAt);
     if(duration<settings.threshold*1000)return null;
     return {kind:'complete',duration};

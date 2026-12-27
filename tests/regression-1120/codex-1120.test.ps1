@@ -106,6 +106,43 @@ if ($oemPage -eq 936) {
   Assert-Check ([bool]$isPolicy.Invoke($null, [object[]]@($decodedWrapped)) -and $wrappedDiag.Contains('请勿降低系统安全策略')) 'C-01 DecodeStderr + IsScriptPolicyFailure handles wrapped CP936 stderr'
 }
 
+# C-01: Traditional Chinese Windows PowerShell diagnostics, including non-native Big5.
+$twCases = @(
+  @{ Name = 'short'; Text = '已停用指令碼執行'; Policy = $true }
+  @{ Name = 'CRLF'; Text = "因為這個系統上已停用指令`r`n碼執行，所以無法載入 C:\Test\Desktop.ps1 檔案。`r`n    + FullyQualifiedErrorId : UnauthorizedAccess"; Policy = $true }
+  @{ Name = 'LF'; Text = "已停用指令碼執`n行"; Policy = $true }
+  @{ Name = 'access denied'; Text = "無法載入檔案 C:\Test\Desktop.ps1，因為拒絕存取。`r`n    + CategoryInfo : SecurityError: (:) [], ParentContainsErrorRecordException`r`n    + FullyQualifiedErrorId : UnauthorizedAccess"; Policy = $false }
+  @{ Name = 'script error'; Text = 'Desktop.ps1 : 指令碼執行失敗，找不到指定的檔案。'; Policy = $false }
+  @{ Name = 'unrelated setting'; Text = '已停用指令碼偵錯。'; Policy = $false }
+)
+$twEncodings = @([Text.Encoding]::UTF8, [Text.Encoding]::Unicode, [Text.Encoding]::BigEndianUnicode, [Text.Encoding]::GetEncoding(950))
+foreach ($sample in $twCases) {
+  $direct = [bool]$isPolicy.Invoke($null, [object[]]@($sample.Text))
+  Assert-Check ($direct -eq $sample.Policy) "C-01 Traditional Chinese $($sample.Name) classification"
+  foreach ($encoding in $twEncodings) {
+    $preamble = $encoding.GetPreamble()
+    foreach ($bom in @($false, $true)) {
+      if ($bom -and !$preamble.Length) { continue }
+      $bytes = $encoding.GetBytes($sample.Text)
+      if ($bom) { $bytes = [byte[]]($preamble + $bytes) }
+      $arg = New-Object 'object[]' 1
+      $arg[0] = $bytes
+      $decoded = [string]$decodeStderr.Invoke($null, $arg)
+      $detected = [bool]$isPolicy.Invoke($null, [object[]]@($decoded))
+      $diag = [string]$diagnose.Invoke($null, [object[]]@(1, $decoded, 'C:\Test\LeafVein'))
+      $label = "C-01 Traditional Chinese $($sample.Name) $($encoding.WebName) BOM=$bom"
+      if ($sample.Policy -or $bom -or $encoding.CodePage -eq 65001 -or ($encoding.CodePage -eq 950 -and $oemPage -eq 950)) {
+        Assert-Check ($decoded -ceq $sample.Text) "$label preserves diagnostic text"
+      }
+      if ($sample.Policy) {
+        Assert-Check ($detected -and $diag.Contains('Windows 阻止了') -and $diag.Contains('退出码 1') -and $diag.Contains('请勿降低系统安全策略')) "$label confirms script policy block"
+      } else {
+        Assert-Check (!$detected -and $diag.Contains('退出码 1') -and $diag.Contains('若提示') -and !$diag.Contains('Windows 阻止了')) "$label stays on the ordinary exit 1 path"
+      }
+    }
+  }
+}
+
 # C-04: Shortcut cross-directory upgrade guidance preserves original link and backup.
 . (Join-Path $engine 'Windows.ps1')
 . (Join-Path $engine 'Shortcuts.ps1')

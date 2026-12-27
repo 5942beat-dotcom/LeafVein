@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -40,54 +41,105 @@ namespace LeafVein {
                 (string)app.Elements(Uap + "VisualElements").Single().Attribute("DisplayName") == name;
         }
 
+        const int AccessDeniedHResult = unchecked((int)0x80070005);
+        const string SignatureStage = "文件的嵌入式 Authenticode 签名";
+
+        static bool DeniedStatus(int status) {
+            return status == 5 || status == AccessDeniedHResult;
+        }
+
+        static bool AccessDenied(Exception error) {
+            for (var cause = error; cause != null; cause = cause.InnerException) {
+                var native = cause as System.ComponentModel.Win32Exception;
+                if (cause is UnauthorizedAccessException || cause is System.Security.SecurityException ||
+                    cause.HResult == AccessDeniedHResult || (native != null && DeniedStatus(native.NativeErrorCode)))
+                    return true;
+            }
+            return false;
+        }
+
+        // Only fixed stage names reach the launcher. Native errors can contain private paths.
+        static InvalidOperationException Failure(string stage, bool denied) {
+            return new InvalidOperationException(stage + "验证失败。" + (denied ? "读取权限不足，" : "") + "已停止操作。");
+        }
+
+        static T MainPackage<T>(Func<IEnumerable<T>> find) {
+            T[] candidates;
+            try {
+                // Include deferred enumeration in the error boundary. Two matches already rule out uniqueness.
+                candidates = find().Take(2).ToArray();
+            } catch (Exception error) {
+                throw Failure("商店版 ChatGPT 注册信息", AccessDenied(error));
+            }
+            if (candidates.Length == 0)
+                throw new InvalidOperationException("未找到为当前用户注册的商店版 ChatGPT 主包。请通过 Microsoft Store 安装或更新 x64 版 ChatGPT 后重试。");
+            if (candidates.Length != 1)
+                throw new InvalidOperationException("商店版 ChatGPT 验证失败。当前用户有多个主包，无法确定唯一入口，已停止操作。");
+            return candidates[0];
+        }
+
         static XElement RegisteredApp(out string exe) {
             // An empty SID selects the current user. Never choose between competing main packages.
-            var package = new PackageManager().FindPackagesForUser(String.Empty, Family)
-                .Single(p => !p.IsBundle && !p.IsFramework && !p.IsResourcePackage && !p.IsOptional);
-            var id = package.Id;
-            if (id.Name != "OpenAI.Codex" || id.FamilyName != Family || String.IsNullOrWhiteSpace(id.FullName) ||
-                id.Architecture != Windows.System.ProcessorArchitecture.X64 || package.IsDevelopmentMode ||
-                package.SignatureKind != PackageSignatureKind.Store || !package.Status.VerifyIsOK())
-                throw new InvalidDataException();
+            var package = MainPackage(() => new PackageManager().FindPackagesForUser(String.Empty, Family)
+                .Where(p => !p.IsBundle && !p.IsFramework && !p.IsResourcePackage && !p.IsOptional));
+            string name, publisher, manifest;
+            Version version;
+            var stage = "商店版 ChatGPT 主包身份";
+            try {
+                var id = package.Id;
+                if (id.Name != "OpenAI.Codex" || id.FamilyName != Family || String.IsNullOrWhiteSpace(id.FullName) ||
+                    id.Architecture != Windows.System.ProcessorArchitecture.X64 || package.IsDevelopmentMode ||
+                    package.SignatureKind != PackageSignatureKind.Store || !package.Status.VerifyIsOK())
+                    throw new InvalidDataException();
+                name = id.Name;
+                publisher = id.Publisher;
+                var v = id.Version;
+                version = new Version(v.Major, v.Minor, v.Build, v.Revision);
 
-            var root = package.InstalledLocation.Path;
-            exe = Path.Combine(root, Client);
-            var manifest = Path.Combine(root, "AppxManifest.xml");
-            if (!LocalFile(manifest) || !LocalFile(exe) ||
-                ((File.GetAttributes(root) | File.GetAttributes(Path.GetDirectoryName(exe))) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException();
+                stage = "商店版 ChatGPT 应用文件";
+                var root = package.InstalledLocation.Path;
+                exe = Path.Combine(root, Client);
+                manifest = Path.Combine(root, "AppxManifest.xml");
+                if (!LocalFile(manifest) || !LocalFile(exe) ||
+                    ((File.GetAttributes(root) | File.GetAttributes(Path.GetDirectoryName(exe))) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException();
+            } catch (Exception error) {
+                throw Failure(stage, AccessDenied(error));
+            }
+            return ReadManifest(() => File.OpenRead(manifest), name, publisher, version);
+        }
 
-            var settings = new XmlReaderSettings {
-                DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4194304
-            };
-            XDocument document;
-            using (var stream = File.OpenRead(manifest))
-            using (var reader = XmlReader.Create(stream, settings))
-                document = XDocument.Load(reader);
-            var body = document.Elements(Foundation + "Package").Single();
-            var identity = body.Elements(Foundation + "Identity").Single();
-            var version = id.Version;
-            if ((string)identity.Attribute("Name") != id.Name || (string)identity.Attribute("Publisher") != id.Publisher ||
-                (string)identity.Attribute("ProcessorArchitecture") != "x64" ||
-                (string)identity.Attribute("Version") != new Version(version.Major, version.Minor, version.Build, version.Revision).ToString())
-                throw new InvalidDataException();
+        static XElement ReadManifest(Func<Stream> open, string name, string publisher, Version version) {
+            try {
+                var settings = new XmlReaderSettings {
+                    DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4194304
+                };
+                XDocument document;
+                using (var stream = open())
+                using (var reader = XmlReader.Create(stream, settings))
+                    document = XDocument.Load(reader);
+                var body = document.Elements(Foundation + "Package").Single();
+                var identity = body.Elements(Foundation + "Identity").Single();
+                if ((string)identity.Attribute("Name") != name || (string)identity.Attribute("Publisher") != publisher ||
+                    (string)identity.Attribute("ProcessorArchitecture") != "x64" ||
+                    (string)identity.Attribute("Version") != version.ToString())
+                    throw new InvalidDataException();
 
-            var apps = body.Elements(Foundation + "Applications").Single().Elements(Foundation + "Application").ToArray();
-            var app = apps.Single(a => Same((string)a.Attribute("Id"), "App"));
-            // Some Store versions register exactly one Skydive companion against the same executable.
-            var companion = apps.SingleOrDefault(a => a != app && TargetsClient(a));
-            if (!Matches(app, "App", "ChatGPT") || (companion != null && !Matches(companion, "Skydive", "Skydive")))
-                throw new InvalidDataException();
-            return app;
+                var apps = body.Elements(Foundation + "Applications").Single().Elements(Foundation + "Application").ToArray();
+                var app = apps.Single(a => Same((string)a.Attribute("Id"), "App"));
+                // Some Store versions register exactly one Skydive companion against the same executable.
+                var companion = apps.SingleOrDefault(a => a != app && TargetsClient(a));
+                if (!Matches(app, "App", "ChatGPT") || (companion != null && !Matches(companion, "Skydive", "Skydive")))
+                    throw new InvalidDataException();
+                return app;
+            } catch (Exception error) {
+                throw Failure("商店版 ChatGPT 应用清单", AccessDenied(error));
+            }
         }
 
         internal static string Resolve() {
             string exe;
-            try {
-                RegisteredApp(out exe);
-            } catch (Exception) {
-                throw new InvalidOperationException("无法确认当前用户的 x64 商店版 ChatGPT 及其唯一应用入口。请通过 Microsoft Store 安装或更新后重试。");
-            }
+            RegisteredApp(out exe);
             VerifySignature(exe);
             return exe;
         }
@@ -140,7 +192,7 @@ namespace LeafVein {
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref WinTrustData data);
 
-        static bool TrustedFile(string path) {
+        static int SignatureStatus(string path) {
             var action = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
             var file = new WinTrustFileInfo { cbStruct = Marshal.SizeOf(typeof(WinTrustFileInfo)) };
             var data = new WinTrustData {
@@ -155,7 +207,7 @@ namespace LeafVein {
                 file.pcwszFilePath = Marshal.StringToHGlobalUni(path);
                 Marshal.StructureToPtr(file, data.pFile, false);
                 try {
-                    return WinVerifyTrust(new IntPtr(-1), ref action, ref data) == 0;
+                    return WinVerifyTrust(new IntPtr(-1), ref action, ref data);
                 } finally {
                     data.dwStateAction = 2; // WTD_STATEACTION_CLOSE
                     WinVerifyTrust(new IntPtr(-1), ref action, ref data);
@@ -166,13 +218,19 @@ namespace LeafVein {
             }
         }
 
+        static void RequireTrustedSignature(int status) {
+            if (status != 0) throw Failure(SignatureStage, DeniedStatus(status));
+        }
+
         internal static void VerifySignature(string path) {
+            int status;
             try {
-                if (LocalFile(path) && TrustedFile(path)) return;
-            } catch (Exception) {
-                throw new InvalidOperationException("无法完成文件的嵌入式数字签名检查。");
+                if (!LocalFile(path)) throw new InvalidDataException();
+                status = SignatureStatus(path);
+            } catch (Exception error) {
+                throw Failure(SignatureStage, AccessDenied(error));
             }
-            throw new InvalidOperationException("文件缺少有效的嵌入式 Authenticode 签名。");
+            RequireTrustedSignature(status);
         }
     }
 }

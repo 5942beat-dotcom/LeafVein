@@ -23,8 +23,9 @@ PAGE = nav.SHELL.replace('</style>', """
   }
   .app-shell-left-panel {background:#fafafa}
   .bg-surface,.bg-token-surface {background:#4e4946}
-  .bg-surface-elevated-secondary {background:#fdfcfb}
-  :root[data-theme=dark] .bg-surface-elevated-secondary {background:#28292a}
+  :root {--color-surface-elevated-secondary:#fdfcfb}
+  :root[data-theme=dark] {--color-surface-elevated-secondary:#28292a}
+  .bg-surface-elevated-secondary {background:var(--color-surface-elevated-secondary)}
   .composer-surface-chrome {background:#fafafa}
   :root[data-theme=dark] .composer-surface-chrome {background:#282828}
   [class*=ComposerLayoutBody] {border-radius:24px}
@@ -40,39 +41,86 @@ def theme(page, tone):
 
 
 def check_composer_menu(page):
-    # The Add / Plugins picker is mounted above the composer. Its optional
-    # listbox role belongs to the scrolling child, not to the painted panel.
+    # The same picker can float under body or mount above the composer.
+    # Only its scroll child can carry the listbox role. Check the first paint
+    # after moving the panel, before any mutation observer can retag the DOM.
     page.evaluate("""() => {
       const fixture=document.createElement('div');
       fixture.id='composer-picker-test';
-      fixture.innerHTML='<div class="bg-surface-elevated-secondary" id="normal-pane"></div>'+
-        '<div data-above-composer-portal><div class="absolute bottom-0">'+
+      // Relative RGB colors may be exposed as color(srgb ...) in Chromium.
+      const pen=document.createElement('canvas').getContext('2d');
+      fixture.pixel=node=>{
+        pen.clearRect(0,0,1,1);
+        pen.fillStyle=getComputedStyle(node).backgroundColor;
+        pen.fillRect(0,0,1,1);
+        return [...pen.getImageData(0,0,1,1).data];
+      };
+      fixture.style.cssText='position:fixed;left:380px;top:130px;width:400px;z-index:1000';
+      fixture.innerHTML='<div id="behind-picker" style="position:absolute;inset:0;background:#d31350"></div>'+
+        '<div class="bg-surface-elevated-secondary" id="normal-pane"></div>'+
+        '<div id="picker-host" style="position:relative">'+
           '<div class="bg-surface-elevated-secondary" id="add-panel">'+
-            '<div><div data-mention-section-id="chatgpt-context">Add</div>'+
-            '<div data-mention-section-id="plugins">Plugins</div></div>'+
-          '</div></div></div>';
-      current().querySelector('.lane').append(fixture);
+            '<div data-mention-list-scroll-area style="height:80px;overflow-y:auto">'+
+              '<div data-mention-section-id="chatgpt-context"><div class="bg-surface">Add</div>'+
+              '<div style="background:#345678">Selected</div>Files</div>'+
+              '<div data-mention-section-id="plugins" style="height:90px">Plugins</div>'+
+            '</div></div></div>';
+      document.body.append(fixture);
     }""")
     panel = page.locator('#add-panel')
-    for tone, expected in [('light', 'rgb(253, 252, 251)'), ('dark', 'rgb(40, 41, 42)')]:
+    for tone, expected in [('light', [253,252,251,255]), ('dark', [40,41,42,255])]:
         theme(page, tone)
-        for listbox in (False, True):
-            colors = panel.evaluate("""(el, listbox) => {
-              const list=el.firstElementChild;
-              if (listbox) list.setAttribute('role','listbox');
-              else list.removeAttribute('role');
-              return [el, document.getElementById('normal-pane')].map(x=>getComputedStyle(x).backgroundColor);
-            }""", listbox)
-            assert colors == [expected, 'rgba(0, 0, 0, 0)'], (tone, listbox, colors)
+        for mount in ('portal', 'floating', 'direct'):
+            for listbox in (False, True):
+                colors = panel.evaluate("""(el, [mount,listbox]) => {
+                  const host=el.parentNode, fixture=host.parentNode, list=el.firstElementChild;
+                  (mount==='portal'?current().querySelector('.lane'):document.body).append(fixture);
+                  host.toggleAttribute('data-above-composer-portal',mount==='portal');
+                  if (mount==='floating') host.setAttribute('data-composer-overlay-floating-ui','true');
+                  else host.removeAttribute('data-composer-overlay-floating-ui');
+                  el.classList.toggle('rounded-[var(--radius-suggestion-menu,var(--radius-2xl))]',mount==='direct');
+                  if (listbox) list.setAttribute('role','listbox');
+                  else list.removeAttribute('role');
+                  list.scrollTop=listbox?30:0;
+                  return [el, list.firstElementChild.firstElementChild,
+                    list.firstElementChild.children[1], document.getElementById('normal-pane')]
+                    .map(fixture.pixel);
+                }""", [mount, listbox])
+                assert colors == [expected, [78,73,70,255], [52,86,120,255], [0,0,0,0]], (tone, mount, listbox, colors)
+            # Vary only what is behind the visible list, including its unfilled rows.
+            first = panel.screenshot(animations='disabled')
+            page.locator('#behind-picker').evaluate("el=>el.style.background='#06ca7f'")
+            assert panel.screenshot(animations='disabled') == first, (tone, mount, 'background leaked')
+            page.locator('#behind-picker').evaluate("el=>el.style.background='#d31350'")
+        # The host can supply a translucent control color or omit the utility
+        # class on a floating picker. Fill the outer panel even with no role.
+        changed = panel.evaluate("""(el,tone) => {
+          el.parentNode.setAttribute('data-composer-overlay-floating-ui','true');
+          el.firstElementChild.removeAttribute('role');
+          el.style.setProperty('--color-surface-elevated-secondary',
+            tone==='light'?'rgb(253 252 251 / 0.25)':'rgb(40 41 42 / 0.25)');
+          const color=()=>el.closest('#composer-picker-test').pixel(el);
+          const tinted=color(), classes=el.className;
+          el.className='';
+          const unclassed=color();
+          el.className=classes;
+          el.style.removeProperty('--color-surface-elevated-secondary');
+          return [tinted,unclassed];
+        }""",tone)
+        assert changed == [expected, expected], (tone, 'translucent or unclassed picker', changed)
     page.emulate_media(forced_colors='active')
     try:
         assert panel.evaluate("""el => {
           const ref=document.createElement('div');
-          ref.style.backgroundColor='Canvas';
+          ref.style.cssText='background-color:Canvas;color:CanvasText';
           el.append(ref);
-          const matches=getComputedStyle(el).backgroundColor===getComputedStyle(ref).backgroundColor;
+          const matches=()=>getComputedStyle(el).backgroundColor===getComputedStyle(ref).backgroundColor
+            && getComputedStyle(el).color===getComputedStyle(ref).color;
+          const original=matches();
+          el.className='';
+          const bare=matches();
           ref.remove();
-          return matches;
+          return original && bare;
         }""")
     finally:
         page.emulate_media(forced_colors='none')
@@ -84,6 +132,13 @@ def check(page, base, tmp):
     fixture = tmp / 'appearance.html'
     fixture.write_text(PAGE, encoding='utf8')
     nav.install(page, fixture, nav.load(base, tmp))
+    # Electron subtracts no-drag rectangles even for pointer-transparent layers.
+    regions = page.evaluate("""() => {
+      const host=document.getElementById('leafvein-layout');
+      const trigger=host.shadowRoot.getElementById('lv-trigger');
+      return [host,trigger].map(el=>getComputedStyle(el).webkitAppRegion);
+    }""")
+    assert regions == ['none','no-drag'], regions
     # Use real bytes from the rendered pseudo-element. A valid-looking CSS
     # value can still point at the day print if the night data URI was dropped.
     def art():

@@ -11,7 +11,7 @@ param(
   [string]$Whispers,
   [string]$CompletionAudio,
   [switch]$OneClick,
-  [string]$Version='0.4.1'
+  [string]$Version='0.4.2'
 )
 $ErrorActionPreference='Stop'
 $env:NODE_OPTIONS=''

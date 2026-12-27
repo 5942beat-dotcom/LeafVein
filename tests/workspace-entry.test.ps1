@@ -92,6 +92,68 @@ try{
   try{$null=$live.Invoke($null,[object[]]@([int]$mine.Id,$birth.AddMilliseconds(-1)))}catch{$rejected=$true}
   Assert-WorkspaceTest $rejected 'reject PID with another creation timestamp'
 }finally{$mine.Dispose()}
+# Exercise the compiled selection, manifest and trust decisions with closed fixtures.
+# No package manager, installed files, native trust provider or client is needed here.
+function Assert-StoreFailure($Method,[object[]]$Arguments,[string]$Expected,[string]$Label){
+  $failure=$null
+  try{$null=$Method.Invoke($null,$Arguments)}catch{$failure=$_.Exception.GetBaseException()}
+  Assert-WorkspaceTest ($failure -is [InvalidOperationException] -and $failure.Message -ceq $Expected) ('store: '+$Label)
+}
+$mainPackage=$store.GetMethod('MainPackage',$flags).MakeGenericMethod([type[]]@([string]))
+$onePackage=[Func[Collections.Generic.IEnumerable[string]]]{return ,([string[]]@('only'))}
+Assert-WorkspaceTest ($mainPackage.Invoke($null,[object[]]@($onePackage)) -ceq 'only') 'store: exactly one main package'
+$registrationDenied='商店版 ChatGPT 注册信息验证失败。读取权限不足，已停止操作。'
+$registrationFailed='商店版 ChatGPT 注册信息验证失败。已停止操作。'
+foreach($case in @(
+  @({return ,([string[]]@())},'未找到为当前用户注册的商店版 ChatGPT 主包。请通过 Microsoft Store 安装或更新 x64 版 ChatGPT 后重试。','successful empty enumeration'),
+  @({return ,([string[]]@('first','second'))},'商店版 ChatGPT 验证失败。当前用户有多个主包，无法确定唯一入口，已停止操作。','competing main packages'),
+  @({throw [UnauthorizedAccessException]::new('private registration')},$registrationDenied,'registration access denied'),
+  @({throw [Runtime.InteropServices.COMException]::new('private registration',[int]0x80070005)},$registrationDenied,'registration E_ACCESSDENIED'),
+  @({throw [IO.IOException]::new('private wrapper',[ComponentModel.Win32Exception]::new(5,'private registration'))},$registrationDenied,'wrapped native access denied'),
+  @({throw [InvalidOperationException]::new('未找到 权限不足 private registration')},$registrationFailed,'enumeration failure cannot imply absence or denial'),
+  @({return $null},$registrationFailed,'missing enumeration result')
+)){
+  $find=[Func[Collections.Generic.IEnumerable[string]]]$case[0]
+  Assert-StoreFailure $mainPackage @($find) $case[1] $case[2]
+}
+$readManifest=$store.GetMethod('ReadManifest',$flags)
+$manifestText=@'
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10">
+  <Identity Name="OpenAI.Codex" Publisher="CN=Fixture" ProcessorArchitecture="x64" Version="1.2.3.4" />
+  <Applications>
+    <Application Id="App" Executable="app/ChatGPT.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="ChatGPT" />
+    </Application>
+  </Applications>
+</Package>
+'@
+$openManifest=[Func[IO.Stream]]{[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($manifestText))}
+$manifestArgs=[object[]]@($openManifest,'OpenAI.Codex','CN=Fixture',[version]'1.2.3.4')
+$fixtureApp=$readManifest.Invoke($null,$manifestArgs)
+Assert-WorkspaceTest ($fixtureApp.Name.LocalName -ceq 'Application') 'store: matching in-memory manifest'
+$manifestFailed='商店版 ChatGPT 应用清单验证失败。已停止操作。'
+$manifestDenied='商店版 ChatGPT 应用清单验证失败。读取权限不足，已停止操作。'
+$manifestArgs[2]='CN=Other'
+Assert-StoreFailure $readManifest $manifestArgs $manifestFailed 'manifest publisher mismatch'
+$manifestArgs[2]='CN=Fixture'
+$manifestText=$manifestText.Replace('Id="App"','Id="Other"')
+Assert-StoreFailure $readManifest $manifestArgs $manifestFailed 'missing manifest app cannot imply missing package'
+$manifestArgs[0]=[Func[IO.Stream]]{throw [IO.FileNotFoundException]::new('private manifest path')}
+Assert-StoreFailure $readManifest $manifestArgs $manifestFailed 'missing manifest file'
+$manifestArgs[0]=[Func[IO.Stream]]{throw [UnauthorizedAccessException]::new('private manifest path')}
+Assert-StoreFailure $readManifest $manifestArgs $manifestDenied 'manifest access denied'
+$manifestArgs[0]=[Func[IO.Stream]]{throw [Security.SecurityException]::new('private manifest path')}
+Assert-StoreFailure $readManifest $manifestArgs $manifestDenied 'manifest security refusal'
+$trust=$store.GetMethod('RequireTrustedSignature',$flags)
+$null=$trust.Invoke($null,[object[]]@(0))
+'PASS store: successful trust status'
+$signatureFailed='文件的嵌入式 Authenticode 签名验证失败。已停止操作。'
+$signatureDenied='文件的嵌入式 Authenticode 签名验证失败。读取权限不足，已停止操作。'
+Assert-StoreFailure $trust @([int]0x800B0100) $signatureFailed 'missing embedded signature'
+Assert-StoreFailure $trust @(1) $signatureFailed 'nonzero trust status'
+Assert-StoreFailure $trust @(5) $signatureDenied 'native signature access denied'
+Assert-StoreFailure $trust @([int]0x80070005) $signatureDenied 'signature E_ACCESSDENIED'
+Assert-StoreFailure ($store.GetMethod('VerifySignature',$flags)) @('') $signatureFailed 'reject invalid path before native verification'
 if($CheckStore){
   $app=$store.GetMethod('Resolve',$flags).Invoke($null,$null)
   if(!$asm.GetManifestResourceInfo('LeafVein.zip')){

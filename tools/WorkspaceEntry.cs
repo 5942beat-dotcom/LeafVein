@@ -322,7 +322,7 @@ namespace LeafVein {
             var form=Launcher.Notice("使用兼容方式打开原版工作区？",
                 "Windows 已限制启动脚本。叶脉可以直接为商店版 ChatGPT 加载主题，沿用原账号和工作区。若直接启动被拒绝，会尝试一次已启用的应用执行别名。\n\n"+
                 "本次不查询额度、不创建快捷方式，不更改脚本策略。请先核对下载来源和校验值。",false);
-            ((TextBlock)form.FindName("Section")).Text="叶脉  0.4.1  ·  兼容启动";
+            ((TextBlock)form.FindName("Section")).Text="叶脉  0.4.2  ·  兼容启动";
 #if TRILINGUAL
             ((TextBlock)form.FindName("Footnote")).Text="三语版  ·  默认日配";
 #elif JAPANESE
