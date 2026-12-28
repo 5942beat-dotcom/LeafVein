@@ -36,8 +36,12 @@ def run(page, root, installed=None):
       window.ui=()=>document.querySelector('rhine-dew-settings').shadowRoot
       window.sent=[]
       globalThis.__rhineDewEvent1=value=>{
-        const {action,saveRevision,...p}=JSON.parse(value)
-        if(action==='save')queueMicrotask(()=>panel().update(p,saveRevision))
+        const {action,saveRevision,changedFields,...p}=JSON.parse(value)
+        if(action==='save'){
+          window.sentPrefs=p
+          window.changes=changedFields
+          queueMicrotask(()=>panel().update(p,saveRevision))
+        }
         else if(action==='location')window.ticket=panel().location.take()
         sent.push(action)
       }
@@ -189,6 +193,7 @@ def run(page, root, installed=None):
     click('trigger')
     assert page.locator('#lv-agy-tab-alerts').get_attribute('aria-selected')=='true'
     check_focus_and_alerts(page, click)
+    check_window_edits(page, click)
     page.evaluate('panel().dispose()')
     assert page.evaluate("""!document.querySelector('#rhine-dew-workspace-tone,[data-rhine-dew-tone],#rhine-dew-reading-css') &&
       document.documentElement.style.cssText===original && colors()[3][0]===27""")
@@ -280,7 +285,7 @@ def check_focus_and_alerts(page, click):
     page.evaluate("""() => {
       const originalEvent=window.__rhineDewEvent1
       window.__rhineDewEvent1=json=>{
-        const {action,saveRevision,...next}=JSON.parse(json)
+        const {action,saveRevision,changedFields,...next}=JSON.parse(json)
         if(action!=='save')return originalEvent(json)
         window.rejectSave=()=>{
           window.__rhineDewEvent1=originalEvent
@@ -299,6 +304,85 @@ def check_focus_and_alerts(page, click):
     assert alert.is_visible() and page.locator('#lv-opacity').input_value()=='100'
     click('save')
     assert alert.is_hidden()
+
+
+def check_wallpaper_receipts(page, click):
+    # A normal receipt must not release the file before the sidecar reads it.
+    page.evaluate("""() => {
+      window.previousBinding=window.__rhineDewEvent1
+      window.outgoing=[]
+      window.__rhineDewEvent1=json=>outgoing.push(JSON.parse(json))
+      window.replyToSave=(custom)=>{
+        const {action,saveRevision,changedFields,...p}=outgoing.filter(m=>m.action==='save').at(-1)
+        panel().update({...p,custom},saveRevision)
+      }
+    }""")
+    click('tone-dark')
+    page.evaluate("""async () => {
+      const canvas=document.createElement('canvas')
+      canvas.width=3840;canvas.height=2160
+      const png=await new Promise(resolve=>canvas.toBlob(resolve))
+      const input=ui().querySelector('input[type=file]')
+      const files=new DataTransfer()
+      files.items.add(new File([png],'wallpaper.png',{type:'image/png'}))
+      input.files=files.files
+      input.dispatchEvent(new Event('change'))
+    }""")
+    page.wait_for_function("outgoing.some(m=>m.action==='import')")
+    page.evaluate("replyToSave(false)")
+    assert page.locator('#lv-import').is_disabled()
+    assert page.evaluate("panel().takeImage()?.readPart(0,8).text==='iVBORw0K'")
+    # The import receipt may arrive between a later save and its confirmation.
+    click('tone-light')
+    page.evaluate("panel().update({...sentPrefs,custom:true,look:'dark'},undefined,true)")
+    assert page.locator('#lv-import').is_enabled() and page.locator('#lv-restore').is_visible()
+    assert page.evaluate("panel().tone()==='light'")
+    page.evaluate("replyToSave(true)")
+    assert '已保存到本机' in page.locator('.saved').inner_text()
+    page.evaluate("()=>{window.__rhineDewEvent1=previousBinding}")
+
+
+def check_window_edits(page, click):
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-alerts')
+    click('mode-short')
+    if page.locator('#lv-sound').is_checked():
+        click('sound')
+    page.locator('#lv-volume').press('ArrowRight')
+    assert page.evaluate("sentPrefs.muted && !changes.includes('muted') && changes.includes('volume')")
+    click('done')
+    page.keyboard.press('Alt+Shift+d')
+    assert not page.locator('#lv-sound').is_checked()
+    click('agy-tab-appearance')
+    click('tone-dark')
+    slider=page.locator('#lv-ext-fontScale')
+    slider.scroll_into_view_if_needed()
+    box=slider.bounding_box()
+    page.mouse.move(box['x']+box['width']*.85,box['y']+box['height']/2)
+    page.mouse.down()
+    page.evaluate("""() => {
+      const other=structuredClone(sentPrefs)
+      other.look='light'
+      other.ext.activeTab='alerts'
+      panel().update(other)
+    }""")
+    page.mouse.move(box['x']+box['width']*.95,box['y']+box['height']/2)
+    page.mouse.up()
+    assert page.evaluate("""sentPrefs.look==='light' && sentPrefs.ext.fontScale>=120 &&
+      changes.join(',')==='ext.fontScale' && panel().tone()==='light'""")
+    click('done')
+    page.keyboard.press('Alt+Shift+d')
+    assert page.locator('#lv-agy-tab-appearance').get_attribute('aria-selected')=='true'
+    check_wallpaper_receipts(page,click)
+    click('done')
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-workspace')
+    if not page.locator('#lv-quota').is_checked():
+        click('quota')
+    click('health-toggle')
+    click('quota')
+    assert '已关闭' in page.locator('.agy-health-item').filter(has_text='额度状态').inner_text()
+    click('done')
 
 
 if __name__=='__main__':

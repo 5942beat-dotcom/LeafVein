@@ -186,6 +186,27 @@ export function inputPrefs(input){
   }
   return result
 }
+// Validate the complete form, then commit only the controls edited in this
+// window. Never take image ownership or an obsolete layout from a stale form.
+export function panelSelection(msg,current){
+  const next=inputPrefs(msg)
+  if(!next)return null
+  if(msg.action!=='save'||msg.changedFields===undefined)return next.custom===current.custom?next:null
+  if(!Array.isArray(msg.changedFields))return null
+  const merged={...current,ext:{...current.ext}}
+  for(const key of msg.changedFields){
+    if(typeof key!=='string'||key==='custom')return null
+    if(key.startsWith('ext.')){
+      const name=key.slice(4)
+      if(!Object.hasOwn(next.ext,name))return null
+      merged.ext[name]=next.ext[name]
+    }else{
+      if(!Object.hasOwn(next,key)||key==='ext'||(key==='layout'&&next.custom!==current.custom))return null
+      merged[key]=next[key]
+    }
+  }
+  return inputPrefs({...merged,action:'save'})
+}
 // Keep appearance, layout and the preferred language shared. The three switches
 // that authorize sound or timed whispers must not enable speech after using FX.
 // Legacy readers see only the trilingual switches at the top level.

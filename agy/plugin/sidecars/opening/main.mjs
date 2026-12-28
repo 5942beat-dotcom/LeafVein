@@ -3,7 +3,7 @@ import {locationRequest} from './location.mjs'
 import {audioFallback,stopAudio} from './sound.mjs'
 import {stock,importFromPanel,customBytes,encodedLimit} from './import.mjs'
 import path from 'node:path'
-import {Link,root,data,read,guard,kind,settings,inputPrefs,store,delay,endpoints,openingFile,forPanel,effectsOnly,releaseBuild} from './bridge.mjs'
+import {Link,root,data,read,guard,kind,settings,panelSelection,store,delay,endpoints,openingFile,forPanel,effectsOnly,releaseBuild} from './bridge.mjs'
 import {usageReader} from './usage.mjs'
 
 const previewOnly = process.argv.includes('--verify-once')
@@ -209,7 +209,7 @@ function publish(selected,replaceImage=false,origin,revision){
     else {
       if(voiceChanged)stopAudio(current)
       const stopPrevious=voiceChanged?film+'?.stop("voice-changed");':''
-      const reply=current===origin&&revision!==undefined?','+revision:''
+      const reply=current!==origin?'':replaceImage?',undefined,true':revision!==undefined?','+revision:''
       void current.link.value(stopPrevious+payload+reply+')').then(()=>{
         if(changed||replaceImage)void wallpaper(current,true)
         if(quotaChanged&&options.quota&&!previewOnly)void quota.request()
@@ -268,22 +268,29 @@ async function onAction(entry,event){
       if(msg.action==='import'){
         const encoded=await receiveImage(entry.link)
         const selected=importFromPanel(encoded,options)
-        image=encoded;publish(selected,true)
+        image=encoded;publish(selected,true,entry)
       }else if(options.custom){
         const selected=stock(options)
         store('settings',selected)
-        image=null;publish(selected,true)
+        image=null;publish(selected,true,entry)
       }
     }catch{await entry.link.value(panel+'?.failed(true)').catch(()=>{})}
     finally{entry.updating=false}
     return
   }
-  const selected=inputPrefs(msg)
-  if(!selected||selected.custom!==options.custom)return
-  if(msg.action==='preview')void play(entry,selected,false)
-  if(msg.action!=='save')return
+  if(msg?.action==='preview'){
+    const selected=panelSelection(msg,options)
+    if(selected)void play(entry,selected,false)
+    return
+  }
+  if(msg?.action!=='save')return
   const revision=Number.isSafeInteger(msg.saveRevision)&&msg.saveRevision>0?msg.saveRevision:undefined
-  try{store('settings',selected);publish(selected,false,entry,revision)}catch{
+  try{
+    const selected=panelSelection(msg,options)
+    if(!selected)throw Error('invalid settings')
+    store('settings',selected)
+    publish(selected,false,entry,revision)
+  }catch{
     report('preferences-error')
     const reply=revision===undefined?'':','+revision
     await entry.link.value(panel+'?.update('+JSON.stringify(forPanel(options))+reply+')!==false&&'+panel+'?.failed(false)').catch(()=>{})
@@ -305,7 +312,7 @@ async function attachHub(entry){
     if(checking||stopping)return
     checking=true
     try{
-      const state=await link.value('('+guard+') && !!document.documentElement && ({age:performance.now(),visible:!document.hidden,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,bound:typeof globalThis.'+binding+'==="function",extReady:'+extKey+'?.version===8,installed:!!'+panel+',printed:!!'+paper+',started:!!globalThis[Symbol.for("rhine.dew.boot.v1")]})')
+      const state=await link.value('('+guard+') && !!document.documentElement && ({age:performance.now(),visible:!document.hidden,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,bound:typeof globalThis.'+binding+'==="function",extReady:'+extKey+'?.version===9,installed:!!'+panel+',printed:!!'+paper+',started:!!globalThis[Symbol.for("rhine.dew.boot.v1")]})')
       if(!state)return
       // A renderer reload can replace the JS global while preserving the same
       // target and CDP session. Recover the binding before resuming the UI.

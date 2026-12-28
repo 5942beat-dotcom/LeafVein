@@ -2721,14 +2721,17 @@ let pendingImage=null,abortImage
 function failed(importing){
   if(importing)note('请检查 4K PNG 或保存权限',true)
   else note('无法保存，已恢复上次设置。请检查写入权限。',true)
-  pendingImage=null;chooseArt.disabled=false;clearTimeout(abortImage)
+  if(importing)finishImage()
+}
+function finishImage(){
+  pendingImage=null;chooseArt.disabled=restoreArt.disabled=false;clearTimeout(abortImage)
 }
 chooseArt.onclick=()=>file.click()
 restoreArt.onclick=()=>notify('restore')
 file.onchange=async()=>{
   const selected=file.files?.[0];file.value=''
   if(!selected)return
-  chooseArt.disabled=true
+  chooseArt.disabled=restoreArt.disabled=true
   note('正在检查图片')
   try{
     if(selected.size<64||selected.size>10*1024*1024)throw Error('size')
@@ -2842,7 +2845,7 @@ function refreshHealth(){
     leftGutter:st.leftGutter||0,
     rightGutter:st.rightGutter||0,
     overviewAvoided:!!st.overviewAvoided,
-    quotaPhase:measurement().phase,
+    quotaPhase:prefs.quota?measurement().phase:'off',
     quotaAgeMs:ageMs,
     effectsOnly,hasClips:!!turnCompletion?.hasClips?.()
   })
@@ -3256,6 +3259,30 @@ function note(text,problem=false){
   else if(extToast.dataset.kind==='save-error')extToast.hidden=true
 }
 let saveRevision=0,editingRange=false
+// Keep the view local. Only explicit tab choices update the startup default.
+let submitted=structuredClone(prefs)
+const inFlight=new Set()
+function changedFields(){
+  const fields=[]
+  for(const k of Object.keys(submitted)){
+    if(k==='custom'||k==='openingReady')continue
+    if(k==='ext'){
+      for(const name of Object.keys(submitted.ext)){
+        if(submitted.ext[name]!==prefs.ext[name])fields.push('ext.'+name)
+      }
+    }else if(JSON.stringify(submitted[k])!==JSON.stringify(prefs[k]))fields.push(k)
+  }
+  // A mode and its enabled flag are one control. Solar requires a place.
+  if(fields.includes('mode')&&!fields.includes('enabled'))fields.push('enabled')
+  if(fields.includes('look')&&prefs.look==='solar'&&!fields.includes('place'))fields.push('place')
+  return fields
+}
+function keepField(target,key){
+  if(key.startsWith('ext.')){
+    const name=key.slice(4)
+    target.ext[name]=prefs.ext[name]
+  }else target[key]=prefs[key]
+}
 // Protect the drag between the first input event and the change on release.
 menu.addEventListener('input',e=>{if(e.target.type==='range')editingRange=true},true)
 menu.addEventListener('change',e=>{if(e.target.type==='range')editingRange=false},true)
@@ -3263,7 +3290,13 @@ menu.addEventListener('pointercancel',()=>{editingRange=false},true)
 function notify(action){
   if(typeof globalThis.__rhineDewEvent1!=='function'){note('插件连接已断开',true);return false}
   const {openingReady,...selection}=prefs
-  if(action==='save')selection.saveRevision=++saveRevision
+  if(action==='save'){
+    const changed=changedFields()
+    for(const key of changed)inFlight.add(key)
+    selection.changedFields=ack?changed:[...inFlight]
+    selection.saveRevision=++saveRevision
+    submitted=structuredClone(prefs)
+  }
   globalThis.__rhineDewEvent1(JSON.stringify({action,...selection}))
   return true
 }
@@ -3274,19 +3307,28 @@ function save(){
   note('正在保存')
   if(notify('save'))ack=setTimeout(()=>{ack=null;note('未确认保存，请重试',true)},3000)
 }
-function update(next,revision){
-  // A previous async acknowledgement must not replace an edit already on screen.
-  if(revision===undefined?ack:revision!==saveRevision)return false
-  if(editingRange){
-    clearTimeout(ack);ack=null
-    return false
+function update(next,revision,imageDone=false){
+  if(revision!==undefined){
+    if(revision!==saveRevision)return false
+    clearTimeout(ack);ack=null;inFlight.clear()
   }
-  if(prefs.voice!==next.voice&&globalThis[film]?.status().active)globalThis[film].stop('voice-changed')
-  clearTimeout(abortImage);chooseArt.disabled=false;pendingImage=null
-  clearTimeout(ack);ack=null;prefs=next
-  if(ext){prefs.ext=ext.normalizeExt(prefs.ext);readingSurface?.apply(prefs.ext);homeGreeting?.sync(prefs.ext.muelsyseGreeting!==false&&!quiet,prefs.ext.greetingName||'')}
+  if(imageDone)finishImage()
+  // Merge broadcasts with unsent edits and writes awaiting their own receipt.
+  // Never overlay the previous wallpaper's layout onto a replacement.
+  const editing=changedFields()
+  const remote={...next}
+  if(next.custom!==prefs.custom)inFlight.delete('layout')
+  if(ext)remote.ext={...ext.normalizeExt(remote.ext),activeTab:prefs.ext.activeTab}
+  for(const key of inFlight)keepField(remote,key)
+  submitted=structuredClone(remote)
+  for(const key of editing)if(key!=='layout'||next.custom===prefs.custom)keepField(remote,key)
+  if(prefs.voice!==remote.voice&&globalThis[film]?.status().active)globalThis[film].stop('voice-changed')
+  prefs=remote
+  if(!ack&&!chooseArt.disabled)note('已保存到本机')
+  if(editingRange)return
+  if(ext){readingSurface?.apply(prefs.ext);homeGreeting?.sync(prefs.ext.muelsyseGreeting!==false&&!quiet,prefs.ext.greetingName||'')}
   whispers.sync();editor.update(prefs.layout)
-  redraw();refresh();note('已保存到本机')
+  redraw();refresh()
 }
 function show(){
   if(globalThis[film]?.status().active||editor.open())return
@@ -3330,7 +3372,7 @@ for(const [node,prop] of [[apply,'wallpaper'],[meter,'quota'],[speedSwitch,'spee
   node.onchange=()=>{prefs[prop]=node.checked;save()}
 }
 sound.onchange=()=>{prefs.muted=!sound.checked;save()}
-slider.oninput=()=>{prefs.volume=slider.valueAsNumber;prefs.muted=false;redraw()}
+slider.oninput=()=>{prefs.volume=slider.valueAsNumber;redraw()}
 slider.onchange=save
 attempt.onclick=()=>workspace.motion(true)
 preview.onclick=()=>{
@@ -3369,7 +3411,7 @@ window.addEventListener('keydown',hotkey,true)
 window.addEventListener('focus',revisit)
 document.addEventListener('visibilitychange',revisit)
 timer=setInterval(()=>{if(performance.now()-last>18000)dispose()},4500)
-globalThis[key]={revision:8,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
+globalThis[key]={revision:9,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
   openingUnavailable:()=>note(effectsOnly?'开屏影片不可用':'当前语言的开屏影片不可用',true),
   usage,measurement,badge,placeCaption:whispers.place,timer:whispers.timer,speedReading:()=>reading,
   planTier:()=>ext?.resolvePlanTier?.(prefs.ext?.planTier,document)||'',

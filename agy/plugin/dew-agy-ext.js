@@ -809,6 +809,7 @@
     const num = v => Number.isFinite(v) && v >= 0 ? Math.round(v) : 0
     const ageMin = Number.isFinite(info.quotaAgeMs) && info.quotaAgeMs >= 0 ? Math.floor(info.quotaAgeMs / 60000) : null
     const qStatus = {
+      off: '已关闭', waiting: '等待查询',
       ready: ageMin === null ? '缺少更新时间' : '正常（' + ageMin + ' 分前更新）',
       loading: '查询中', expired: '已过期', unavailable: '暂不可用', timeout: '查询超时',
       invalid: '数据无效', empty: '暂无数据', missing: '缺少组件', error: '查询失败'
@@ -1114,7 +1115,7 @@
   }
 
   const api = Object.freeze({
-    version: 8,
+    version: 9,
     DEFAULT_EXT,
     BODY_FONT_PRESETS,
     CODE_FONT_PRESETS,

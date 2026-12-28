@@ -52,6 +52,7 @@ function item(key,label,value,level){
 
 function quotaState(phase,ageMs){
   const phaseText=typeof phase==='string'?phase.trim().toLowerCase():'';
+  if(phaseText==='off')return {value:'已关闭',level:'idle'};
   const age=safeAge(ageMs);
   const waiting=['idle','waiting','pending','loading'].includes(phaseText);
   const stale=['stale','expired','old'].includes(phaseText);
