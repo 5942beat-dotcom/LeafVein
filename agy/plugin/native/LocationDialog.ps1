@@ -1,6 +1,6 @@
 ﻿# Adapted from LeafVein engine/LocationDialog.ps1. MIT, see LICENSE-LeafVein.txt.
 [CmdletBinding(SupportsShouldProcess=$true)]
-param([switch]$Dark,[switch]$Inspect)
+param([switch]$Dark,[switch]$Inspect,[switch]$ReportShown)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 if($WhatIfPreference){[void]$PSCmdlet.ShouldProcess('RhineDew','显示 Windows 定位许可窗口');return}
@@ -9,6 +9,20 @@ if($WhatIfPreference){[void]$PSCmdlet.ShouldProcess('RhineDew','显示 Windows �
 # until the user clicks Allow on the foreground UI thread.
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Runtime.WindowsRuntime
 [Windows.Forms.Application]::EnableVisualStyles()
+
+# Node hides the console with STARTF_USESHOWWINDOW/SW_HIDE. On Windows this
+# can suppress the first ShowWindow on the form, even when Form.Visible and
+# ContainsFocus both report true. Only operate on our own consent window.
+if(-not ('DewLocationWindow' -as [type])){
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class DewLocationWindow {
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
+}
+"@
+}
 
 function Get-LeafLocationTask($Operation,[Type]$Type,[Threading.CancellationToken]$Token){
   $asTask=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
@@ -55,7 +69,8 @@ function Request-LeafPositionOnce($State){
 }
 
 function Start-LeafLocationConsent($State){
-  if($State.phase -ne 'prompt' -or !$State.form.ContainsFocus){return}
+  if($State.phase -ne 'prompt' -or !$State.form.ContainsFocus -or !$State.announced -or ![DewLocationWindow]::IsWindowVisible($State.form.Handle)){return}
+  $State.form.TopMost=$false
   $State.allow.Enabled=$false
   $State.cancel.Text='取消'
   $State.phase='permission'
@@ -69,7 +84,22 @@ function Start-LeafLocationConsent($State){
   }
 }
 
+function Confirm-LeafWindowShown($State){
+  if(!$State.announced -and $State.form.Visible -and $State.form.IsHandleCreated -and
+     [DewLocationWindow]::IsWindowVisible($State.form.Handle) -and
+     $State.form.WindowState -ne 'Minimized' -and
+     [Windows.Forms.Screen]::FromControl($State.form).WorkingArea.IntersectsWith($State.form.Bounds)){
+    $State.announced=$true
+    # A sidecar started before this update still expects just the final JSON.
+    if($ReportShown){
+      [Console]::WriteLine('shown')
+      [Console]::Out.Flush()
+    }
+  }
+}
+
 function Update-LeafLocationRequest($State){
+  if(!$State.announced){Confirm-LeafWindowShown $State}
   if($State.clock.Elapsed.TotalSeconds -gt $State.limit){
     $State.result=@{status='timeout'}
     $State.form.Close()
@@ -107,7 +137,11 @@ function New-LeafLocationDialog([bool]$Night){
   $form.ShowIcon=$false
   $form.MaximizeBox=$false
   $form.MinimizeBox=$false
-  $form.StartPosition='CenterScreen'
+  # The AGY sidecar has no owner window. Keep the prompt above the maximized
+  # workspace on the requesting monitor until the user makes a choice.
+  $form.StartPosition='Manual'
+  $form.ShowInTaskbar=$true
+  $form.TopMost=$true
   $form.Font=[Drawing.Font]::new('Microsoft YaHei UI',9)
   $form.ClientSize=[Drawing.Size]::new(430,248)
   $form.AutoScaleDimensions=[Drawing.SizeF]::new(96,96)
@@ -152,11 +186,25 @@ function New-LeafLocationDialog([bool]$Night){
   $form.ActiveControl=$cancel
   $timer=[Windows.Forms.Timer]::new()
   $timer.Interval=150
-  $state=@{form=$form;timer=$timer;note=$note;allow=$allow;cancel=$cancel;phase='prompt';limit=90
+  $state=@{announced=$false;form=$form;timer=$timer;note=$note;allow=$allow;cancel=$cancel;phase='prompt';limit=90
     clock=[Diagnostics.Stopwatch]::new();cancelSource=[Threading.CancellationTokenSource]::new()
     result=@{status='cancelled'}}
   $form.Tag=$timer.Tag=$state
-  $form.Add_Shown({$this.Tag.clock.Start();$this.Tag.timer.Start();$this.Activate()})
+  $form.Add_Load({
+    $area=[Windows.Forms.Screen]::FromPoint([Windows.Forms.Cursor]::Position).WorkingArea
+    $this.Left=$area.Left+[Math]::Max(0,[int](($area.Width-$this.Width)/2))
+    $this.Top=$area.Top+[Math]::Max(0,[int](($area.Height-$this.Height)/2))
+  })
+  $form.Add_Shown({
+    if(![DewLocationWindow]::IsWindowVisible($this.Handle)){
+      [void][DewLocationWindow]::ShowWindow($this.Handle,5)
+    }
+    $this.BringToFront()
+    $this.Activate()
+    Confirm-LeafWindowShown $this.Tag
+    $this.Tag.clock.Start()
+    $this.Tag.timer.Start()
+  })
   $allow.Add_Click({Start-LeafLocationConsent $this.FindForm().Tag})
   $cancel.Add_Click({$this.FindForm().Close()})
   $timer.Add_Tick({Update-LeafLocationRequest $this.Tag})
@@ -178,6 +226,7 @@ if($Inspect){
   }
   return
 }
+if(![Environment]::UserInteractive){return}
 $dialog=New-LeafLocationDialog $Dark.IsPresent
 try{
   [void]$dialog.ShowDialog()

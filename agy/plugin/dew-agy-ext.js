@@ -264,17 +264,20 @@
     }
   }
 
+  // The composer shares the main pane with the transcript. An inherited
+  // font on that pane can invalidate AGY's cached editor height.
+  const outsideInput = ':not(:where(.surface-composer,.surface-composer *,[contenteditable=true],[contenteditable=true] *))'
   const READING_CSS = [
-    '[data-main-content-body][data-lv-agy-body-font="yahei"],[data-main-content-body][data-lv-agy-body-font="yahei"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"]){font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif}',
-    '[data-main-content-body][data-lv-agy-body-font="noto"],[data-main-content-body][data-lv-agy-body-font="noto"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"]){font-family:"Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI",sans-serif}',
-    '[data-main-content-body][data-lv-agy-body-font="wenkai"],[data-main-content-body][data-lv-agy-body-font="wenkai"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"]){font-family:"LXGW WenKai","LXGW WenKai Screen","Kaiti SC","Microsoft YaHei UI",serif}',
-    '[data-main-content-body][data-lv-agy-body-font="pingfang"],[data-main-content-body][data-lv-agy-body-font="pingfang"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"]){font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif}',
-    '[data-main-content-body][data-lv-agy-code-font="cascadia"] :is(pre,code,kbd,samp,.font-mono){font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;letter-spacing:0}',
-    '[data-main-content-body][data-lv-agy-code-font="jetbrains"] :is(pre,code,kbd,samp,.font-mono){font-family:"JetBrains Mono","Cascadia Mono",Consolas,monospace;letter-spacing:0}',
-    '[data-main-content-body][data-lv-agy-code-font="sarasa"] :is(pre,code,kbd,samp,.font-mono){font-family:"Sarasa Mono SC","Cascadia Mono",Consolas,monospace;letter-spacing:0}',
-    '[data-main-content-body][data-lv-agy-font-scale="true"] [data-markdown-root][data-rhine-dew-scaled]{font-size:calc(var(--rhine-dew-native-size) * var(--rhine-dew-scale))}',
-    '[data-main-content-body][data-lv-agy-chat-backing="true"] :is([data-testid="agent-response"],[data-testid="user-message"]){border-radius:10px;background-color:color-mix(in srgb,var(--card,var(--background,Canvas)) var(--lv-agy-chat-backing),transparent)}',
-    '[data-main-content-body][data-lv-agy-code-backing="true"] pre{background-color:color-mix(in srgb,var(--vscode-textCodeBlock-background,var(--card,Canvas)) var(--lv-agy-code-backing),transparent)}'
+    '[data-main-content-body][data-lv-agy-body-font="yahei"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif}',
+    '[data-main-content-body][data-lv-agy-body-font="noto"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI",sans-serif}',
+    '[data-main-content-body][data-lv-agy-body-font="wenkai"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"LXGW WenKai","LXGW WenKai Screen","Kaiti SC","Microsoft YaHei UI",serif}',
+    '[data-main-content-body][data-lv-agy-body-font="pingfang"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif}',
+    '[data-main-content-body][data-lv-agy-code-font="cascadia"] :is(pre,code,kbd,samp,.font-mono)' + outsideInput + '{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;letter-spacing:0}',
+    '[data-main-content-body][data-lv-agy-code-font="jetbrains"] :is(pre,code,kbd,samp,.font-mono)' + outsideInput + '{font-family:"JetBrains Mono","Cascadia Mono",Consolas,monospace;letter-spacing:0}',
+    '[data-main-content-body][data-lv-agy-code-font="sarasa"] :is(pre,code,kbd,samp,.font-mono)' + outsideInput + '{font-family:"Sarasa Mono SC","Cascadia Mono",Consolas,monospace;letter-spacing:0}',
+    '[data-main-content-body][data-lv-agy-font-scale="true"] [data-markdown-root][data-rhine-dew-scaled]' + outsideInput + '{font-size:calc(var(--rhine-dew-native-size) * var(--rhine-dew-scale))}',
+    '[data-main-content-body][data-lv-agy-chat-backing="true"] :is([data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{border-radius:10px;background-color:color-mix(in srgb,var(--card,var(--background,Canvas)) var(--lv-agy-chat-backing),transparent)}',
+    '[data-main-content-body][data-lv-agy-code-backing="true"] pre' + outsideInput + '{background-color:color-mix(in srgb,var(--vscode-textCodeBlock-background,var(--card,Canvas)) var(--lv-agy-code-backing),transparent)}'
   ].join('\n')
 
   function createReadingSurface({ doc = document, styleId = 'rhine-dew-reading-css' } = {}) {
@@ -308,7 +311,8 @@
     }
     function syncText() {
       const nodes = ext.fontScale === 100 || root === doc.documentElement ? [] :
-        [...root.querySelectorAll('[data-markdown-root]')].filter(n => !n.parentElement?.closest('[data-markdown-root]'))
+        [...root.querySelectorAll('[data-markdown-root]')].filter(n =>
+          !n.closest('.surface-composer,[contenteditable=true]') && !n.parentElement?.closest('[data-markdown-root]'))
       const live = new Set(nodes)
       for (const [node, restore] of measured) {
         if (!live.has(node)) { restore(); measured.delete(node) }

@@ -83,18 +83,12 @@ function dewSpeedUI(ui,parent){
     '.left{left:14px;background-position:20.83333333% center;mask-image:linear-gradient(0deg,transparent 8%,black 52%,black 95%,transparent),linear-gradient(90deg,transparent,black 10%,black 78%,transparent)}',
     // LeafVein 530fa1d. Keep the upper 120/384 strip aligned to the SVG.
     ':host(:not([data-custom])) .left:not(.small){box-sizing:border-box;padding-top:calc(var(--lv-strip-width) * .3125);background-image:var(--print),var(--print);background-origin:border-box;background-clip:content-box,border-box;background-position:20.83333333% 60.185185%,20.83333333% center}',
-    ':host(:not([data-custom]):not([data-mixed])) .left:not(.small){mask-image:linear-gradient(to bottom,transparent,black 4%,black min(51%,calc(17.65% + 156px)),transparent min(91%,calc(32% + 180px))),linear-gradient(to right,transparent,black 11%,black 77%,transparent)}',
+    ':host(:not([data-custom])) .left:not(.small){mask-image:linear-gradient(to bottom,transparent,black 4%,black min(51%,calc(17.65% + 156px)),transparent min(91%,calc(32% + 180px))),linear-gradient(to right,transparent,black 11%,black 77%,transparent)}',
     '.right{right:14px;background-position:100% center}',
     'i{visibility:var(--dew-strip-visibility,visible);will-change:var(--dew-strip-layer,auto)}',
     '.small.left{left:9px;top:16%;aspect-ratio:100/86;background-size:1920% auto;background-position:19.643% 12.8%;mask-image:radial-gradient(ellipse 50% 42%,black 77%,transparent 96%)}',
     '.small.right{right:6px;aspect-ratio:384/574;background-position:100% 51.78%;mask-image:linear-gradient(0deg,transparent,black 9%,black 92%,transparent),linear-gradient(90deg,transparent,black 4%,black 96%,transparent)}',
     '.small.right.bust{background-size:1090.909% auto;background-position:92.8326% 30.97%;mask-image:linear-gradient(0deg,transparent,black 24%,black 91%,transparent),linear-gradient(90deg,transparent,black 9%,black 91%,transparent)}',
-    // The chat canvas is AGY's. With an opposite print, keep the contrast
-    // inside the archive cards without recoloring native text or controls.
-    ':host([data-mixed]) i{mask-image:linear-gradient(black,black)}',
-    ':host([data-mixed]) .left:not(.small){clip-path:inset(3% 16% 85% 8% round 8px)}',
-    ':host([data-mixed]) .left.small{clip-path:inset(4% 2% 4% 2% round 10px)}',
-    ':host([data-mixed]) .right{clip-path:inset(1% 3% 1% 2% round 10px)}',
     '[hidden]{display:none!important}i,.meter{opacity:var(--opacity,1)}',
     '.meter{position:absolute;font:12px/1.35 "Segoe UI","Microsoft YaHei UI",sans-serif;display:grid;gap:12px;transform-origin:center;letter-spacing:0;color:#505343;text-align:left}',
     '.meter[data-slim]{font-size:10px;text-align:center;gap:8px}.meter[data-slim] b{display:block;float:none;font-size:12px}.meter[data-slim] em{height:2px;margin-top:2px}',
@@ -182,7 +176,7 @@ function dewSpeedUI(ui,parent){
   let trace,timer,delay
   function themeSignature(){
     const doc=document.documentElement,b=document.body
-    return [doc.className,doc.getAttribute('data-ag-theme-mode')||'',doc.getAttribute('data-ag-preset')||'',doc.getAttribute('data-ag-dark-preset')||'',b?.className||'',b?.getAttribute('data-agy-theme')||'',pane?.className||''].join('|')
+    return [doc.className,doc.getAttribute('data-rhine-dew-tone'),doc.getAttribute('data-ag-theme-mode')||'',doc.getAttribute('data-ag-preset')||'',doc.getAttribute('data-ag-dark-preset')||'',b?.className||'',b?.getAttribute('data-agy-theme')||'',pane?.className||''].join('|')
   }
   function bgAlpha(color){
     if(!color||color==='transparent')return 0
@@ -398,11 +392,7 @@ function dewSpeedUI(ui,parent){
         : document.documentElement.matches('.dark,[data-ag-theme-mode="dark"]')
     const desired=globalThis[panelKey]?.tone?.()
     const dark=desired?desired==='dark':nativeDark
-    const mixed=urls.day!==urls.night&&nativeDark!==dark
-    if(el.hasAttribute('data-mixed')!==mixed){
-      clearTrace()
-      el.toggleAttribute('data-mixed',mixed)
-    }
+    if(trace&&theme!==(dark?'night':'day'))clearTrace()
     theme=dark?'night':'day'
     const smallL=left<258||band<480, smallR=right<182||band<420
     // Printed origin in the supplied 1920 x 1080 reference is (371.5,153.5).
@@ -462,7 +452,7 @@ function dewSpeedUI(ui,parent){
       meter.toggleAttribute('data-compact',smallL)
       meter.toggleAttribute('data-combined',speed&&quota)
       meter.toggleAttribute('data-slim',mw<60)
-      meter.toggleAttribute('data-night',nativeDark)
+      meter.toggleAttribute('data-night',dark)
       Object.assign(meter.style,{left:mx+'px',top:my+'px',width:mw+'px',height:mh+'px'})
     }
     logo.style.transformOrigin=smallL?'center':'43.5% 9.25%'
@@ -500,7 +490,7 @@ function dewSpeedUI(ui,parent){
       pane.prepend(el)
       ro.observe(pane);ro.observe(composer)
       observer.observe(pane,{childList:true,attributes:true,attributeFilter:['class','style','data-has-browser-hole']})
-      observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-ag-theme-mode','data-ag-preset','data-ag-dark-preset']})
+      observer.observe(document.documentElement,{attributes:true,attributeFilter:['class','data-rhine-dew-tone','data-ag-theme-mode','data-ag-preset','data-ag-dark-preset']})
       observer.observe(document.body,{attributes:true,attributeFilter:['class','data-agy-theme']})
     }
     trackOverview()

@@ -10,19 +10,19 @@ const receiver="globalThis[Symbol.for('rhine.dew.panel.v1')]?.location";
 let occupied=false;
 
 function sanitize(result){
-  if(['cancelled','denied','timeout','unavailable'].includes(result?.status))return {status:result.status};
+  if(['cancelled','denied','timeout','unavailable','notShown'].includes(result?.status))return {status:result.status};
   const {lat10,lon10}=result||{};
   if(result?.status==='ok'&&Number.isInteger(lat10)&&Math.abs(lat10)<=900&&
      Number.isInteger(lon10)&&Math.abs(lon10)<=1800)return {status:'ok',lat10,lon10};
   return {status:'unavailable'};
 }
 
-async function showDialog(root,dark,signal){
+async function showDialog(root,dark,signal,onShown){
   if(process.platform!=='win32')throw Error('Windows only');
   const script=path.resolve(root,'native','LocationDialog.ps1');
   if(!(await fs.lstat(script)).isFile())throw Error('Missing location dialog');
   const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
-  const args=['-NoLogo','-NoProfile','-NonInteractive','-STA','-File',script];
+  const args=['-NoLogo','-NoProfile','-NonInteractive','-STA','-File',script,'-ReportShown'];
   if(dark)args.push('-Dark');
   signal.throwIfAborted();
   return new Promise((resolve,reject)=>{
@@ -30,14 +30,25 @@ async function showDialog(root,dark,signal){
       stdio:['ignore','pipe','ignore'],signal,timeout:140000,
       env:Object.fromEntries(Object.entries(process.env).filter(([key])=>
         /^(SystemRoot|SystemDrive|WINDIR|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|PATH|ProgramFiles|ProgramFiles\(x86\)|CommonProgramFiles|COMSPEC)$/i.test(key)))});
-    let output='';
+    // The helper emits a single ASCII readiness line, then a bounded JSON
+    // result. Starting PowerShell is not evidence of a visible prompt.
+    let output='',ready;
+    const startup=setTimeout(()=>child.kill(),6500);
     child.stdout.setEncoding('utf8');
     child.stdout.on('data',data=>{
       if(output.length+data.length>512){child.kill();return}
       output+=data;
+      if(!ready&&/^shown\r?\n/.test(output)){
+        output=output.replace(/^shown\r?\n/,'');
+        clearTimeout(startup);
+        ready=onShown().catch(()=>false);
+        void ready.then(ok=>{if(!ok)child.kill()});
+      }
     });
-    child.once('error',reject);
-    child.once('close',code=>{
+    child.once('error',error=>{clearTimeout(startup);reject(error)});
+    child.once('close',async code=>{
+      clearTimeout(startup);
+      if(!ready||!(await ready))return resolve({status:'notShown'});
       if(code!==0)return resolve({status:'unavailable'});
       try{resolve(JSON.parse(output))}catch{resolve({status:'unavailable'})}
     });
@@ -63,11 +74,17 @@ export function locationRequest(session,root,show=showDialog){
       occupied=held=true;
       // The original picker may have been closed, replaced or navigated
       // between the user gesture and the response from the main document.
-      if(await reply({status:'waiting'})!==true||!active())return;
+      if(await reply({status:'opening'})!==true||!active())return;
+      let shown=false;
+      const onShown=async()=>{
+        if(!active()||shown)return false;
+        shown=await reply({status:'waiting'})===true&&active();
+        return shown;
+      };
       let result;
-      try{result=sanitize(await show(root,ticket.dark,operation.signal))}
+      try{result=sanitize(await show(root,ticket.dark,operation.signal,onShown))}
       catch{result={status:'unavailable'}}
-      if(active())await reply(result);
+      if(active())await reply(shown?result:{status:'notShown'});
     }catch{/* Never log location data or replay a gesture after navigation. */}
     finally{
       if(held)occupied=false;

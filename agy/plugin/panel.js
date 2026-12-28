@@ -1857,6 +1857,7 @@ function leafLocationChoice(ui,panel,choose){
   notice.id='lv-location-feedback';notice.setAttribute('role','status');
   action.setAttribute('aria-describedby',notice.id);
   const failures={
+    notShown:'定位窗口未能显示。请重试，或在下方手动选择城市。',
     denied:'Windows 未授权定位。可手动选址，或在系统的「隐私和安全性 → 位置」中检查权限。',
     cancelled:'已取消定位，可以直接选择城市。',
     busy:'另一扇窗口正在请求定位，请稍后重试。',
@@ -1879,8 +1880,9 @@ function leafLocationChoice(ui,panel,choose){
     }
   }
   function expired(){
+    const shown=pending?.phase==='waiting';
     reset();
-    if(visible())notice.textContent=failures.timeout;
+    if(visible())notice.textContent=shown?failures.timeout:failures.notShown;
   }
   action.onclick=e=>{
     if(!e.isTrusted||!navigator.userActivation?.isActive||!visible()||pending)return;
@@ -1903,7 +1905,13 @@ function leafLocationChoice(ui,panel,choose){
   }
   function finish(id,result){
     if(!pending||pending.id!==id||!visible())return false;
-    if(pending.phase==='claimed'&&result?.status==='waiting'){
+    if(pending.phase==='claimed'&&result?.status==='opening'){
+      pending.phase='opening';
+      clearTimeout(timer);
+      timer=setTimeout(expired,8500);
+      return true;
+    }
+    if(pending.phase==='opening'&&result?.status==='waiting'){
       pending.phase='waiting';
       clearTimeout(timer);
       timer=setTimeout(expired,145000);
@@ -1911,7 +1919,8 @@ function leafLocationChoice(ui,panel,choose){
       notice.textContent='请在晨露定位窗口里选择是否允许。';
       return true;
     }
-    if(pending.phase!=='waiting'&&!(pending.phase==='claimed'&&result?.status==='busy'))return false;
+    if(pending.phase!=='waiting'&&!(pending.phase==='claimed'&&result?.status==='busy')&&
+       !(pending.phase==='opening'&&['cancelled','notShown'].includes(result?.status)))return false;
     reset(false);
     const point={source:'device',lat10:result?.lat10,lon10:result?.lon10};
     if(result?.status==='ok'&&leafDevicePoint(point)){
@@ -1926,13 +1935,89 @@ function leafLocationChoice(ui,panel,choose){
     action.setAttribute('aria-label',label.textContent);
   }};
 }
-// Adapted from the LeafVein appearance controls, MIT. The AGY host owns
-// its theme. Only the add-on shadow roots adopt the selected appearance.
+// The AGY desktop sets its colour tokens inline. Overlay them while a Dew
+// mode is selected. Do not persist host preferences, rewrite native classes
+// or pin the palette that happened to be active when this window opened.
+function dewWorkspaceTone(){
+  const root=document.documentElement
+  const attr='data-rhine-dew-tone'
+  const style=document.createElement('style')
+  style.id='rhine-dew-workspace-tone'
+  style.textContent=`
+    :root[data-rhine-dew-tone="dark"]{
+      color-scheme:dark!important;
+      --background:#191919!important;--foreground:#ebeae6!important;
+      --sidebar:#151515!important;--shell:#151515!important;--content:#191919!important;
+      --card:#242424!important;--card-border:#393937!important;
+      --primary:#96bff5!important;--primary-foreground:#101921!important;
+      --secondary:#30302f!important;--secondary-foreground:#dededa!important;
+      --muted:#262625!important;--muted-foreground:#afafaa!important;--placeholder:#a4a49f!important;
+      --border:#383836!important;--sidebar-secondary:#30302e!important;--sidebar-muted:#232322!important;
+      --glass:#222221!important;--glass-border:#444441!important;--glass-highlight:#ffffff0d!important;
+      --scrim:#0008!important;--onyx-frame:#191919!important;--onyx-well:#30302e!important;
+      --onyx-raised:#2a2a29!important;--onyx-key:#383836!important;
+      --error:#ff9390!important;--warning:#f4c078!important;--success:#9ecf89!important;--link:#99c5f6!important;
+      --code-foreground:#e3d0a4!important;--editor-selection-background:#74adfa55!important;
+      --editor-comment-selection-background:#74adfa38!important;
+      --dew-syntax-keyword:#d5a9f5;--dew-syntax-value:#b6d99b;--dew-syntax-name:#a3cff8;
+    }
+    :root[data-rhine-dew-tone="light"]{
+      color-scheme:light!important;
+      --background:#fffefa!important;--foreground:#272923!important;
+      --sidebar:#f6f5ef!important;--shell:#f6f5ef!important;--content:#fffefa!important;
+      --card:#fffefa!important;--card-border:#deded5!important;
+      --primary:#285f93!important;--primary-foreground:#fff!important;
+      --secondary:#eeeee7!important;--secondary-foreground:#45473f!important;
+      --muted:#f4f4ee!important;--muted-foreground:#656860!important;--placeholder:#74766f!important;
+      --border:#e0e1d8!important;--sidebar-secondary:#e6e7df!important;--sidebar-muted:#eeeee8!important;
+      --glass:#fffefa!important;--glass-border:#dcded4!important;--glass-highlight:#fff!important;
+      --scrim:#20221c47!important;--onyx-frame:#f6f5ef!important;--onyx-well:#edeee6!important;
+      --onyx-raised:#fffefa!important;--onyx-key:#fff!important;
+      --error:#b83330!important;--warning:#91670b!important;--success:#416b39!important;--link:#225989!important;
+      --code-foreground:#59472d!important;--editor-selection-background:#3672b74d!important;
+      --editor-comment-selection-background:#3672b733!important;
+      --dew-syntax-keyword:#784594;--dew-syntax-value:#406b34;--dew-syntax-name:#215e95;
+    }
+    :root[data-rhine-dew-tone]{
+      --body-background:var(--background)!important;--dsw-alias-bg-layer-1:var(--background)!important;
+      --onyx-selected:color-mix(in srgb,var(--foreground) 10%,var(--sidebar))!important;
+      --cta:var(--primary)!important;--cta-foreground:var(--primary-foreground)!important;
+    }
+    :root[data-rhine-dew-tone] body{
+      background-color:var(--background)!important;color:var(--foreground)!important;
+      --syntax-default-fg:var(--foreground)!important;--syntax-comment:var(--muted-foreground)!important;
+      --syntax-punctuation:var(--secondary-foreground)!important;--syntax-keyword:var(--dew-syntax-keyword)!important;
+      --syntax-builtin:var(--dew-syntax-keyword)!important;--syntax-operator:var(--dew-syntax-keyword)!important;
+      --syntax-tag:var(--dew-syntax-keyword)!important;--syntax-string:var(--dew-syntax-value)!important;
+      --syntax-attr-value:var(--dew-syntax-value)!important;--syntax-number:var(--dew-syntax-value)!important;
+      --syntax-function:var(--dew-syntax-name)!important;--syntax-property:var(--dew-syntax-name)!important;
+      --syntax-variable:var(--foreground)!important;--syntax-class-name:var(--dew-syntax-name)!important;
+      --syntax-attr-name:var(--dew-syntax-name)!important;--syntax-regex:var(--dew-syntax-value)!important;
+      --syntax-constant:var(--dew-syntax-name)!important;--syntax-deleted:var(--error)!important;
+      --syntax-inserted:var(--success)!important;
+    }
+    :root[data-rhine-dew-tone] [data-main-content-body]{
+      background-color:var(--content)!important;color:var(--foreground)!important;
+    }
+    :root[data-rhine-dew-tone] .surface-composer{
+      --ag-composer-card-bg:var(--card)!important;--ag-composer-tray-bg:var(--onyx-well)!important;
+    }`
+  return tone=>{
+    if(!tone){
+      root.removeAttribute(attr)
+      style.remove()
+      return
+    }
+    if(!style.isConnected)(document.head||root).append(style)
+    if(root.getAttribute(attr)!==tone)root.setAttribute(attr,tone)
+  }
+}
 function dewAppearance(ui,host,body,options){
   const {el,button,get}=ui
   let timer=0,signature='',tone=null,nativeDark=false,disposed=false,cities
   const catalog=()=>cities??=leafCities()
   const controller=new AbortController()
+  const workspaceTone=dewWorkspaceTone()
   const choices={follow:'跟随 AGY',light:'浅色',dark:'深色',solar:'日出日落'}
   const caption=el('div',body,'caption','晨露外观')
   const status=el('span',caption,'tone-status')
@@ -1982,7 +2067,7 @@ function dewAppearance(ui,host,body,options){
     host.toggleAttribute('data-dark',current)
     const label=current?'当前深色':'当前浅色'
     if(status.textContent!==label)status.textContent=label
-    const note=options.read().custom?'外观只改变晨露面板，自定义壁纸保持原色。':'切换内置壁纸和晨露面板，保留 AGY 原生配色。'
+    const note=options.read().custom?'整个工作区跟随明暗，自定义壁纸保持原色。':'整个工作区、内置壁纸和晨露面板一起切换。'
     if(scope.textContent!==note)scope.textContent=note
     scope.hidden=tone===null
   }
@@ -2013,6 +2098,12 @@ function dewAppearance(ui,host,body,options){
     }else{
       city.textContent=hours.textContent=hint.textContent=''
     }
+    workspaceTone(tone)
+    if(!tone&&document.body){
+      const bg=getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g)
+      nativeDark=bg&&bg[3]!=='0'?(.21*bg[0]+.72*bg[1]+.07*bg[2]<128):
+        document.documentElement.matches('.dark,[data-ag-theme-mode="dark"]')||document.body.matches('.dark,.theme-dark')
+    }
     for(const id of Object.keys(choices))get('tone-'+id).setAttribute('aria-pressed',String(look===id))
     apply()
   }
@@ -2034,7 +2125,7 @@ function dewAppearance(ui,host,body,options){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheck()},{signal:controller.signal})
   return {sync,apply,cancel,open:recheck,mode:()=>tone,location:editor.location,
     close(){editor.close();info.hidden=options.read().look!=='solar'},
-    dispose(){disposed=true;clearTimeout(timer);controller.abort();editor.close()}}
+    dispose(){disposed=true;clearTimeout(timer);controller.abort();editor.close();workspaceTone(null)}}
 }
 // Both editions carry captions. Only the multilingual pack includes local MP3s.
 // No page text, input values, conversation identifiers or server events.
