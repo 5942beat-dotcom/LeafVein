@@ -265,7 +265,31 @@ function dewEditor(ui,host,options){
     ui.hint.classList.toggle('warning',warn);
     if(ui.help.textContent!==text)ui.help.textContent=text;
   }
+  let paused=false
+  function pause(){
+    if(paused||!dialog.open)return
+    paused=true
+    if(moving?.key){
+      remember(moving.before)
+      moving=null
+    }
+    commitEdit()
+    for(const node of [...Object.values(frames),...ui.guide])node.hidden=true
+    for(const node of panel.querySelectorAll('input,button')){
+      if(node!==get('cancel')&&node!==get('close'))node.disabled=true
+    }
+    hint('壁纸已关闭，布局调整已暂停。重新开启壁纸后可以继续，取消将放弃本次调整。',true)
+    ui.hint.scrollIntoView({block:'nearest'})
+    get('cancel').focus({preventScroll:true})
+  }
+  function resume(){
+    if(!paused)return
+    paused=false
+    // renderTools restores layer-specific limits on the next fitted frame.
+    for(const node of panel.querySelectorAll('input,button'))node.disabled=false
+  }
   function renderTools(){
+    if(paused)return
     const active=fit[selected],ranges=model.axes(live,fit,selected);
     const {scale,left,top,w,h}=geo;
     for(const [i,line] of ui.guide.entries()){
@@ -332,7 +356,10 @@ function dewEditor(ui,host,options){
   function fitPrint(area){
     geo=area
     fit=model.solve(live,geo)
-    if(dialog.open)renderTools()
+    if(dialog.open){
+      if(options.enabled())resume()
+      renderTools()
+    }
     return fit
   }
   function paint(){options.refresh()}
@@ -347,7 +374,8 @@ function dewEditor(ui,host,options){
     tabs[selected].focus({preventScroll:true})
   }
   function close(save){
-    if(!dialog.open)return
+    if(!dialog.open||save&&paused)return
+    resume()
     if(save){commitEdit();saved=model.read(live)}else live=saved
     moving=null;editing=null;external=false
     dialog.close();host.removeAttribute('data-editing');trigger.hidden=false
@@ -476,7 +504,8 @@ function dewEditor(ui,host,options){
     const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]};
     if(e.key==='Escape'||ctrlL){
       if(!e.repeat)close(false);
-    }else if(cmd&&e.key==='Enter')close(true);
+    }else if(paused)return;
+    else if(cmd&&e.key==='Enter')close(true);
     else if(cmd&&['KeyZ','KeyY'].includes(e.code)&&!(editing&&input?.type==='number')){
       rewind(e.shiftKey||e.code==='KeyY');
     }else if(input?.type==='number'&&e.key==='Enter'){
@@ -495,7 +524,7 @@ function dewEditor(ui,host,options){
   }
   dialog.addEventListener('keydown',e=>e.stopPropagation());
 
-  return {fit:fitPrint,enable,keys,close,open:()=>dialog.open,
+  return {fit:fitPrint,enable,keys,close,pause,open:()=>dialog.open,
     update:next=>{
       const value=model.read(next)||model.defaults()
       if(same(saved,value))return
@@ -2591,6 +2620,7 @@ function leafWhispers({ui,body,menu,read,commit,blocked,close,audioBusy}){
     timer:()=>prefs.timer?readout:null,
     dispose(){events.abort();suspend();readout.remove();note.remove();mounted=false},
     open(){stop();cursor=-1;repeatOnTry=false;expand(false);describe()},
+    cancelPreview(){if(current?.manual)stop()},
     close(){stop()}
   };
 }
@@ -2615,7 +2645,10 @@ const body=el('div',dock,'content')
 const tabs=ext?ext.createSettingsTabs({doc:document,container:body,initialTab:prefs.ext.activeTab,onChange:id=>{
   if(!settingsReady)return
   if(id!=='appearance')appearance.close()
-  if(id!=='alerts')turnCompletion?.cancelPreview()
+  if(id!=='alerts'){
+    whispers.cancelPreview()
+    turnCompletion?.cancelPreview()
+  }
   prefs.ext.activeTab=id
   save()
 }}):null
@@ -3187,7 +3220,7 @@ function trace(){
   }
 }
 const workspace=dewWorkspace(ui,host,menu,{anchor:whispers.anchor,current:()=>prefs,quiet:()=>quiet,refresh,tone:appearance.apply})
-const editor=dewEditor(ui,host,{current:()=>prefs.layout,refresh,
+const editor=dewEditor(ui,host,{current:()=>prefs.layout,enabled:()=>prefs.wallpaper,refresh,
   available:()=>prefs.wallpaper&&!!paper()?.state().connected&&!globalThis[film]?.status().active&&!dewHostPrompt(),
   before:()=>{whispers.suspend();close();paper()?.settle()},
   commit:state=>{prefs.layout=state;save()}})
@@ -3229,7 +3262,10 @@ function redraw(){
       const on=prefs.ext.muelsyseGreeting!==false
       greetSwitch.checked=on
       if(greetNameRow)greetNameRow.hidden=!on
-      if(greetNameInput&&root.activeElement!==greetNameInput&&greetNameInput.value!==(prefs.ext.greetingName||'')){
+      // A focused but unedited field may still receive a new name. Preserve
+      // live composition, whitespace and the caret while actually typing.
+      if(greetNameInput&&greetNameInput.value!==(prefs.ext.greetingName||'')&&
+          (root.activeElement!==greetNameInput||greetNameInput.value.trim()!==(prefs.ext.greetingName||''))){
         greetNameInput.value=prefs.ext.greetingName||''
       }
     }
@@ -3346,7 +3382,9 @@ function update(next,revision,imageDone=false){
   for(const key of editing)if(key!=='layout'||next.custom===prefs.custom)keepField(remote,key)
   if(prefs.voice!==remote.voice&&globalThis[film]?.status().active)globalThis[film].stop('voice-changed')
   prefs=remote
-  if(!ack&&!chooseArt.disabled)note('已保存到本机')
+  // A broadcast from a different window cannot acknowledge a local write.
+  if((revision!==undefined||imageDone)&&!ack&&!chooseArt.disabled)note('已保存到本机')
+  if(!prefs.wallpaper&&editor.open())editor.pause()
   if(editingRange)return
   if(ext){readingSurface?.apply(prefs.ext);homeGreeting?.sync(prefs.ext.muelsyseGreeting!==false&&!quiet,prefs.ext.greetingName||'')}
   whispers.sync();editor.update(prefs.layout)
@@ -3434,7 +3472,7 @@ window.addEventListener('keydown',hotkey,true)
 window.addEventListener('focus',revisit)
 document.addEventListener('visibilitychange',revisit)
 timer=setInterval(()=>{if(performance.now()-last>18000)dispose()},4500)
-globalThis[key]={revision:10,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
+globalThis[key]={revision:11,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
   openingUnavailable:()=>note(effectsOnly?'开屏影片不可用':'当前语言的开屏影片不可用',true),
   usage,measurement,badge,placeCaption:whispers.place,timer:whispers.timer,speedReading:()=>reading,
   planTier:()=>ext?.resolvePlanTier?.(prefs.ext?.planTier,document)||'',

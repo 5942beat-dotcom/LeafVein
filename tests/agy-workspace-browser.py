@@ -195,6 +195,7 @@ def run(page, root, installed=None):
     check_focus_and_alerts(page, click)
     check_window_edits(page, click)
     check_alerts_and_feedback(page, click)
+    check_remote_edits(page, click)
     page.evaluate('panel().dispose()')
     assert page.evaluate("""!document.querySelector('#rhine-dew-workspace-tone,[data-rhine-dew-tone],#rhine-dew-reading-css') &&
       document.documentElement.style.cssText===original && colors()[3][0]===27""")
@@ -299,6 +300,8 @@ def check_focus_and_alerts(page, click):
     page.keyboard.press('Tab')
     click('save')
     page.evaluate('rejectSave()')
+    page.evaluate("panel().update({...sentPrefs,look:'dark'})")
+    assert '无法保存' in page.locator('.saved').text_content()
     alert=page.locator('.agy-ext-toast[role=alert]')
     assert alert.is_visible() and '无法保存' in alert.inner_text()
     page.keyboard.press('Control+Alt+l')
@@ -386,6 +389,31 @@ def check_window_edits(page, click):
     click('done')
 
 
+def check_remote_edits(page, click):
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-appearance')
+    name=page.locator('#lv-greeting-name')
+    name.focus()
+    page.evaluate("panel().update({...sentPrefs,ext:{...sentPrefs.ext,greetingName:'北风'}})")
+    assert name.input_value()=='北风'
+    name.fill('编辑中')
+    page.evaluate("panel().update({...sentPrefs,look:'light'})")
+    assert name.input_value()=='编辑中'
+    name.press('Tab')
+    click('agy-tab-workspace')
+    click('edit')
+    page.locator('#lv-opacity').fill('67')
+    page.keyboard.press('Tab')
+    page.evaluate("panel().update({...sentPrefs,wallpaper:false})")
+    page.keyboard.press('Control+Enter')
+    assert page.locator('#lv-save').is_disabled() and page.locator('#lv-opacity').is_disabled()
+    assert '暂停' in page.locator('.panel .hint').inner_text()
+    page.evaluate("()=>{panel().update({...sentPrefs,wallpaper:true});printLayer.sync()}")
+    page.wait_for_function("!ui().querySelector('#lv-save').disabled")
+    assert page.locator('#lv-opacity').input_value()=='67'
+    click('cancel')
+
+
 def check_alerts_and_feedback(page, click):
     page.keyboard.press('Alt+Shift+d')
     click('agy-tab-alerts')
@@ -417,6 +445,27 @@ def check_alerts_and_feedback(page, click):
         click('whisper-try')
         click('comp-try')
         assert '稍后再试听' in page.locator('.agy-ext-toast').inner_text()
+        click('agy-tab-appearance')
+        assert not page.locator('#lv-whisper-try').get_attribute('data-playing')
+        click('agy-tab-alerts')
+        page.evaluate("""() => {
+          window.Audio=class {
+            constructor(){window.previewClip=this}
+            async play(){this.paused=false}
+            pause(){this.paused=true}
+            removeAttribute(){} load(){}
+          }
+          globalThis[Symbol.for("rhine.dew.ext.v1")].setClips({
+            voice:sentPrefs.voice,complete:[{dataUrl:"data:audio/mpeg;base64,AA=="}]
+          })
+        }""")
+        if page.locator('#lv-comp-options').get_attribute('aria-expanded')!='true':
+            click('comp-options')
+        click('comp-try')
+        page.locator('#lv-comp-volume').fill('55')
+        assert page.evaluate('!previewClip.paused && previewClip.volume===0.55')
+        page.locator('#lv-comp-volume').press('Home')
+        assert page.evaluate('previewClip.paused')
     click('done')
     page.keyboard.press('Alt+Shift+d')
     click('agy-tab-workspace')

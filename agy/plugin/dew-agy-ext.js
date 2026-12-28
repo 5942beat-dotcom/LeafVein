@@ -612,9 +612,15 @@
       const volume = ext?.completionVolume ?? 30
       const enabled = !!ext?.completionEnabled, sound = !!ext?.completionSound
       if (audioPrefs && (voice !== audioPrefs.voice || enabled !== audioPrefs.enabled ||
-          sound !== audioPrefs.sound || volume !== audioPrefs.volume)) clearSounds()
+          sound !== audioPrefs.sound)) clearSounds()
       audioPrefs = { voice, volume, enabled, sound }
       if (disposed || isBlocked() || volume <= 0) { clearSounds(); return false }
+      if (playback && playback.volume !== volume) {
+        playback.volume = volume
+        const level = clampNum(volume / 100, 0, 1)
+        if (playback.audio) playback.audio.volume = level
+        if (playback.output) playback.output.gain.value = level
+      }
       return true
     }
     const finish = item => {
@@ -635,7 +641,10 @@
         const ctx = item.context = new Ctx()
         if (ctx.state === 'suspended') ctx.resume()?.catch?.(() => chimeFailed(item))
         const t0 = ctx.currentTime
-        const gainVal = 0.055 * Math.min(item.volume, 100) / 100
+        const output = item.output = ctx.createGain()
+        output.gain.value = clampNum(item.volume / 100, 0, 1)
+        output.connect(ctx.destination)
+        const gainVal = 0.055
         const freqs = item.kind === 'approval' ? [660, 990, 1320] : [740, 1110, 1480]
         for (let i = 0; i < freqs.length; i++) {
           const osc = ctx.createOscillator(), g = ctx.createGain()
@@ -643,7 +652,7 @@
           g.gain.setValueAtTime(0.0001, t0 + i * 0.04)
           g.gain.exponentialRampToValueAtTime(gainVal, t0 + i * 0.04 + 0.02)
           g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.04 + 0.55)
-          osc.connect(g); g.connect(ctx.destination)
+          osc.connect(g); g.connect(output)
           if (i === freqs.length - 1) {
             item.last = osc
             osc.onended = () => finish(item)
@@ -1125,7 +1134,7 @@
   }
 
   const api = Object.freeze({
-    version: 10,
+    version: 11,
     DEFAULT_EXT,
     BODY_FONT_PRESETS,
     CODE_FONT_PRESETS,
