@@ -1866,7 +1866,7 @@ function leafLocationChoice(ui,panel,choose){
   };
   let pending=null,timer=0;
   function visible(){
-    return !panel.hidden&&get('settings')?.open&&panel.isConnected;
+    return !panel.closest('[hidden]')&&get('settings')?.open&&panel.isConnected;
   }
   function reset(cancel=true){
     clearTimeout(timer);
@@ -2613,7 +2613,12 @@ ui.heading(head,'晨露设置','lv-settings-title')
 el('span',head,'section-code','AGY / 09')
 button(head,'dismiss','关闭设置 · Esc','close')
 const body=el('div',dock,'content')
-const tabs=ext?ext.createSettingsTabs({doc:document,container:body,initialTab:prefs.ext.activeTab,onChange:id=>{if(!settingsReady)return;prefs.ext.activeTab=id;save()}}):null
+const tabs=ext?ext.createSettingsTabs({doc:document,container:body,initialTab:prefs.ext.activeTab,onChange:id=>{
+  if(!settingsReady)return
+  if(id!=='appearance')appearance.close()
+  prefs.ext.activeTab=id
+  save()
+}}):null
 const wsBody=tabs?tabs.panel('workspace'):body
 const apBody=tabs?tabs.panel('appearance'):body
 const alBody=tabs?tabs.panel('alerts'):body
@@ -2741,10 +2746,25 @@ if(ext){
     readingSurface?.apply(prefs.ext);save()
   }
   const typoBlock=el('div',apBody,'agy-typo-block')
-  el('div',typoBlock,'agy-typo-label','正文字体')
-  setBodyFont=extChoices(typoBlock,'bodyFont',ext.BODY_FONT_PRESETS,'正文字体','tabs')
-  el('div',typoBlock,'agy-typo-label','代码字体')
-  setCodeFont=extChoices(typoBlock,'codeFont',ext.CODE_FONT_PRESETS,'代码字体','tabs code-fonts')
+  function fontChoices(prop,rows,label,cls){
+    const caption=el('div',typoBlock,'agy-typo-label',label)
+    const hint=el('span',caption)
+    hint.setAttribute('role','status')
+    const select=extChoices(typoBlock,prop,rows,label,cls)
+    let current
+    return id=>{
+      if(id===current)return
+      current=id
+      select(id)
+      hint.textContent=''
+      if(id==='default'||!ext.hasLocalFont)return
+      ext.hasLocalFont(id).then(found=>{
+        if(!disposed&&id===current&&found===false)hint.textContent=rows[id]+'不可用，已使用后备字体'
+      })
+    }
+  }
+  setBodyFont=fontChoices('bodyFont',ext.BODY_FONT_PRESETS,'正文字体','tabs')
+  setCodeFont=fontChoices('codeFont',ext.CODE_FONT_PRESETS,'代码字体','tabs code-fonts')
   for(const [prop,label,min,max,suffix] of [
     ['fontScale','阅读字号',90,125,'%'],
     ['chatBacking','对话底板',0,100,'%'],
@@ -2764,7 +2784,7 @@ if(ext){
     inp.onchange=save
     typoSliders[prop]={inp,num,min,max,suffix}
   }
-  el('div',apBody,'frame-hint','修改立即生效，只作用于当前对话区，不改侧栏和弹窗。')
+  el('div',apBody,'frame-hint','修改立即生效，仅调整对话内容，输入框、侧栏和弹窗保持原样。')
 }
 
 // === Tab 1: 工作区 ===
@@ -3003,6 +3023,7 @@ function usageTime(ms,day=false){
   const t=new Date(ms)
   return (day?(t.getMonth()+1)+'/'+t.getDate()+' ':'')+two(t.getHours())+':'+two(t.getMinutes())
 }
+function percent(n){return n>0&&n<1?'<1%':n+'%'}
 function measurement(){
   const now=Date.now()
   let phase=sample?.phase||'waiting'
@@ -3014,7 +3035,7 @@ function measurement(){
     const row=source?.rows?.[key],f=row?.fraction
     if(!validSource||!Number.isFinite(f)||f<0||f>1||
        !Number.isFinite(row.reset)||row.reset<0||row.reset&&row.reset<=now)return null
-    return [Math.round(100*f),row.reset>now?row.reset/1000:0]
+    return [f>0&&f<.01?100*f:Math.round(100*f),row.reset>now?row.reset/1000:0]
   })
   if(phase==='ready'&&!rows.some(Boolean))phase='expired'
   return {rows,phase,updatedAt:validSource&&rows.some(Boolean)?source.at:null}
@@ -3023,10 +3044,13 @@ function badge(inPrint=shownInPrint){
   shownInPrint=inPrint
   const {rows}=measurement(),five=rows[0],week=rows[1]
   const live=prefs.quota&&!quiet&&!!(five||week)
-  const usageLabel=live?'Gemini 剩余　5 小时 '+(five?five[0]+'%':'—')+'　每周 '+(week?week[0]+'%':'—'):'晨露设置'
+  const usageLabel=live?'Gemini 剩余　5 小时 '+(five?percent(five[0]):'—')+'　每周 '+(week?percent(week[0]):'—'):'晨露设置'
   const hasSpeed=prefs.speed&&!quiet
   const label=hasSpeed?(live?usageLabel+'　':'')+'输出速度 '+reading.value+' t/s · '+reading.note:usageLabel
-  const n=five||week,chip=live&&!inPrint
+  // The narrow badge has room for one window. Show the lower remaining
+  // percentage and keep both windows in the tooltip and accessible label.
+  const weekly=week&&(!five||week[0]<five[0])
+  const n=weekly?week:five,chip=live&&!inPrint
   const compact=hasSpeed&&!inPrint&&!chip&&!!reading.rate
   const short=compact?(reading.mode==='live'?'≈':'')+(reading.rate<1?'<1':reading.rate>=1000?Math.round(reading.rate/1000)+'k':Math.round(reading.rate)):''
   if(speedChip.textContent!==short)speedChip.textContent=short
@@ -3035,7 +3059,7 @@ function badge(inPrint=shownInPrint){
     triggerTip.textContent=label
     trigger.setAttribute('aria-label',live?'晨露设置 · '+label:'晨露设置')
   }
-  const text=chip?(five?'5h':'7d')+'\n'+n[0]+'%':''
+  const text=chip?(weekly?'7d':'5h')+'\n'+percent(n[0]):''
   if(usageChip.textContent!==text)usageChip.textContent=text
   usageChip.hidden=!chip
   trigger.toggleAttribute('data-reading',chip||compact)
@@ -3064,7 +3088,7 @@ function displayUsage(){
       if(i>1&&!rows[2]&&!rows[3])continue
       const line=el('div',usageList,'usage-line')
       el('span',line,'',usageNames[i])
-      const numEl=el('b',line,'',v?v[0]+'%':'—')
+      const numEl=el('b',line,'',v?percent(v[0]):'—')
       if(v&&qi){
         const alert=qi.classifyAlert(v[0])
         if(alert!=='normal')numEl.dataset.alert=alert
@@ -3243,12 +3267,9 @@ function show(){
   menu.showModal()
   if(tabs)tabs.select(prefs.ext?.activeTab||'workspace',{silent:true})
   else body.scrollTop=0
-  if(prefs.quota&&!usageChip.hidden){
-    tabs?.select('workspace',{silent:true})
-    meter.parentElement.scrollIntoView({block:'start'})
-  }else if(prefs.speed&&!quiet&&!shownInPrint){
-    tabs?.select('workspace',{silent:true})
-    speedSwitch.parentElement.scrollIntoView({block:'nearest'})
+  if(!tabs||tabs.active()==='workspace'){
+    if(prefs.quota&&!usageChip.hidden)meter.parentElement.scrollIntoView({block:'start'})
+    else if(prefs.speed&&!quiet&&!shownInPrint)speedSwitch.parentElement.scrollIntoView({block:'nearest'})
   }
   if(prefs.quota)requestUsage()
 }

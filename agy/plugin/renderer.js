@@ -257,7 +257,8 @@
       box.replaceChildren();
       for(let i=0;i<2;i++){
         const row=element(box,'div','',i?'Gemini · 每周剩余':'Gemini · 5 小时剩余');
-        element(row,'b','',view[i]==null?'—':view[i]+'%');
+        const left=view[i];
+        element(row,'b','',left==null?'—':left>0&&left<1?'<1%':left+'%');
         element(row,'i').style.setProperty('--left',(view[i]||0)+'%');
       }
       s.readingTag=tag;

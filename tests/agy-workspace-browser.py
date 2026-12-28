@@ -8,7 +8,7 @@ def run(page, root, installed=None):
     plugin = installed or root / 'agy/plugin'
     prefs = json.loads(check_output(['node', '--input-type=module', '-e', """
         import {prefs} from './agy/plugin/sidecars/opening/bridge.mjs'
-        console.log(JSON.stringify(prefs({mode:'off',ext:{activeTab:'appearance'}})))
+        console.log(JSON.stringify(prefs({mode:'off',quota:true,speed:true,ext:{activeTab:'appearance'}})))
     """], cwd=root))
     page.set_default_timeout(2800)
     page.set_viewport_size({'width': 1920, 'height': 1060})
@@ -21,9 +21,13 @@ def run(page, root, installed=None):
     main{position:absolute;inset:40px 0 0 255px;background:var(--content)}
     .surface-composer{position:absolute;bottom:16px;width:680px;left:50%;transform:translateX(-50%);background:var(--card)}
     .tools{background:var(--onyx-well)}#editor{min-height:32px}#messages{margin:100px auto;width:600px}
+    /* Host fonts are assigned directly to paragraphs, code and nested tokens. */
+    html body [data-markdown-root] p{font-family:serif!important}
+    [data-markdown-root] code,pre span,.font-mono{font-family:monospace!important}
     </style><body class="theme-standalone theme-light"><header>AGY</header><aside>Workspace</aside>
     <main data-main-content-body><div id=messages><div data-testid="user-message">hello</div>
-    <div data-testid="agent-response"><div data-markdown-root id=text>Hello <code>code</code></div></div></div>
+    <div data-testid="agent-response"><div data-markdown-root id=text>
+    <p id=paragraph>Hello <code>code</code></p><pre><code class="font-mono"><span id=token>return 1</span></code></pre></div></div></div>
     <div class="surface-composer"><div contenteditable="true" id=editor><div data-markdown-root id=draft>Draft</div></div>
     <div class="tools"><code class="font-mono">Model</code></div></div></main></body></html>""")
     page.evaluate("""() => {
@@ -76,16 +80,22 @@ def run(page, root, installed=None):
     check_tone('light')
     click('tone-follow')
     assert page.evaluate("colors()")==start
+    def family_of(selector):
+        return page.locator(selector).first.evaluate('node=>getComputedStyle(node).fontFamily')
+    native_text = [family_of(sel) for sel in ('#paragraph','#text code','#token')]
     for name, family in [('yahei','YaHei'),('noto','Noto'),('wenkai','WenKai'),('pingfang','PingFang')]:
         click('ext-bodyFont-'+name)
-        assert family in page.evaluate("getComputedStyle(document.querySelector('#text')).fontFamily")
+        assert family in family_of('#text') and family in family_of('#paragraph')
+        assert family_of('#text code')==native_text[1] and family_of('#token')==native_text[2]
         assert page.evaluate("metrics()")==baseline
     click('ext-codeFont-jetbrains')
-    assert 'JetBrains' in page.evaluate("getComputedStyle(document.querySelector('#text code')).fontFamily")
+    assert 'JetBrains' in family_of('#text code') and 'JetBrains' in family_of('#token')
+    assert 'PingFang' in family_of('#paragraph')
     page.locator('#lv-ext-fontScale').press('End')
     assert page.evaluate("getComputedStyle(document.querySelector('#text')).fontSize")=='20px'
     assert page.evaluate("metrics()")==baseline
     click('typo-reset')
+    assert [family_of(sel) for sel in ('#paragraph','#text code','#token')]==native_text
     assert page.evaluate("metrics()")==baseline
     assert page.evaluate("getComputedStyle(document.querySelector('#text')).fontFamily")=='system-ui'
     click('tone-solar')
@@ -113,7 +123,21 @@ def run(page, root, installed=None):
     assert page.evaluate("""() => ['opening','waiting','ok'].every(status=>
       panel().location.finish(ticket.id,{status,lat10:0,lon10:0}))""")
     check_tone('light')
+    # Leaving the appearance tab must invalidate an outstanding device request.
+    click('location-change')
+    click('location-device')
+    assert page.evaluate("panel().location.finish(ticket.id,{status:'opening'}) && panel().location.finish(ticket.id,{status:'waiting'})")
+    page.evaluate('sent.length=0')
+    click('agy-tab-alerts')
+    assert page.evaluate("""sent.filter(x=>x==='location-cancel').length===1 &&
+        !panel().location.finish(ticket.id,{status:'ok',lat10:300,lon10:1200})""")
+    check_tone('light')
+    page.keyboard.press('Escape')
+    assert not page.locator('#lv-settings').is_visible()
     page.evaluate('Date.now=wallClock')
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-appearance')
+    assert page.locator('#lv-location').is_hidden()
     click('tone-dark')
     page.evaluate("""() => {
       document.documentElement.style.setProperty('--content','#f3f2f1')
@@ -134,6 +158,34 @@ def run(page, root, installed=None):
     assert page.evaluate("colors()[3]")==[27,27,27]
     assert page.evaluate("document.querySelector('rhine-dew-settings').hasAttribute('data-dark')")
     click('tone-light')
+    click('done')
+    page.evaluate("""() => {
+      window.quota=(five,week)=>{panel().usage({phase:'ready',at:Date.now(),rows:{
+        'gemini-5h':{fraction:five,reset:Date.now()+600000},
+        'gemini-weekly':{fraction:week,reset:Date.now()+1200000}
+      }});printLayer.sync()}
+      quota(.004,0)
+    }""")
+    assert page.locator('rhine-dew-print .gauges b').all_text_contents()==['<1%','0%']
+    page.set_viewport_size({'width':470,'height':530})
+    chip=page.locator('.usage-chip')
+    chip.wait_for(state='visible')
+    for five,week,expected in [(.66,0,'7d\n0%'),(.004,.10,'5h\n<1%'),(.50,.004,'7d\n<1%'),
+                               (0,.5,'5h\n0%'),(.01,.01,'5h\n1%'),(None,.27,'7d\n27%'),(.52,None,'5h\n52%')]:
+        page.evaluate('pair=>{quota(...pair)}',[five,week])
+        assert chip.inner_text()==expected, (five,week,chip.inner_text())
+    page.evaluate('quota(.004,0)')
+    assert '5 小时 <1%' in page.locator('#lv-trigger').get_attribute('aria-label')
+    page.keyboard.press('Alt+Shift+d')
+    assert page.locator('#lv-agy-tab-appearance').get_attribute('aria-selected')=='true'
+    click('agy-tab-workspace')
+    assert page.locator('.usage-line b').all_text_contents()[:2]==['<1%','0%']
+    click('agy-tab-alerts')
+    click('done')
+    page.evaluate('quota(null,null)')
+    assert chip.is_hidden()
+    click('trigger')
+    assert page.locator('#lv-agy-tab-alerts').get_attribute('aria-selected')=='true'
     page.evaluate('panel().dispose()')
     assert page.evaluate("""!document.querySelector('#rhine-dew-workspace-tone,[data-rhine-dew-tone],#rhine-dew-reading-css') &&
       document.documentElement.style.cssText===original && colors()[3][0]===27""")

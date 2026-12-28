@@ -256,6 +256,12 @@ def run(page, root):
     plays = page.evaluate('probe.plays')
     check(len(plays) == 1 and 2980 <= plays[0] - ready <= 3040,
           f'Unexpected fast transfer start time: {ready}, {plays}')
+    # Only an exhausted bucket should read 0% on the opening overlay.
+    page.evaluate("() => {globalThis[Symbol.for('rhine.dew.panel.v1')]={currentReading:()=>[.4,0]}}")
+    page.clock.run_for(4700)
+    check(page.locator('rhine-dew-splash .reading b').all_text_contents()==['<1%', '0%'],
+          'Sub-percent quota was lost on the opening overlay')
+    page.evaluate("delete globalThis[Symbol.for('rhine.dew.panel.v1')]")
     page.evaluate('probe.film.stop()')
 
     # Exercise both a ready buffer and a transfer capped during recovery.

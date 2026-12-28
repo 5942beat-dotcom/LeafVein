@@ -267,14 +267,48 @@
   // The composer shares the main pane with the transcript. An inherited
   // font on that pane can invalidate AGY's cached editor height.
   const outsideInput = ':not(:where(.surface-composer,.surface-composer *,[contenteditable=true],[contenteditable=true] *))'
+  // AGY sets families on nested paragraphs and syntax tokens too. Keep its
+  // defaults until a preset is selected, and keep prose off code and controls.
+  const message = ':is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"],[data-testid="user-message-content"],.agy-user-bubble)'
+  const mono = ':is(pre,code,kbd,samp,.font-mono)'
+  const readable = outsideInput + ':not(:where(button,button *,[role="button"],[role="button"] *,[role="dialog"] *,[aria-hidden="true"],[aria-hidden="true"] *))'
+  const localFamilies = {
+    yahei: '"Microsoft YaHei UI","Microsoft YaHei"',
+    noto: '"Source Han Sans SC","Noto Sans SC"',
+    wenkai: '"LXGW WenKai","LXGW WenKai Screen"',
+    pingfang: '"PingFang SC"',
+    cascadia: '"Cascadia Mono"',
+    jetbrains: '"JetBrains Mono"',
+    sarasa: '"Sarasa Mono SC","Sarasa Mono Slab SC"'
+  }
+  async function hasLocalFont(id) {
+    if (typeof FontFace !== 'function' || !Object.hasOwn(localFamilies, id)) return
+    // Check the selected preset locally without registering or downloading fonts.
+    const source = localFamilies[id].split(',').map(name => 'local(' + name + ')').join(',')
+    try {
+      await new FontFace('DewPresetCheck', source).load()
+      return true
+    } catch { return false }
+  }
+  function bodyRule(id, fallback) {
+    const stack = localFamilies[id] + ',' + fallback
+    const scope = '[data-main-content-body][data-lv-agy-body-font="' + id + '"] ' + message
+    const prose = ':is(p,li,blockquote,dt,dd,h1,h2,h3,h4,h5,h6,td,th,span,a,em,strong,b,i,.select-text,.markdown,.prose)'
+    return ':is(' + scope + ',' + scope + ' ' + prose + '):not(' + mono + ',' + mono + ' *)' + readable + '{font-family:' + stack + '!important}'
+  }
+  function codeRule(id, fallback) {
+    const stack = localFamilies[id] + ',' + fallback
+    const scope = '[data-main-content-body][data-lv-agy-code-font="' + id + '"] ' + message + ' ' + mono
+    return ':is(' + scope + ',' + scope + ' :is(span,div,.token,.select-text))' + readable + '{font-family:' + stack + '!important;letter-spacing:0}'
+  }
   const READING_CSS = [
-    '[data-main-content-body][data-lv-agy-body-font="yahei"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",system-ui,sans-serif}',
-    '[data-main-content-body][data-lv-agy-body-font="noto"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI",sans-serif}',
-    '[data-main-content-body][data-lv-agy-body-font="wenkai"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"LXGW WenKai","LXGW WenKai Screen","Kaiti SC","Microsoft YaHei UI",serif}',
-    '[data-main-content-body][data-lv-agy-body-font="pingfang"] :is([data-markdown-root],[data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif}',
-    '[data-main-content-body][data-lv-agy-code-font="cascadia"] :is(pre,code,kbd,samp,.font-mono)' + outsideInput + '{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;letter-spacing:0}',
-    '[data-main-content-body][data-lv-agy-code-font="jetbrains"] :is(pre,code,kbd,samp,.font-mono)' + outsideInput + '{font-family:"JetBrains Mono","Cascadia Mono",Consolas,monospace;letter-spacing:0}',
-    '[data-main-content-body][data-lv-agy-code-font="sarasa"] :is(pre,code,kbd,samp,.font-mono)' + outsideInput + '{font-family:"Sarasa Mono SC","Cascadia Mono",Consolas,monospace;letter-spacing:0}',
+    bodyRule('yahei', '"Segoe UI",system-ui,sans-serif'),
+    bodyRule('noto', '"Microsoft YaHei UI",sans-serif'),
+    bodyRule('wenkai', '"Kaiti SC","Microsoft YaHei UI",serif'),
+    bodyRule('pingfang', '"HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif'),
+    codeRule('cascadia', 'Consolas,ui-monospace,monospace'),
+    codeRule('jetbrains', '"Cascadia Mono",Consolas,monospace'),
+    codeRule('sarasa', '"Cascadia Mono",Consolas,monospace'),
     '[data-main-content-body][data-lv-agy-font-scale="true"] [data-markdown-root][data-rhine-dew-scaled]' + outsideInput + '{font-size:calc(var(--rhine-dew-native-size) * var(--rhine-dew-scale))}',
     '[data-main-content-body][data-lv-agy-chat-backing="true"] :is([data-testid="agent-response"],[data-testid="user-message"])' + outsideInput + '{border-radius:10px;background-color:color-mix(in srgb,var(--card,var(--background,Canvas)) var(--lv-agy-chat-backing),transparent)}',
     '[data-main-content-body][data-lv-agy-code-backing="true"] pre' + outsideInput + '{background-color:color-mix(in srgb,var(--vscode-textCodeBlock-background,var(--card,Canvas)) var(--lv-agy-code-backing),transparent)}'
@@ -1090,6 +1124,7 @@
     normalizeExt,
     createSettingsTabs,
     createReadingSurface,
+    hasLocalFont,
     createHomeGreeting,
     readGreetingText,
     isPlausibleName,

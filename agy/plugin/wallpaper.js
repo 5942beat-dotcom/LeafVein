@@ -129,7 +129,7 @@ function dewSpeedUI(ui,parent){
           if(!v||!(age>=-60&&age<900)||typeof v.remainingFraction!=='number'||v.remainingFraction<0||v.remainingFraction>1)return null
           const sec=Number(v.resetSec)
           if(sec>0&&sec*1000<=Date.now())return null
-          return [Math.round(100*v.remainingFraction),Number.isFinite(sec)&&sec>0?sec:0]
+          return [v.remainingFraction>0&&v.remainingFraction<.01?100*v.remainingFraction:Math.round(100*v.remainingFraction),Number.isFinite(sec)&&sec>0?sec:0]
         }
         five=bucket('5h');week=bucket('weekly')
       }
@@ -150,7 +150,7 @@ function dewSpeedUI(ui,parent){
     for(const [index,v] of [five,week].entries()){
       const row=document.createElement('div'),number=document.createElement('b'),bar=document.createElement('em')
       row.textContent=(compact?['5H','7D']:['Gemini · 5 小时剩余','Gemini · 每周剩余'])[index]
-      number.textContent=v?v[0]+'%':'—'
+      number.textContent=v?(v[0]>0&&v[0]<1?'<1%':v[0]+'%'):'—'
       bar.style.setProperty('--left',(v?.[0]||0)+'%')
       const alert=v?(qi?qi.classifyAlert(v[0]):(v[0]<=10?'critical':v[0]<=20?'warning':'normal')):'normal'
       if(alert==='critical')bar.style.setProperty('--tint','#d9534f')
