@@ -235,6 +235,14 @@ function leafLayoutUI(host,css){
   }
   const hint=el('div',content,'hint');hint.setAttribute('role','status');icon(hint,'info');
   const help=el('span',hint);
+  // Keep the choice beside Save, outside the scrollable layout fields.
+  const conflict=el('div',panel,'layout-conflict');
+  conflict.hidden=true;
+  conflict.style.cssText='flex:none;padding:8px 16px;background:var(--field);font-size:12px;line-height:1.5';
+  el('div',conflict,'','另一窗口更新了布局。取消可采用新布局。').setAttribute('role','status');
+  const overwriteLabel=el('label',conflict,'switch','允许用我的调整覆盖新布局');
+  const overwrite=el('input',overwriteLabel);
+  overwrite.type='checkbox';overwrite.id='lv-overwrite-layout';
   const footer=el('footer',panel);
   button(footer,'reset','恢复默认','reset',true);
   button(footer,'cancel','取消');button(footer,'save','保存布局');
@@ -244,7 +252,7 @@ function leafLayoutUI(host,css){
     visible.setAttribute('aria-pressed',String(show));
     visible.title=show?'隐藏这一层':'显示这一层';
   }
-  return {root,get,trigger,panel,header,field,numbers,sliders,hint,help,frames,tabs,guide,dialog,eye,el,icon,button,icons,heading};
+  return {root,get,trigger,panel,header,conflict,overwrite,field,numbers,sliders,hint,help,frames,tabs,guide,dialog,eye,el,icon,button,icons,heading};
 }
 function dewEditor(ui,host,options){
   const model=leafLayoutModel(),{clamp}=model
@@ -266,9 +274,16 @@ function dewEditor(ui,host,options){
     if(ui.help.textContent!==text)ui.help.textContent=text;
   }
   let paused=false
+  function syncConflict(){
+    ui.conflict.hidden=!external||paused
+    get('save').disabled=paused||external&&!ui.overwrite.checked
+  }
+  ui.overwrite.onchange=syncConflict
   function pause(){
     if(paused||!dialog.open)return
     paused=true
+    ui.overwrite.checked=false
+    syncConflict()
     if(moving?.key){
       remember(moving.before)
       moving=null
@@ -340,8 +355,8 @@ function dewEditor(ui,host,options){
         slider.style.setProperty('--pct',(max>min?(value-min)*100/(max-min):0)+'%');
       }
     }
-    if(external)hint('另一窗口刚保存了布局。取消可载入它，保存会用当前调整覆盖它。',true);
-    else if(selected==='meter'&&!geo.meter.width){
+    syncConflict();
+    if(selected==='meter'&&!geo.meter.width){
       hint('请开启剩余读数、输出速度或前台计时，并为左侧留出空间。',true);
     }else if(active.missing)hint('这里留给装饰的空间不够。试试放宽窗口，或收起侧栏。',true);
     else if(!active.show)hint('这一层已隐藏。点右上方的眼睛图标可重新显示。');
@@ -369,12 +384,13 @@ function dewEditor(ui,host,options){
     options.before()
     live=saved;focusBefore=root.activeElement||document.activeElement;placing=null
     undo=[];redo=[];moving=null;editing=null;external=false
+    ui.overwrite.checked=false;syncConflict()
     host.setAttribute('data-editing','')
     trigger.hidden=true;dialog.showModal();paint()
     tabs[selected].focus({preventScroll:true})
   }
   function close(save){
-    if(!dialog.open||save&&paused)return
+    if(!dialog.open||save&&(paused||external&&!ui.overwrite.checked))return
     resume()
     if(save){commitEdit();saved=model.read(live)}else live=saved
     moving=null;editing=null;external=false
@@ -510,7 +526,8 @@ function dewEditor(ui,host,options){
       rewind(e.shiftKey||e.code==='KeyY');
     }else if(input?.type==='number'&&e.key==='Enter'){
       commitEdit();input.blur();
-    }else if(!input&&Object.hasOwn(arrows,e.key)&&!cmd&&!e.altKey){
+    }else if((root.activeElement===tabs[selected]||root.activeElement?.classList.contains('target'))&&
+        Object.hasOwn(arrows,e.key)&&!cmd&&!e.altKey){
       if(root.activeElement?.classList.contains('target'))choose(root.activeElement.dataset.key);
       const [x,y]=arrows[e.key],n=e.shiftKey?10:1;nudge(x*n,y*n);
     }else if((e.key===' '||e.key==='Enter')&&root.activeElement?.classList.contains('target')){
@@ -528,8 +545,13 @@ function dewEditor(ui,host,options){
     update:next=>{
       const value=model.read(next)||model.defaults()
       if(same(saved,value))return
+      const pristine=!editing&&!moving?.key&&same(live,saved)
       saved=value
-      if(dialog.open)external=true;else live=value
+      ui.overwrite.checked=false
+      if(!dialog.open||pristine){
+        live=value;undo=[];redo=[];external=false
+      }else external=!same(live,saved)
+      syncConflict()
       paint()
     }}
 }
@@ -3338,10 +3360,20 @@ function keepField(target,key){
     target.ext[name]=prefs.ext[name]
   }else target[key]=prefs[key]
 }
-// Protect the drag between the first input event and the change on release.
+// A drag back to its starting value has no change event. Release the
+// pending broadcast after the slider's native change handler, if any.
+let syncPending=false
+function endRange(){
+  if(!editingRange)return
+  editingRange=false
+  if(syncPending)setTimeout(()=>{
+    if(syncPending&&!editingRange&&!disposed)applySyncedSettings()
+  },0)
+}
 menu.addEventListener('input',e=>{if(e.target.type==='range')editingRange=true},true)
-menu.addEventListener('change',e=>{if(e.target.type==='range')editingRange=false},true)
-menu.addEventListener('pointercancel',()=>{editingRange=false},true)
+menu.addEventListener('change',e=>{if(e.target.type==='range')endRange()},true)
+for(const event of ['pointerup','pointercancel','lostpointercapture','focusout'])
+  menu.addEventListener(event,endRange,true)
 function notify(action){
   if(typeof globalThis.__rhineDewEvent1!=='function'){note('插件连接已断开',true);return false}
   const {openingReady,...selection}=prefs
@@ -3385,7 +3417,11 @@ function update(next,revision,imageDone=false){
   // A broadcast from a different window cannot acknowledge a local write.
   if((revision!==undefined||imageDone)&&!ack&&!chooseArt.disabled)note('已保存到本机')
   if(!prefs.wallpaper&&editor.open())editor.pause()
-  if(editingRange)return
+  if(editingRange){syncPending=true;return}
+  applySyncedSettings()
+}
+function applySyncedSettings(){
+  syncPending=false
   if(ext){readingSurface?.apply(prefs.ext);homeGreeting?.sync(prefs.ext.muelsyseGreeting!==false&&!quiet,prefs.ext.greetingName||'')}
   whispers.sync();editor.update(prefs.layout)
   redraw();refresh()
@@ -3406,6 +3442,7 @@ function show(){
   if(prefs.quota){refreshButton();requestUsage()}
 }
 function close(){
+  endRange()
   clearTimeout(refreshTimer)
   whispers.close();appearance.close();turnCompletion?.cancelPreview()
   const warn=menu.open&&!disposed&&saved.classList.contains('warning')
@@ -3472,7 +3509,7 @@ window.addEventListener('keydown',hotkey,true)
 window.addEventListener('focus',revisit)
 document.addEventListener('visibilitychange',revisit)
 timer=setInterval(()=>{if(performance.now()-last>18000)dispose()},4500)
-globalThis[key]={revision:11,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
+globalThis[key]={revision:12,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
   openingUnavailable:()=>note(effectsOnly?'开屏影片不可用':'当前语言的开屏影片不可用',true),
   usage,measurement,badge,placeCaption:whispers.place,timer:whispers.timer,speedReading:()=>reading,
   planTier:()=>ext?.resolvePlanTier?.(prefs.ext?.planTier,document)||'',

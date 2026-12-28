@@ -147,6 +147,10 @@
     const {stroke,symbols} = mark(seal,true);
     Object.assign(s, {scene,surface,video,paper,arc,point,caption,percent,flare,veil,actions,
       sound,label,skip,seal,stroke,symbols});
+    scene.tabIndex = -1;
+    scene.setAttribute('role','dialog');
+    scene.setAttribute('aria-label','晨露开屏');
+    s.returnTo = document.activeElement;
     (document.body || document.documentElement).append(host);
   }
 
@@ -184,6 +188,7 @@
     clearTimeout(s.controlsTimer);
     cancelAnimationFrame(s.raf);
     if (s.frameId != null) s.video.cancelVideoFrameCallback(s.frameId);
+    releaseKeyboard(s, reason !== 'pagehide' && reason !== 'host-prompt');
     s.host?.remove();
     if (s.video) {
       s.video.pause();
@@ -372,6 +377,7 @@
         s.flare.style.opacity = '0';
       }
       if (t >= .9) {
+        releaseKeyboard(s);
         s.actions.hidden = s.veil.hidden = true;
         const start = cut.wave + .9*cut.span;
         const z = clamp((time-start)/(cut.seconds-start));
@@ -406,22 +412,49 @@
     showControls(s);
     if (!s.muted && !s.preparing && s.video.paused) attempt(s);
   }
+  function releaseKeyboard(s, restore = true) {
+    if (s.released) return;
+    s.released = true;
+    const target = s.returnTo;
+    s.returnTo = null;
+    if (!restore || document.activeElement !== s.host || !target?.isConnected || hostPrompt()) return;
+    target.focus?.({preventScroll:true});
+  }
   function bind(s) {
     const on = (target,type,fn,capture = false) =>
       target.addEventListener(type,fn,{signal:s.abort.signal,capture});
     on(window,'pagehide',() => finish(s,'pagehide'));
     on(window,'resize',()=>frameMovie(s));
     frameMovie(s);
-    on(window,'keydown',event => {
-      if (s.veil.hidden || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-      const esc = event.key === 'Escape';
-      if (!esc && event.key !== 'm' && event.key !== 'M') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (event.repeat) return;
-      if (esc) finish(s,'escape');
-      else if(s.phase!=='waiting')toggleSound(s);
+    // Keep the workspace draft out of the keyboard path while the veil
+    // covers it. AGY may focus its composer after the opening has begun.
+    on(window,'focusin',event => {
+      if (s.released || event.target === s.host || !checkHost(s)) return;
+      s.returnTo = event.target;
+      s.scene.focus({preventScroll:true});
     },true);
+    on(window,'keydown',event => {
+      if (s.released || !checkHost(s)) return;
+      event.stopImmediatePropagation();
+      const focused = s.host.shadowRoot.activeElement;
+      if (event.isComposing) return;
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const skip = s.sound.hidden || focused === s.sound || (focused !== s.skip && event.shiftKey);
+        (skip ? s.skip : s.sound).focus({preventScroll:true});
+        return;
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        if (focused !== s.sound && focused !== s.skip) event.preventDefault();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.key === 'Escape') finish(s,'escape');
+      else if ((event.key === 'm' || event.key === 'M') && s.phase !== 'waiting') toggleSound(s);
+    },true);
+    s.scene.focus({preventScroll:true});
     on(s.scene,'pointermove',() => showControls(s));
     on(s.scene,'click',event => {
       event.stopPropagation();

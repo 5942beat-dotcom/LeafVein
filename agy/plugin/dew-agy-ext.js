@@ -565,6 +565,14 @@
     // One approval can be open on this route. Completions are identical until
     // playback selects their voice, so keep a count instead of retaining routes.
     let waitingApproval = false, completions = 0
+    let stoppedByUser = false
+    // Capture the host's own Stop activation before it removes the button.
+    // Do not read the composer or treat unrelated clicks as task controls.
+    const onStop = event => {
+      if (!event.isTrusted || startedAt === null || routeKey !== location.pathname) return
+      const button = event.target?.closest?.('[data-main-content-body] [data-testid="input-cancel-button"]')
+      if (button && !button.closest('[disabled],[aria-disabled="true"],[inert]')) stoppedByUser = true
+    }
     let playback = null, holdTimer = null, audioPrefs = null
     const cursors = new Map()
     const busy = () => !!(playback || waitingApproval || completions)
@@ -745,7 +753,7 @@
     const tick = overrideSnap => {
       if (disposed) return
       if (!overrideSnap && !readExt()?.completionEnabled) {
-        state = 'idle'; startedAt = null; hasRoute = false
+        state = 'idle'; startedAt = null; hasRoute = false; stoppedByUser = false
         if (!approvalCard?.isConnected) approvalCard = null
         syncAudio()
         return
@@ -756,7 +764,7 @@
       const minMs = (ext?.completionMinSec || 15) * 1000
       if (!hasRoute) { routeKey = snap.routeKey; hasRoute = true }
       else if (routeKey !== snap.routeKey) {
-        routeKey = snap.routeKey; state = 'idle'; startedAt = null; waitingApproval = false; approvalCard = null
+        routeKey = snap.routeKey; state = 'idle'; startedAt = null; waitingApproval = false; approvalCard = null; stoppedByUser = false
       }
       if (!snap.approvalOpen) { waitingApproval = false; approvalCard = null }
       if (snap.busy && startedAt === null) startedAt = now
@@ -773,8 +781,8 @@
       } else if (snap.busy) {
         state = 'running'
       } else {
-        const complete = startedAt !== null && elapsedMs >= minMs
-        state = 'idle'; startedAt = null
+        const complete = !stoppedByUser && startedAt !== null && elapsedMs >= minMs
+        state = 'idle'; startedAt = null; stoppedByUser = false
         if (complete) emit('complete', elapsedMs, background)
       }
       syncAudio()
@@ -785,6 +793,7 @@
       if (!root || root === observedRoot) return
       observer?.disconnect()
       observedRoot = root
+      document.addEventListener('click', onStop, true)
       observer = new MutationObserver(() => tick())
       observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'aria-hidden', 'aria-disabled', 'inert', 'data-testid'] })
     }
@@ -807,6 +816,7 @@
     }
     const dispose = () => {
       disposed = true
+      if (observedRoot) document.removeEventListener('click', onStop, true)
       observer?.disconnect(); observer = null; observedRoot = null
       approvalCard = null
       clearSounds()
@@ -1134,7 +1144,7 @@
   }
 
   const api = Object.freeze({
-    version: 11,
+    version: 12,
     DEFAULT_EXT,
     BODY_FONT_PRESETS,
     CODE_FONT_PRESETS,

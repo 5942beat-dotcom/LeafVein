@@ -196,6 +196,8 @@ def run(page, root, installed=None):
     check_window_edits(page, click)
     check_alerts_and_feedback(page, click)
     check_remote_edits(page, click)
+    check_layout_conflict(page, click)
+    check_drag_and_stop(page, click)
     page.evaluate('panel().dispose()')
     assert page.evaluate("""!document.querySelector('#rhine-dew-workspace-tone,[data-rhine-dew-tone],#rhine-dew-reading-css') &&
       document.documentElement.style.cssText===original && colors()[3][0]===27""")
@@ -387,6 +389,95 @@ def check_window_edits(page, click):
     click('quota')
     assert '已关闭' in page.locator('.agy-health-item').filter(has_text='额度状态').inner_text()
     click('done')
+
+
+def check_layout_conflict(page, click):
+    page.set_viewport_size({'width':1440,'height':422})
+    page.keyboard.press('Control+Alt+l')
+    page.locator('#lv-close').press('ArrowDown')
+    page.locator('#lv-save').press('Shift+ArrowLeft')
+    assert page.locator('#lv-undo').is_disabled()
+    page.evaluate("""() => {
+      window.remoteOpacity=value=>{
+        const other=structuredClone(sentPrefs)
+        other.layout.portrait.opacity=value
+        panel().update(other)
+      }
+      remoteOpacity(49)
+    }""")
+    assert page.locator('#lv-opacity').input_value()=='49'
+    click('save')
+    assert page.evaluate("sentPrefs.layout.portrait.opacity===49&&!changes.includes('layout')")
+    page.keyboard.press('Control+Alt+l')
+    page.locator('#lv-tab-portrait').press('Shift+ArrowLeft')
+    assert page.locator('#lv-undo').is_enabled()
+    page.evaluate('remoteOpacity(42)')
+    page.keyboard.press('Control+Enter')
+    assert page.locator('#lv-save').is_disabled()
+    check=page.locator('#lv-overwrite-layout')
+    box=check.bounding_box()
+    assert box and box['y']+box['height']<page.viewport_size['height']
+    click('overwrite-layout')
+    assert page.locator('#lv-save').is_enabled()
+    page.evaluate('remoteOpacity(33)')
+    assert page.locator('#lv-save').is_disabled()
+    click('cancel')
+    page.keyboard.press('Control+Alt+l')
+    assert page.locator('#lv-opacity').input_value()=='33'
+    click('save')
+
+
+def check_drag_and_stop(page, click):
+    page.set_viewport_size({'width':1440,'height':780})
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-appearance')
+    click('typo-reset')
+    slider=page.locator('#lv-ext-fontScale')
+    slider.scroll_into_view_if_needed()
+    box=slider.bounding_box()
+    x=box['x']+box['width']*.30
+    y=box['y']+box['height']/2
+    page.mouse.move(x,y);page.mouse.down()
+    page.mouse.move(box['x']+box['width']*.75,y)
+    assert slider.input_value()!='100'
+    page.mouse.move(x,y);page.mouse.up()
+    assert slider.input_value()=='100'
+    page.evaluate("""() => panel().update({...sentPrefs,whispers:true,ext:{...sentPrefs.ext,bodyFont:'yahei'}})""")
+    assert page.locator('#lv-whispers').is_checked()
+    page.evaluate("""() => panel().update({...sentPrefs,whispers:false,ext:{...sentPrefs.ext,bodyFont:'wenkai'}})""")
+    assert not page.locator('#lv-whispers').is_checked()
+    assert 'WenKai' in page.evaluate("getComputedStyle(document.querySelector('#text')).fontFamily")
+    click('agy-tab-alerts')
+    if not page.locator('#lv-ext-comp').is_checked():
+        click('ext-comp')
+    if page.locator('#lv-comp-options').get_attribute('aria-expanded')!='true':
+        click('comp-options')
+    if page.locator('#lv-ext-comp-bg').is_checked():
+        click('ext-comp-bg')
+    click('comp-dur-15')
+    click('done')
+    page.evaluate("""() => {
+      window.clock5=Date.now
+      window.delta5=0
+      Date.now=()=>clock5()+delta5
+      window.start5=()=>{
+        const stop=document.createElement('button')
+        stop.id='manual-stop'
+        stop.dataset.testid='input-cancel-button'
+        stop.style='position:fixed;top:50px;left:310px;z-index:1000'
+        stop.textContent='Stop'
+        stop.onclick=()=>stop.remove()
+        document.querySelector('[data-main-content-body]').append(stop)
+      }
+      start5()
+    }""")
+    page.evaluate('delta5+=18000')
+    page.locator('#manual-stop').click()
+    assert page.locator('.agy-ext-toast').is_hidden()
+    page.evaluate('start5()')
+    page.evaluate("()=>{delta5+=18000;document.getElementById('manual-stop').remove()}")
+    assert '任务已完成' in page.locator('.agy-ext-toast').inner_text()
+    page.evaluate('Date.now=clock5')
 
 
 def check_remote_edits(page, click):

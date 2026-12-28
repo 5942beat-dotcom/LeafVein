@@ -232,6 +232,26 @@ def run(page, root):
     page.clock.pause_at('2025-01-01T00:01:00Z')
     page.add_script_tag(path=root / 'agy' / 'plugin' / 'renderer.js')
 
+    # A loading or playing film must not edit or submit the underlying draft.
+    page.evaluate("""() => {
+        const draft=document.createElement('textarea')
+        draft.id='pending';draft.value='draft'
+        document.body.append(draft);draft.focus()
+        window.leaked=[]
+        draft.onkeydown=e=>leaked.push(e.key)
+    }""")
+    begin(page)
+    page.keyboard.press('x')
+    page.keyboard.press('Enter')
+    page.evaluate("document.getElementById('pending').focus()")
+    page.keyboard.press('Control+Enter')
+    page.keyboard.press('Tab')
+    check(page.evaluate("document.activeElement.shadowRoot?.activeElement?.tagName==='BUTTON'"),'Missing keyboard controls')
+    page.keyboard.press('Escape')
+    check(page.evaluate("!leaked.length && document.activeElement.id==='pending' && document.activeElement.value==='draft'"),
+          'Opening moved, submitted or failed to return to the draft')
+    page.evaluate("document.getElementById('pending').remove()")
+
     # 28 ms minus one representable step. 100 minus the time fraction
     # rounds to exactly 99 in the SVG. The label must show the painted 1%.
     page.evaluate("""() => {
