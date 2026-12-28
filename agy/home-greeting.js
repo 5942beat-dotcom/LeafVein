@@ -158,7 +158,9 @@ export function createHomeGreeting({
   function recheckText() {
     if (!activeGreeting || disposed) return;
     const name = activeCustom || extractUserName(readGreetingText(activeGreeting));
-    if (name === activeName) return;
+    const hour = now().getHours();
+    if (name === activeName && hour === activeHour) return;
+    activeHour = hour;
     const line = formatDoctorGreeting(name, { hour: activeHour, seed: activeSeed, pools });
     if (activeGreeting.getAttribute('data-lv-agy-line') !== line) {
       activeGreeting.setAttribute('data-lv-agy-line', line);
@@ -181,7 +183,6 @@ export function createHomeGreeting({
     if (greeting !== activeGreeting) {
       restore(false);
       activeSeed = visitCount++;
-      activeHour = now().getHours();
       activeGreeting = greeting;
       greeting.setAttribute('data-lv-agy-sub', eyebrow);
       greeting.setAttribute('data-lv-agy-greeted', '');

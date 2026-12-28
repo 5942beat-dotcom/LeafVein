@@ -36,7 +36,7 @@ def run(page, root, installed=None):
       window.ui=()=>document.querySelector('rhine-dew-settings').shadowRoot
       window.sent=[]
       globalThis.__rhineDewEvent1=value=>{
-        const {action,saveRevision,changedFields,...p}=JSON.parse(value)
+        const {action,saveRevision,changedFields,unconfirmed,...p}=JSON.parse(value)
         if(action==='save'){
           window.sentPrefs=p
           window.changes=changedFields
@@ -194,6 +194,7 @@ def run(page, root, installed=None):
     assert page.locator('#lv-agy-tab-alerts').get_attribute('aria-selected')=='true'
     check_focus_and_alerts(page, click)
     check_window_edits(page, click)
+    check_alerts_and_feedback(page, click)
     page.evaluate('panel().dispose()')
     assert page.evaluate("""!document.querySelector('#rhine-dew-workspace-tone,[data-rhine-dew-tone],#rhine-dew-reading-css') &&
       document.documentElement.style.cssText===original && colors()[3][0]===27""")
@@ -285,7 +286,7 @@ def check_focus_and_alerts(page, click):
     page.evaluate("""() => {
       const originalEvent=window.__rhineDewEvent1
       window.__rhineDewEvent1=json=>{
-        const {action,saveRevision,changedFields,...next}=JSON.parse(json)
+        const {action,saveRevision,changedFields,unconfirmed,...next}=JSON.parse(json)
         if(action!=='save')return originalEvent(json)
         window.rejectSave=()=>{
           window.__rhineDewEvent1=originalEvent
@@ -313,7 +314,7 @@ def check_wallpaper_receipts(page, click):
       window.outgoing=[]
       window.__rhineDewEvent1=json=>outgoing.push(JSON.parse(json))
       window.replyToSave=(custom)=>{
-        const {action,saveRevision,changedFields,...p}=outgoing.filter(m=>m.action==='save').at(-1)
+        const {action,saveRevision,changedFields,unconfirmed,...p}=outgoing.filter(m=>m.action==='save').at(-1)
         panel().update({...p,custom},saveRevision)
       }
     }""")
@@ -382,6 +383,60 @@ def check_window_edits(page, click):
     click('health-toggle')
     click('quota')
     assert '已关闭' in page.locator('.agy-health-item').filter(has_text='额度状态').inner_text()
+    click('done')
+
+
+def check_alerts_and_feedback(page, click):
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-alerts')
+    page.set_viewport_size({'width':320,'height':520})
+    if page.locator('#lv-quiet-options').get_attribute('aria-expanded')!='true':
+        click('quiet-options')
+    assert page.evaluate("""() => {
+      const buttons=[...ui().querySelectorAll('.quiet-presets button')]
+      return buttons.length===4 && buttons.every(b=>{
+        const box=b.getBoundingClientRect()
+        return box.left>=0 && box.right<=innerWidth && b.scrollWidth<=b.clientWidth
+      })
+    }""")
+    page.set_viewport_size({'width':1280,'height':760})
+    if page.locator('#lv-whisper-volume').count():
+        if page.locator('#lv-whisper-options').get_attribute('aria-expanded')!='true':
+            click('whisper-options')
+        slider=page.locator('#lv-whisper-volume')
+        slider.scroll_into_view_if_needed()
+        box=slider.bounding_box()
+        x,y=box['x']+.75*box['width'],box['y']+.5*box['height']
+        page.mouse.move(x,y)
+        page.mouse.down()
+        page.evaluate("""()=>panel().update({...sentPrefs,whispers:false,showTimer:false,whisperMinutes:90})""")
+        page.mouse.move(x+8,y)
+        page.mouse.up()
+        assert page.evaluate("""changes.join(',')==='whisperVolume' && !sentPrefs.whispers &&
+          !sentPrefs.showTimer && sentPrefs.whisperMinutes===90""")
+        click('whisper-try')
+        click('comp-try')
+        assert '稍后再试听' in page.locator('.agy-ext-toast').inner_text()
+    click('done')
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-workspace')
+    if page.locator('#lv-health-toggle').get_attribute('aria-expanded')=='true':
+        click('health-toggle')
+    page.evaluate("""()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{
+        if(window.refuse)throw Error('denied')
+    }}})""")
+    for refuse, message in [(False,'已复制'),(True,'复制失败')]:
+        page.evaluate('b=>{window.refuse=b}',refuse)
+        click('health-copy')
+        toast=page.locator('.agy-ext-toast')
+        assert toast.is_visible() and message in toast.inner_text()
+    click('quota')
+    page.evaluate("""()=>panel().usage({phase:'unavailable',at:0,refreshAt:Date.now()+15000})""")
+    refresh=page.locator('#lv-usage-refresh')
+    assert refresh.is_disabled() and '秒' in refresh.inner_text()
+    page.evaluate("""()=>{window.originalNow=Date.now;Date.now=()=>originalNow()+16000;panel().ping()}""")
+    assert refresh.is_enabled() and refresh.inner_text()=='刷新额度'
+    page.evaluate("()=>{Date.now=originalNow}")
     click('done')
 
 

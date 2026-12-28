@@ -138,6 +138,8 @@
     '.agy-fold-body{margin:4px 0 8px 27px;padding:8px 10px;background:var(--field);border-left:2px solid var(--olive);border-radius:0 4px 4px 0;display:grid;gap:7px;font-size:12px}',
     '.agy-fold-body[hidden]{display:none!important}',
     '.agy-fold-body .tabs{background:var(--paper)}',
+    '.agy-fold-body .quiet-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}',
+    '@media(max-width:400px){.agy-fold-body .quiet-presets{grid-template-columns:repeat(2,minmax(0,1fr))}}',
     '.agy-fold-body .tabs button{min-height:25px;font-size:11.5px;padding:0 3px}',
     '.agy-fold-body .switch{min-height:28px;font-size:12.5px}',
     '.agy-fold-body .row{margin-top:0;gap:8px;font-size:12px}',
@@ -562,10 +564,10 @@
     let observer = null, observedRoot = null, lastStatus = '待机'
     // One approval can be open on this route. Completions are identical until
     // playback selects their voice, so keep a count instead of retaining routes.
-    let waitingApproval = false, completions = 0, audition = null
+    let waitingApproval = false, completions = 0
     let playback = null, holdTimer = null, audioPrefs = null
     const cursors = new Map()
-    const busy = () => !!(playback || waitingApproval || completions || audition)
+    const busy = () => !!(playback || waitingApproval || completions)
     const clipCounts = () => loadedClips.voice === readVoice()
       ? { complete: loadedClips.complete.length, approval: loadedClips.approval.length }
       : { complete: 0, approval: 0 }
@@ -602,7 +604,6 @@
       clearWait()
       waitingApproval = false
       completions = 0
-      audition = null
       stopPlayback()
     }
     const checkPrefs = () => {
@@ -664,7 +665,7 @@
         item.failed = true
         releaseAudio(item)
         if (!checkPrefs() || playback !== item) return
-        if (isAudioBusy() || waitingApproval || audition || (kind === 'approval' && !preview && state !== 'approval')) {
+        if (isAudioBusy() || waitingApproval || (kind === 'approval' && !preview && state !== 'approval')) {
           finish(item)
         } else playChime(item)
       }
@@ -700,10 +701,6 @@
       } else if (completions) {
         completions--
         play('complete', false)
-      } else if (audition) {
-        const kind = audition
-        audition = null
-        play(kind, true)
       }
     }
     const emit = (kind, elapsedMs, background) => {
@@ -782,13 +779,22 @@
       observer = new MutationObserver(() => tick())
       observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'disabled', 'aria-hidden', 'aria-disabled', 'inert', 'data-testid'] })
     }
+    // Auditions are local to the open settings page. Never queue them
+    // behind another clip or cancel a real approval/completion on close.
+    const cancelPreview = () => {
+      if (playback?.preview) { stopPlayback(); syncAudio() }
+    }
     const preview = (kind = 'complete') => {
       if (disposed || !['approval', 'complete'].includes(kind) || !checkPrefs()) return
-      if (playback?.preview && playback.kind === kind) { stopPlayback(); syncAudio(); return }
+      const same = playback?.preview && playback.kind === kind
+      cancelPreview()
+      if (same) return
+      if (busy() || isAudioBusy()) {
+        onToast('preview', '正在播放其他声音，请稍后再试听。')
+        return
+      }
       onToast(kind, kind === 'approval' ? '试听 · 需要你的确认 / 审批' : '试听 · 后台任务已完成')
-      if (disposed) return
-      audition = kind
-      syncAudio()
+      if (!disposed) play(kind, true)
     }
     const dispose = () => {
       disposed = true
@@ -797,7 +803,7 @@
       clearSounds()
     }
     return {
-      tick, attach, preview, syncAudio, busy, clipCounts, getLastStatus: () => lastStatus,
+      tick, attach, preview, cancelPreview, syncAudio, busy, clipCounts, getLastStatus: () => lastStatus,
       hasClips: () => { const counts = clipCounts(); return counts.complete + counts.approval > 0 },
       dispose
     }
@@ -1102,7 +1108,11 @@
       } else {
         recheckText()
         const desired = activeCustom || extractUserName(activeRawText)
-        if (desired !== activeName) applyLine(desired)
+        const hour = new Date().getHours()
+        if (hour !== activeHour || desired !== activeName) {
+          activeHour = hour
+          applyLine(desired)
+        }
         refreshColor(pane)
       }
       hideArchMarks(greeting)
@@ -1115,7 +1125,7 @@
   }
 
   const api = Object.freeze({
-    version: 9,
+    version: 10,
     DEFAULT_EXT,
     BODY_FONT_PRESETS,
     CODE_FONT_PRESETS,

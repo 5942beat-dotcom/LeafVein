@@ -188,13 +188,22 @@ export function inputPrefs(input){
 }
 // Validate the complete form, then commit only the controls edited in this
 // window. Never take image ownership or an obsolete layout from a stale form.
-export function panelSelection(msg,current){
+export function panelSelection(msg,current,savedRevision=0){
   const next=inputPrefs(msg)
   if(!next)return null
   if(msg.action!=='save'||msg.changedFields===undefined)return next.custom===current.custom?next:null
   if(!Array.isArray(msg.changedFields))return null
+  const fields=new Set(msg.changedFields)
+  if(msg.unconfirmed!==undefined){
+    if(!msg.unconfirmed||typeof msg.unconfirmed!=='object'||Array.isArray(msg.unconfirmed)||
+       !Number.isSafeInteger(msg.saveRevision))return null
+    for(const [key,revision] of Object.entries(msg.unconfirmed)){
+      if(!Number.isSafeInteger(revision)||revision<1||revision>=msg.saveRevision)return null
+      if(revision>savedRevision)fields.add(key)
+    }
+  }
   const merged={...current,ext:{...current.ext}}
-  for(const key of msg.changedFields){
+  for(const key of fields){
     if(typeof key!=='string'||key==='custom')return null
     if(key.startsWith('ext.')){
       const name=key.slice(4)

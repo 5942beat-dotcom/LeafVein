@@ -118,7 +118,8 @@ test('createHomeGreeting updates on async text hydration, honors custom name, an
     disconnect() { disconnected = true; }
   }
 
-  const ctrl = createHomeGreeting({ doc, now: () => new Date(2026, 0, 1, 9, 0), Observer: FakeObserver });
+  let hour = 9;
+  const ctrl = createHomeGreeting({ doc, now: () => new Date(2026, 0, 1, hour, 0), Observer: FakeObserver });
   ctrl.sync(true, '');
   assert.ok(attrs.get('data-lv-agy-line').startsWith('Doctor，'));
 
@@ -130,6 +131,14 @@ test('createHomeGreeting updates on async text hydration, honors custom name, an
   // Custom call-sign overrides extracted name
   ctrl.sync(true, '阿泽');
   assert.ok(attrs.get('data-lv-agy-line').startsWith('Dr. 阿泽，'));
+
+  const morning = attrs.get('data-lv-agy-line');
+  hour = 21;
+  ctrl.sync(true, '阿泽');
+  assert.notEqual(attrs.get('data-lv-agy-line'), morning);
+  hour = 9;
+  ctrl.sync(true, '阿泽');
+  assert.equal(attrs.get('data-lv-agy-line'), morning);
 
   // Turning off restores cleanly
   ctrl.sync(false);

@@ -75,11 +75,11 @@ let browser, stopping=false, options=settings(),initialHub=true
 // too, so a missing pack can never reuse the previous language's recordings.
 let completionClips=loadCompletionClips(options.voice)
 const installClips=()=>extKey+'?.setClips?.('+JSON.stringify(completionClips)+');'
-const quota=usageReader(data,sample=>{
+const quota=usageReader(data,(sample,refreshAt)=>{
   if(stopping||previewOnly||!options.quota)return
   for(const e of pages.values()){
     if(e.kind!=='hub'||!e.bound||e.retired||!e.link||e.link.closed)continue
-    void e.link.value('('+guard+') && '+panel+'?.usage?.('+JSON.stringify(sample)+')').catch(()=>{})
+    void e.link.value('('+guard+') && '+panel+'?.usage?.('+JSON.stringify({...sample,refreshAt})+')').catch(()=>{})
   }
 })
 let image=null
@@ -286,9 +286,10 @@ async function onAction(entry,event){
   if(msg?.action!=='save')return
   const revision=Number.isSafeInteger(msg.saveRevision)&&msg.saveRevision>0?msg.saveRevision:undefined
   try{
-    const selected=panelSelection(msg,options)
+    const selected=panelSelection(msg,options,entry.savedRevision)
     if(!selected)throw Error('invalid settings')
     store('settings',selected)
+    entry.savedRevision=revision
     publish(selected,false,entry,revision)
   }catch{
     report('preferences-error')
@@ -312,7 +313,7 @@ async function attachHub(entry){
     if(checking||stopping)return
     checking=true
     try{
-      const state=await link.value('('+guard+') && !!document.documentElement && ({age:performance.now(),visible:!document.hidden,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,bound:typeof globalThis.'+binding+'==="function",extReady:'+extKey+'?.version===9,installed:!!'+panel+',printed:!!'+paper+',started:!!globalThis[Symbol.for("rhine.dew.boot.v1")]})')
+      const state=await link.value('('+guard+') && !!document.documentElement && ({age:performance.now(),visible:!document.hidden,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,bound:typeof globalThis.'+binding+'==="function",extReady:'+extKey+'?.version===10,installed:!!'+panel+',printed:!!'+paper+',started:!!globalThis[Symbol.for("rhine.dew.boot.v1")]})')
       if(!state)return
       // A renderer reload can replace the JS global while preserving the same
       // target and CDP session. Recover the binding before resuming the UI.
@@ -332,6 +333,7 @@ async function attachHub(entry){
         state.installed=state.printed=false
       }
       if(!state.installed){
+        entry.savedRevision=0
         if(!await link.value(source.ext))return
         if(!await link.value(installClips()+'('+source.panel+')('+JSON.stringify(forPanel(options))+')'))return
         entry.usageStarted=false

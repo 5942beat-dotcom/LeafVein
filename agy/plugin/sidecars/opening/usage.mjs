@@ -154,6 +154,8 @@ export async function officialUsage(data,signal){
 // A single in-memory sample per plugin process. No timer-driven network calls.
 export function usageReader(data,emit,read=officialUsage,clock=Date.now){
   let state=limited('off'),last=-Infinity,active=null
+  const refreshGap=15000
+  const publish=()=>emit(state,last+refreshGap)
   function clear(){
     active?.abort()
     active=null;last=-Infinity;state=limited('off')
@@ -161,18 +163,18 @@ export function usageReader(data,emit,read=officialUsage,clock=Date.now){
   async function request(manual=false){
     const now=clock()
     const next=state.phase==='ready'?Math.min(last+300000,...Object.values(state.rows).map(x=>x.reset>0?x.reset:Infinity)):last+30000
-    if(active||(now>=last&&(now-last<15000||(!manual&&now<next)))){
-      emit(state);return
+    if(active||(now>=last&&(now-last<refreshGap||(!manual&&now<next)))){
+      publish();return
     }
     const source=active=new AbortController()
     last=now
     state=limited('loading',now)
-    emit(state)
+    publish()
     let result
     try{result=await read(data,source.signal)}catch{result=limited('unavailable')}
     if(source!==active)return
     active=null
-    state=result;emit(state)
+    state=result;publish()
   }
   return {request,clear}
 }

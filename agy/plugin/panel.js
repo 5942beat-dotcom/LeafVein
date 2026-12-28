@@ -2264,7 +2264,7 @@ function leafWhispers({ui,body,menu,read,commit,blocked,close,audioBusy}){
   for(const n of intervals){
     const b=button(choices,'whisper-'+n,String(n));
     b.setAttribute('aria-label',n+' 分钟');b.title=n+' 分钟';
-    b.onclick=()=>{if(prefs.minutes!==n)save({...prefs,minutes:n})};
+    b.onclick=()=>{if(prefs.minutes!==n)commit({whisperMinutes:n})};
   }
   el('span',times,'','分钟');
   let slider,value;
@@ -2407,12 +2407,6 @@ function leafWhispers({ui,body,menu,read,commit,blocked,close,audioBusy}){
     refresh();
     if(clockChanged)resume();
   }
-  function save(p){
-    apply(p);
-    const values={whispers:p.enabled,showTimer:p.timer,whisperMinutes:p.minutes};
-    if(!effectsOnly)values.whisperVolume=p.volume;
-    commit(values);
-  }
   function playLabel(playing){
     test.toggleAttribute('data-playing',playing);
     const action=playing?'停止':effectsOnly||prefs?.volume===0?'预览':'试听';
@@ -2543,12 +2537,12 @@ function leafWhispers({ui,body,menu,read,commit,blocked,close,audioBusy}){
   };
   toggle.onchange=()=>{
     expand(toggle.checked);
-    save({...prefs,enabled:toggle.checked});
+    commit({whispers:toggle.checked});
   };
-  showTimer.onchange=()=>save({...prefs,timer:showTimer.checked});
+  showTimer.onchange=()=>commit({showTimer:showTimer.checked});
   if(slider){
     slider.oninput=output;
-    slider.onchange=()=>save({...prefs,volume:slider.valueAsNumber});
+    slider.onchange=()=>commit({whisperVolume:slider.valueAsNumber});
   }
   function remind(){
     if(!prefs.enabled||menu.open||current||audioBusy()||!active()||dewHostPrompt())return false;
@@ -2621,6 +2615,7 @@ const body=el('div',dock,'content')
 const tabs=ext?ext.createSettingsTabs({doc:document,container:body,initialTab:prefs.ext.activeTab,onChange:id=>{
   if(!settingsReady)return
   if(id!=='appearance')appearance.close()
+  if(id!=='alerts')turnCompletion?.cancelPreview()
   prefs.ext.activeTab=id
   save()
 }}):null
@@ -2833,7 +2828,7 @@ const landing=el('div',wsBody,'framing landing','启动后')
 const setLanding=choices(landing,'landing',{resume:'保留上次页面',new:'进入新聊天'},'启动后')
 el('div',wsBody,'frame-hint','沿用 AGY 的入口与托盘。遇到草稿时保留原页面。')
 
-let healthToggle=null,healthBody=null,healthList=null,healthCopy=null,healthNote=null
+let healthToggle=null,healthBody=null,healthList=null,healthCopy=null
 function refreshHealth(){
   if(!ext||!healthList)return
   const st=paper()?.state?.()||{}
@@ -2870,7 +2865,6 @@ if(ext){
   healthBody=el('div',hFold,'agy-fold-body')
   healthBody.hidden=true
   healthList=el('div',healthBody,'agy-health-list')
-  healthNote=el('div',healthBody,'note')
   const hKeys=el('div',healthBody,'agy-hotkey-grid')
   for(const [k,desc] of [['Alt + Shift + D','打开/关闭晨露设置'],['Ctrl + Alt + L','调整壁纸与读数布局'],['M','开屏播放时静音'],['Esc','跳过开屏或关闭面板']]){
     el('kbd',hKeys,'',k);el('span',hKeys,'',desc)
@@ -2883,8 +2877,10 @@ if(ext){
   }
   healthCopy.onclick=async()=>{
     const txt=refreshHealth()||''
-    try{await navigator.clipboard.writeText(txt);healthNote.textContent='已复制无隐私诊断摘要'}
-    catch{healthNote.textContent='复制失败，请检查剪贴板权限'}
+    let message
+    try{await navigator.clipboard.writeText(txt);message='已复制无隐私诊断摘要'}
+    catch{message='复制失败，请检查剪贴板权限'}
+    if(!disposed)showExtToast('clipboard',message)
   }
 }
 
@@ -2910,6 +2906,7 @@ if(ext){
   quietBody=el('div',qFold,'agy-fold-body')
   quietBody.hidden=true
   const qTabs=el('div',quietBody,'tabs')
+  qTabs.classList.add('quiet-presets')
   qTabs.setAttribute('role','group');qTabs.setAttribute('aria-label','免打扰时段预设')
   for(const p of ext.quietHours.PRESETS){
     const b=quietPresetBtns[p.startMinute+'-'+p.endMinute]=button(qTabs,'qpreset-'+p.startMinute,p.label)
@@ -3085,12 +3082,29 @@ function badge(inPrint=shownInPrint){
   usageChip.hidden=!chip
   trigger.toggleAttribute('data-reading',chip||compact)
 }
+// The reader owns the refresh deadline, including automatic requests.
+let refreshTimer=0,awaitingRefresh=0
+function refreshButton(){
+  clearTimeout(refreshTimer)
+  const now=Date.now()
+  const remaining=(sample?.refreshAt||0)-now
+  const waiting=awaitingRefresh-now
+  const loading=sample?.phase==='loading'||waiting>0
+  const seconds=Math.ceil(remaining/1000)
+  const label=loading?'查询中…':seconds>0?'刷新 · '+seconds+' 秒':'刷新额度'
+  if(checkUsage.textContent!==label)checkUsage.textContent=label
+  checkUsage.disabled=loading||seconds>0
+  if(disposed||!prefs.quota||!menu.open)return
+  if(waiting>0)refreshTimer=setTimeout(refreshButton,waiting)
+  else if(!loading&&seconds>0)refreshTimer=setTimeout(refreshButton,remaining-(seconds-1)*1000)
+}
 function displayUsage(){
   meter.checked=prefs.quota
   speedSwitch.checked=prefs.speed
   speedBox.hidden=!prefs.speed||quiet
   if(!speedBox.hidden)speedView.paint(reading)
   usageBox.hidden=!prefs.quota
+  refreshButton()
   const {rows,phase,updatedAt}=measurement()
   const nowMs=Date.now()
   const resolvedTier=ext?.resolvePlanTier?.(prefs.ext?.planTier,document)||''
@@ -3102,7 +3116,6 @@ function displayUsage(){
       phase==='loading'&&updatedAt!==null?'正在查询额度… · 上次 '+usageTime(updatedAt)+' 更新':messages[phase]||'暂无可用数据'
     tierBadge.textContent=resolvedTier
     tierBadge.hidden=!resolvedTier
-    checkUsage.disabled=phase==='loading'
     usageList.replaceChildren()
     const qi=ext?.quotaIntel
     if(prefs.quota&&updatedAt!==null)for(const [i,v] of rows.entries()){
@@ -3122,7 +3135,7 @@ function displayUsage(){
 }
 function usage(value){
   if(disposed||!prefs.quota)return
-  sample=value
+  awaitingRefresh=0;sample=value
   if(value?.phase!=='loading')lastGood=value?.phase==='ready'?value:null
   const now=Date.now()
   expires=lastGood&&lastGood.at+900000>now?Math.min(lastGood.at+900000,...Object.values(lastGood.rows||{}).map(v=>v?.reset).filter(t=>t>now)):0
@@ -3139,7 +3152,13 @@ function requestUsage(manual=false){
   globalThis.__rhineDewEvent1(JSON.stringify({action:manual?'usage':'usage-open'}))
 }
 function revisit(){if(prefs.quota&&sample)requestUsage()}
-checkUsage.onclick=e=>{if(e.isTrusted)requestUsage(true)}
+checkUsage.onclick=e=>{
+  if(!e.isTrusted||checkUsage.disabled)return
+  // Cover the short handoff to the reader without locking a disconnected UI.
+  awaitingRefresh=Date.now()+2000
+  refreshButton()
+  requestUsage(true)
+}
 const footer=el('footer',dock)
 const saved=el('span',footer,'saved','保存在此设备')
 saved.setAttribute('role','status')
@@ -3199,7 +3218,7 @@ function redraw(){
   artInfo.textContent=prefs.custom?'自定义 · 4K':'内置 · 明暗两套'
   restoreArt.hidden=!prefs.custom
   layout.disabled=!prefs.wallpaper||!paper()?.state().connected
-  if(!prefs.quota){sample=null;lastGood=null;expires=0}
+  if(!prefs.quota){awaitingRefresh=0;sample=null;lastGood=null;expires=0}
   displayUsage()
   motion.checked=prefs.switchMotion
   attempt.disabled=quiet||workspace.reduced.matches
@@ -3261,7 +3280,7 @@ function note(text,problem=false){
 let saveRevision=0,editingRange=false
 // Keep the view local. Only explicit tab choices update the startup default.
 let submitted=structuredClone(prefs)
-const inFlight=new Set()
+const inFlight=new Map()
 function changedFields(){
   const fields=[]
   for(const k of Object.keys(submitted)){
@@ -3291,10 +3310,13 @@ function notify(action){
   if(typeof globalThis.__rhineDewEvent1!=='function'){note('插件连接已断开',true);return false}
   const {openingReady,...selection}=prefs
   if(action==='save'){
-    const changed=changedFields()
-    for(const key of changed)inFlight.add(key)
-    selection.changedFields=ack?changed:[...inFlight]
+    // Carry earlier unconfirmed edits. The sidecar replays only the ones
+    // missing from its last successful write for this window.
     selection.saveRevision=++saveRevision
+    selection.changedFields=changedFields()
+    for(const key of selection.changedFields)inFlight.delete(key)
+    if(inFlight.size)selection.unconfirmed=Object.fromEntries(inFlight)
+    for(const key of selection.changedFields)inFlight.set(key,saveRevision)
     submitted=structuredClone(prefs)
   }
   globalThis.__rhineDewEvent1(JSON.stringify({action,...selection}))
@@ -3319,7 +3341,7 @@ function update(next,revision,imageDone=false){
   const remote={...next}
   if(next.custom!==prefs.custom)inFlight.delete('layout')
   if(ext)remote.ext={...ext.normalizeExt(remote.ext),activeTab:prefs.ext.activeTab}
-  for(const key of inFlight)keepField(remote,key)
+  for(const key of inFlight.keys())keepField(remote,key)
   submitted=structuredClone(remote)
   for(const key of editing)if(key!=='layout'||next.custom===prefs.custom)keepField(remote,key)
   if(prefs.voice!==remote.voice&&globalThis[film]?.status().active)globalThis[film].stop('voice-changed')
@@ -3343,10 +3365,11 @@ function show(){
     if(prefs.quota&&!usageChip.hidden)meter.parentElement.scrollIntoView({block:'start'})
     else if(prefs.speed&&!quiet&&!shownInPrint)speedSwitch.parentElement.scrollIntoView({block:'nearest'})
   }
-  if(prefs.quota)requestUsage()
+  if(prefs.quota){refreshButton();requestUsage()}
 }
 function close(){
-  whispers.close();appearance.close()
+  clearTimeout(refreshTimer)
+  whispers.close();appearance.close();turnCompletion?.cancelPreview()
   const warn=menu.open&&!disposed&&saved.classList.contains('warning')
   if(menu.open)menu.close()
   if(extToast.parentNode===dock){extToast.hidden=true;root.append(extToast)}
@@ -3411,7 +3434,7 @@ window.addEventListener('keydown',hotkey,true)
 window.addEventListener('focus',revisit)
 document.addEventListener('visibilitychange',revisit)
 timer=setInterval(()=>{if(performance.now()-last>18000)dispose()},4500)
-globalThis[key]={revision:9,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
+globalThis[key]={revision:10,show,ping,dispose,update,fit:editor.fit,refresh,trace,failed,enter:()=>prefs.enabled,tone:appearance.mode,location:appearance.location,
   openingUnavailable:()=>note(effectsOnly?'开屏影片不可用':'当前语言的开屏影片不可用',true),
   usage,measurement,badge,placeCaption:whispers.place,timer:whispers.timer,speedReading:()=>reading,
   planTier:()=>ext?.resolvePlanTier?.(prefs.ext?.planTier,document)||'',
