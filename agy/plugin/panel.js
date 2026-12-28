@@ -280,13 +280,17 @@ function dewEditor(ui,host,options){
       if(on){
         // Keep the resize handles clear of both remaining percentages.
         const pad=k==='meter'?7:0;
-        bounds(n,left+scale*box.left-pad,top+scale*box.top-pad);
+        const x=Math.round(left+scale*box.left-pad),inside=top+scale*box.top<32;
+        bounds(n,x,top+scale*box.top-pad);
         n.style.width=px(box.width*scale+2*pad);n.style.height=px(box.height*scale+2*pad);
         n.toggleAttribute('data-active',focus);
-        n.toggleAttribute('data-inside',top+scale*box.top<32);
+        n.toggleAttribute('data-inside',inside);
         n.toggleAttribute('data-below',k==='meter'&&box.top>=fit.logo.top&&
           top+scale*(box.top+box.height)+pad+32<innerHeight);
-        n.querySelector('.title span').textContent=box.size+'%';
+        // In translateX, 100% is the label's own width, including the digits.
+        const title=n.querySelector('.title'),anchor=x+(inside?8:0);
+        title.querySelector('span').textContent=box.size+'%';
+        title.style.transform='translateX(clamp('+px(4-anchor)+',0px,calc('+px(innerWidth-4-anchor)+' - 100%)))';
         setPressed(n,focus);
       }
       setPressed(tabs[k],focus);
@@ -2355,7 +2359,7 @@ function leafWhispers({ui,body,menu,read,commit,blocked,close,audioBusy}){
     const caption=(!effectsOnly&&prefs.volume?'窗内播放':'窗内预览')+' · '+clip.name;
     onPrint.lastChild.textContent=caption;
     onPrint.setAttribute('aria-label',caption);
-    hint.textContent=blocked()?'专注期间暂停提醒。':
+    hint.textContent=blocked()?'提醒已暂停，有声试听暂不可用。':
       !prefs.enabled?(effectsOnly?'定时提醒已关闭，仍可预览字幕。':'定时提醒已关闭，仍可试听。'):
       '空闲 3 分钟暂停，10 分钟后重算提醒间隔。';
     where.textContent=room?'生态科上方':'双环旁';
@@ -2520,10 +2524,11 @@ function leafWhispers({ui,body,menu,read,commit,blocked,close,audioBusy}){
     }catch{captionOnly('音频不可用')}
   }
   if(retry)retry.onclick=()=>{
-    if(current&&!current.manual&&foreground())speak(current.clip,false);
+    if(current&&!current.manual&&foreground()&&!blocked())speak(current.clip,false);
   };
   function preview(nextLine=false){
     if(!menu.open||!foreground())return;
+    if(!effectsOnly&&prefs.volume&&blocked()){explainMute();return}
     if(audioBusy()){showExtToast('preview',effectsOnly?'提示音正在播放，稍后再预览字幕。':'提醒正在播放，稍后再试听。');return}
     if(nextLine||!repeatOnTry)cursor=(cursor+1)%clips.length;
     repeatOnTry=false;
@@ -2628,8 +2633,10 @@ const extToast=el('div',root,'agy-ext-toast')
 extToast.hidden=true;extToast.setAttribute('role','status')
 function showExtToast(kind,text){
   clearTimeout(toastTimer)
-  const surface=menu.open?dock:root
+  const surface=menu.open?dock:ui.dialog.open?ui.dialog:root
   surface.append(extToast)
+  extToast.setAttribute('role',kind==='save-error'?'alert':'status')
+  extToast.style.borderLeftColor=kind==='save-error'?'var(--accent)':''
   extToast.dataset.kind=kind
   extToast.textContent=text
   extToast.hidden=false
@@ -2637,6 +2644,11 @@ function showExtToast(kind,text){
 }
 menu.addEventListener('pointerdown',()=>{if(extToast.parentNode===dock)extToast.hidden=true},true)
 const isQuietBlocked=()=>!!ext?.quietHours.isBlocked(prefs.ext,snoozeUntilMs,Date.now())
+function explainMute(){
+  const reason=quiet?'专注模式已开启，暂时无法试听。':
+    snoozeUntilMs>Date.now()?'提醒已延后，可点「取消延后」解除临时静音。':'当前处于免打扰时段，暂时无法试听。'
+  showExtToast('preview',reason)
+}
 const turnCompletion=ext?ext.createTurnCompletionController({
   readExt:()=>prefs.ext,
   // No matching voice in the FX edition. The controller uses its built-in chimes.
@@ -2708,7 +2720,7 @@ if(greetSwitch){
 let pendingImage=null,abortImage
 function failed(importing){
   if(importing)note('请检查 4K PNG 或保存权限',true)
-  else note('无法保存，请检查权限并重启 AGY',true)
+  else note('无法保存，已恢复上次设置。请检查写入权限。',true)
   pendingImage=null;chooseArt.disabled=false;clearTimeout(abortImage)
 }
 chooseArt.onclick=()=>file.click()
@@ -2906,14 +2918,20 @@ if(ext){
     quietBody.hidden=!open
     quietOptions.setAttribute('aria-expanded',String(open))
   }
-  quietToggle.onchange=()=>{prefs.ext.quietHoursEnabled=quietToggle.checked;save()}
-  quietSnooze.onclick=()=>{
-    snoozeUntilMs=Date.now()+15*60000
-    turnCompletion?.syncAudio()
+  function setSnooze(on){
     clearTimeout(snoozeTimer)
-    snoozeTimer=setTimeout(()=>{snoozeUntilMs=0;redraw()},15*60000+50)
+    snoozeUntilMs=on?Date.now()+15*60000:0
+    if(on)snoozeTimer=setTimeout(()=>setSnooze(false),15*60000)
+    turnCompletion?.syncAudio()
+    whispers.visibility()
     redraw()
   }
+  quietToggle.onchange=()=>{
+    prefs.ext.quietHoursEnabled=quietToggle.checked
+    if(!quietToggle.checked&&snoozeUntilMs)setSnooze(false)
+    save()
+  }
+  quietSnooze.onclick=()=>setSnooze(snoozeUntilMs<=Date.now())
   el('hr',alBody)
 }
 const whispers=leafWhispers({
@@ -2965,7 +2983,7 @@ if(ext){
     compOptions.setAttribute('aria-expanded',String(open))
   }
   function testAlert(kind){
-    if(isQuietBlocked()||quiet){showExtToast('preview','当前已静音，结束免打扰或专注模式后可试听。');return}
+    if(isQuietBlocked()||quiet){explainMute();return}
     if(!prefs.ext.completionVolume){showExtToast('preview','请先调高任务提醒音量。');return}
     turnCompletion?.preview(kind)
   }
@@ -3126,11 +3144,17 @@ button(footer,'done','完成')
 const paper=()=>globalThis[print]
 const sampleSpeed=()=>monitor.sync(prefs.speed===true&&!quiet&&!disposed)
 const refresh=()=>{
+  // A modal layout dialog covers the normal workspace, including its alerts.
+  if(!extToast.hidden&&extToast.dataset.kind==='save-error'&&!menu.open){
+    const surface=ui.dialog.open?ui.dialog:root
+    if(extToast.parentNode!==surface)surface.append(extToast)
+  }
   turnCompletion?.syncAudio()
   whispers.visibility();sampleSpeed()
   homeGreeting?.sync(prefs.ext?.muelsyseGreeting!==false&&!quiet,prefs.ext?.greetingName||'')
   if(!prefs.wallpaper||!paper()?.state()?.connected)badge(false)
-  paper()?.configure?.({quiet,quota:prefs.quota,speed:prefs.speed,overviewAvoidance:prefs.ext?.overviewAvoidance||'avoid'})
+  // Layout editing reveals the layers without turning off focus mode.
+  paper()?.configure?.({quiet:quiet&&!ui.dialog.open,quota:prefs.quota,speed:prefs.speed,overviewAvoidance:prefs.ext?.overviewAvoidance||'avoid'})
 }
 function trace(){
   if(quiet||workspace.reduced.matches||trigger.hidden)return
@@ -3143,7 +3167,7 @@ function trace(){
 const workspace=dewWorkspace(ui,host,menu,{anchor:whispers.anchor,current:()=>prefs,quiet:()=>quiet,refresh,tone:appearance.apply})
 const editor=dewEditor(ui,host,{current:()=>prefs.layout,refresh,
   available:()=>prefs.wallpaper&&!!paper()?.state().connected&&!globalThis[film]?.status().active&&!dewHostPrompt(),
-  before:()=>{quiet=false;whispers.suspend();close();paper()?.settle();refresh()},
+  before:()=>{whispers.suspend();close();paper()?.settle()},
   commit:state=>{prefs.layout=state;save()}})
 function redraw(){
   appearance.sync()
@@ -3197,7 +3221,8 @@ function redraw(){
       const snoozing=snoozeUntilMs>Date.now()
       const winLabel=ext.quietHours.formatWindow(prefs.ext.quietHoursStart,prefs.ext.quietHoursEnd)
       quietSummary.textContent=snoozing?'延后中':(prefs.ext.quietHoursEnabled?winLabel:'关闭')
-      quietSnooze.textContent=snoozing?'已延后':'延后15分'
+      quietSnooze.textContent=snoozing?'取消延后':'延后15分'
+      quietSnooze.setAttribute('aria-label',quietSnooze.textContent)
       const curKey=prefs.ext.quietHoursStart+'-'+prefs.ext.quietHoursEnd
       for(const [k,b] of Object.entries(quietPresetBtns))b.setAttribute('aria-pressed',String(k===curKey))
       quietStatus.textContent=snoozing?'临时静音至 '+usageTime(snoozeUntilMs):isQuietBlocked()?'当前处于免打扰时段，提醒已静音。':'联动「缪缪的悄悄话」和「任务完成提醒」。'
@@ -3224,7 +3249,12 @@ function redraw(){
   }
   if(menu.open)whispers.describe()
 }
-function note(text,problem=false){saved.textContent=text;saved.classList.toggle('warning',problem)}
+function note(text,problem=false){
+  saved.textContent=text
+  saved.classList.toggle('warning',problem)
+  if(problem&&!menu.open&&!disposed)showExtToast('save-error',text)
+  else if(extToast.dataset.kind==='save-error')extToast.hidden=true
+}
 let saveRevision=0,editingRange=false
 // Protect the drag between the first input event and the change on release.
 menu.addEventListener('input',e=>{if(e.target.type==='range')editingRange=true},true)
@@ -3275,8 +3305,10 @@ function show(){
 }
 function close(){
   whispers.close();appearance.close()
+  const warn=menu.open&&!disposed&&saved.classList.contains('warning')
   if(menu.open)menu.close()
   if(extToast.parentNode===dock){extToast.hidden=true;root.append(extToast)}
+  if(warn)showExtToast('save-error',saved.textContent)
   trigger.setAttribute('aria-expanded','false')
 }
 function hotkey(e){

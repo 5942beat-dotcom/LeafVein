@@ -51,7 +51,9 @@ def run(page, root, installed=None):
     def source(name):
         return (plugin/name).read_text(encoding='utf-8')
     page.evaluate(source('dew-agy-ext.js'))
-    script = source('panel.js').replace('/*__LOCAL_WHISPERS__*/null','{ja:{clips:[{name:"test"}]},zh:{clips:[{name:"test"}]},en:{clips:[{name:"test"}]}}')
+    sample = {'clips':[{'name':'test','first':'test','mp3':'AA=='}]}
+    pack = {language:sample for language in ('ja','zh','en')}
+    script = source('panel.js').replace('/*__LOCAL_WHISPERS__*/null',json.dumps(pack))
     page.evaluate(script, prefs)
     page.evaluate("""async raw=>{
       window.printLayer=eval(raw)
@@ -186,10 +188,117 @@ def run(page, root, installed=None):
     assert chip.is_hidden()
     click('trigger')
     assert page.locator('#lv-agy-tab-alerts').get_attribute('aria-selected')=='true'
+    check_focus_and_alerts(page, click)
     page.evaluate('panel().dispose()')
     assert page.evaluate("""!document.querySelector('#rhine-dew-workspace-tone,[data-rhine-dew-tone],#rhine-dew-reading-css') &&
       document.documentElement.style.cssText===original && colors()[3][0]===27""")
     assert not errors, errors
+
+
+def check_focus_and_alerts(page, click):
+    page.set_viewport_size({'width':1366,'height':768})
+    page.evaluate("""() => {
+      window.plays=0
+      window.Audio=class {
+        async play(){plays++;this.onplaying?.()}
+        pause(){} removeAttribute(){} load(){}
+      }
+    }""")
+    click('agy-tab-workspace')
+    click('focus')
+    assert page.evaluate('panel().quiet() && printLayer.state().right===0')
+    click('edit')
+    assert page.evaluate('panel().quiet() && printLayer.state().right>0')
+    # Model the collapsed navigation rail, then resize with the layout editor open.
+    page.evaluate("""() => {
+      const main=document.querySelector('main')
+      main.style.left='30px'
+      document.querySelector('#messages').hidden=true
+      main.insertAdjacentHTML('afterbegin','<div data-testid="home-greeting" style="margin:80px 10%">Welcome</div>')
+    }""")
+    for width in (720,620):
+        page.set_viewport_size({'width':width,'height':520})
+        page.evaluate('printLayer.sync()')
+        title=page.locator('.target[data-active] .title').bounding_box()
+        assert title and title['x']>=0 and title['x']+title['width']<=width, title
+    page.keyboard.press('Escape')
+    assert page.evaluate('panel().quiet() && printLayer.state().right===0')
+    page.set_viewport_size({'width':1366,'height':768})
+    page.evaluate("""() => {
+      document.querySelector('[data-testid="home-greeting"]').remove()
+      document.querySelector('#messages').hidden=false
+      document.querySelector('main').style.removeProperty('left')
+      printLayer.sync()
+    }""")
+    page.keyboard.press('Control+Alt+l')
+    click('save')
+    assert page.evaluate('panel().quiet() && printLayer.state().right===0')
+
+    page.keyboard.press('Alt+Shift+d')
+    click('agy-tab-alerts')
+    has_voice=page.locator('#lv-whisper-volume').count()>0
+    if has_voice:
+        click('whisper-try')
+        assert page.evaluate('plays')==0
+        assert '专注模式' in page.locator('.agy-ext-toast').inner_text()
+    click('agy-tab-workspace')
+    click('focus')
+    click('agy-tab-alerts')
+    if has_voice:
+        click('whisper-try')
+        assert page.evaluate('plays')==1
+    click('quiet-snooze')
+    assert page.get_by_role('button',name='取消延后').is_visible()
+    if has_voice:
+        assert page.locator('#lv-whisper-try').get_attribute('data-playing') is None
+        click('whisper-try')
+        assert page.evaluate('plays')==1
+    click('comp-try')
+    assert '取消延后' in page.locator('.agy-ext-toast').inner_text()
+    click('quiet-snooze')
+    if has_voice:
+        click('whisper-try')
+        assert page.evaluate('plays')==2
+        click('whisper-try')
+    # Cancelling a temporary delay must not disable a scheduled quiet window.
+    page.evaluate('Date.now=()=>new Date(2026,11,28,12,30).getTime()')
+    click('quiet-options')
+    click('qpreset-720')
+    click('ext-quiet')
+    click('quiet-snooze')
+    click('quiet-snooze')
+    click('comp-try')
+    assert '免打扰时段' in page.locator('.agy-ext-toast').inner_text()
+    click('quiet-snooze')
+    click('ext-quiet')
+    assert page.get_by_role('button',name='延后15分').is_visible()
+    page.evaluate('Date.now=wallClock')
+
+    # Reject a real UI save after the layout dialog has gone away.
+    click('agy-tab-workspace')
+    click('edit')
+    page.evaluate("""() => {
+      const originalEvent=window.__rhineDewEvent1
+      window.__rhineDewEvent1=json=>{
+        const {action,saveRevision,...next}=JSON.parse(json)
+        if(action!=='save')return originalEvent(json)
+        window.rejectSave=()=>{
+          window.__rhineDewEvent1=originalEvent
+          next.layout.portrait.opacity=100
+          if(panel().update(next,saveRevision)!==false)panel().failed(false)
+        }
+      }
+    }""")
+    page.locator('#lv-opacity').fill('55')
+    page.keyboard.press('Tab')
+    click('save')
+    page.evaluate('rejectSave()')
+    alert=page.locator('.agy-ext-toast[role=alert]')
+    assert alert.is_visible() and '无法保存' in alert.inner_text()
+    page.keyboard.press('Control+Alt+l')
+    assert alert.is_visible() and page.locator('#lv-opacity').input_value()=='100'
+    click('save')
+    assert alert.is_hidden()
 
 
 if __name__=='__main__':
@@ -197,4 +306,4 @@ if __name__=='__main__':
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw, pw.chromium.launch(headless=True, args=['--mute-audio']) as browser:
         run(browser.new_page(offline=True), Path(__file__).resolve().parents[1], Path(sys.argv[1]) if len(sys.argv)>1 else None)
-    print('PASS workspace, transcript fonts, manual and solar mode, location dialog states')
+    print('PASS workspace, fonts, solar and location, quota, focus, layout, mute and save feedback')
