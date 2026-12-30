@@ -1967,6 +1967,15 @@
       });
       if (!changed) return;
       if (leafLayout && !window[DISABLED_KEY] && records.some(changedPage)) {
+        // A cached page has no message markers until the next part pass.
+        // With reading overrides that would paint the native font first and
+        // reflow the whole thread 80 ms later. Do that pass before paint;
+        // keystrokes and ordinary stream updates stay on the delayed path.
+        if (readingPrefs && (readingPrefs.cjk || readingPrefs.scale !== 100 || readingPrefs.message)) {
+          ensure({ root: false, parts: true });
+          scheduleEnsure({ scope: true }, 80);
+          return;
+        }
         const desired = new Map();
         collectPage(desired);
         applyParts(desired, pageParts);

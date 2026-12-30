@@ -58,7 +58,8 @@ export function workspaceStyle(css) {
 function readingStyle(css) {
   return `@layer dreamskin-accessibility {
     @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
-      ${toolBoundaries}, dialog, [role="dialog"], [role="menu"], [popover], [contenteditable="true"]
+      ${toolBoundaries}, [data-app-shell-active-page="false"],
+      dialog, [role="dialog"], [role="menu"], [popover], [contenteditable="true"]
     ) {\n${css}\n}
   }`;
 }
