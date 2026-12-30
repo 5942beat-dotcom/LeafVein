@@ -561,6 +561,15 @@
   } = {}) {
     let state = 'idle', routeKey = null, hasRoute = false, startedAt = null, disposed = false
     let approvalCard = null
+    let sawPermissionLock = false, pendingEnd = null
+    const cancelEnd = () => {
+      if (pendingEnd) globalThis.clearTimeout(pendingEnd.timer)
+      pendingEnd = null
+    }
+    const resetRun = () => {
+      cancelEnd()
+      state = 'idle'; startedAt = null; sawPermissionLock = false; stoppedByUser = false
+    }
     let observer = null, observedRoot = null, lastStatus = '待机'
     // One approval can be open on this route. Completions are identical until
     // playback selects their voice, so keep a count instead of retaining routes.
@@ -735,25 +744,36 @@
     const readSnapshot = () => {
       const pane = document.querySelector('[data-main-content-body]')
       // AGY 2.43.1 inline permission controls. Never infer approval from modal state.
-      const visible = n => !n.closest('[hidden],[inert],[aria-hidden="true"],[disabled],[aria-disabled="true"]') &&
+      const rendered = n => !n.closest('[hidden],[inert],[aria-hidden="true"]') &&
         n.getClientRects().length > 0 && getComputedStyle(n).visibility === 'visible'
-      const busy = !!pane && [...pane.querySelectorAll('[data-testid="input-cancel-button"]')].some(visible)
+      const visible = n => !n.closest('[disabled],[aria-disabled="true"]') && rendered(n)
+      const cancel = !!pane && [...pane.querySelectorAll('[data-testid="input-cancel-button"]')].some(visible)
+      // AGY replaces Stop with Send when a user types mid-turn. Only Stop
+      // starts the clock. Track the permission lock without reading drafts.
+      const tracking = startedAt !== null && routeKey === (location.pathname || '/')
+      const permission = pane && (cancel || tracking) &&
+        [...pane.querySelectorAll('[data-testid="permissions-selector-trigger"]')].find(rendered)
+      const locked = permission && permission.matches('[aria-disabled="true"],[disabled]')
+      const unlocked = sawPermissionLock && permission && !locked
+      const queued = tracking && pane && !cancel && !unlocked &&
+        [...pane.querySelectorAll('[data-testid="send-button"]')].some(visible)
+      const busy = cancel || (tracking && (!pane || locked || queued))
       const card = [...document.querySelectorAll(
         '[data-testid="inline-permission-card"],[data-testid="subagent-approve"],[data-testid="computer-confirmation-card"]'
       )].find(visible)
       return {
         routeKey: location.pathname || '/',
-        busy,
+        busy, locked,
         approvalOpen: !!card,
         card,
         hidden: document.hidden,
         focused: typeof document.hasFocus === 'function' ? document.hasFocus() : true
       }
     }
-    const tick = overrideSnap => {
-      if (disposed) return
+    const tick = (overrideSnap, end) => {
+      if (disposed || (end && pendingEnd !== end)) return
       if (!overrideSnap && !readExt()?.completionEnabled) {
-        state = 'idle'; startedAt = null; hasRoute = false; stoppedByUser = false
+        resetRun(); hasRoute = false
         if (!approvalCard?.isConnected) approvalCard = null
         syncAudio()
         return
@@ -764,10 +784,12 @@
       const minMs = (ext?.completionMinSec || 15) * 1000
       if (!hasRoute) { routeKey = snap.routeKey; hasRoute = true }
       else if (routeKey !== snap.routeKey) {
-        routeKey = snap.routeKey; state = 'idle'; startedAt = null; waitingApproval = false; approvalCard = null; stoppedByUser = false
+        routeKey = snap.routeKey; resetRun(); waitingApproval = false; approvalCard = null
       }
       if (!snap.approvalOpen) { waitingApproval = false; approvalCard = null }
+      if (snap.busy || snap.approvalOpen) cancelEnd()
       if (snap.busy && startedAt === null) startedAt = now
+      if (startedAt !== null && snap.locked) sawPermissionLock = true
       const elapsedMs = startedAt === null ? 0 : Math.max(0, now - startedAt)
       const background = !!snap.hidden || snap.focused === false
       if (snap.approvalOpen) {
@@ -780,10 +802,19 @@
         if (fresh) emit('approval', elapsedMs, background)
       } else if (snap.busy) {
         state = 'running'
+      } else if (!stoppedByUser && startedAt !== null && !overrideSnap && !end) {
+        // Recheck live DOM once after a button remount. Repeated mutations
+        // must neither postpone the check nor inflate the task duration.
+        if (!pendingEnd) {
+          const candidate = { elapsedMs, background, blocked: isBlocked() }
+          pendingEnd = candidate
+          candidate.timer = globalThis.setTimeout(() => tick(null, candidate), 600)
+        }
       } else {
-        const complete = !stoppedByUser && startedAt !== null && elapsedMs >= minMs
-        state = 'idle'; startedAt = null; stoppedByUser = false
-        if (complete) emit('complete', elapsedMs, background)
+        const duration = end?.elapsedMs ?? elapsedMs
+        const complete = !stoppedByUser && startedAt !== null && duration >= minMs && !end?.blocked
+        resetRun()
+        if (complete) emit('complete', duration, background && (end?.background ?? true))
       }
       syncAudio()
     }
@@ -819,6 +850,7 @@
       if (observedRoot) document.removeEventListener('click', onStop, true)
       observer?.disconnect(); observer = null; observedRoot = null
       approvalCard = null
+      resetRun()
       clearSounds()
     }
     return {
@@ -1144,7 +1176,7 @@
   }
 
   const api = Object.freeze({
-    version: 12,
+    version: 15,
     DEFAULT_EXT,
     BODY_FONT_PRESETS,
     CODE_FONT_PRESETS,

@@ -473,9 +473,11 @@ def check_drag_and_stop(page, click):
     }""")
     page.evaluate('delta5+=18000')
     page.locator('#manual-stop').click()
+    page.wait_for_timeout(750)  # Past the completion check for this turn.
     assert page.locator('.agy-ext-toast').is_hidden()
     page.evaluate('start5()')
     page.evaluate("()=>{delta5+=18000;document.getElementById('manual-stop').remove()}")
+    page.locator('.agy-ext-toast').wait_for(state='visible')
     assert '任务已完成' in page.locator('.agy-ext-toast').inner_text()
     page.evaluate('Date.now=clock5')
 

@@ -5,7 +5,7 @@ from runpy import run_path
 from playwright.sync_api import sync_playwright
 
 
-CASES = ('canvas', 'tab', 'font', 'home', 'reading-mount', 'canvas-overlay', 'workspace')
+CASES = ('queue-reminder', 'canvas', 'tab', 'font', 'home', 'reading-mount', 'canvas-overlay', 'workspace')
 
 
 def main():

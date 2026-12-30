@@ -313,7 +313,7 @@ async function attachHub(entry){
     if(checking||stopping)return
     checking=true
     try{
-      const state=await link.value('('+guard+') && !!document.documentElement && ({age:performance.now(),visible:!document.hidden,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,bound:typeof globalThis.'+binding+'==="function",extReady:'+extKey+'?.version===12,installed:!!'+panel+',printed:!!'+paper+',started:!!globalThis[Symbol.for("rhine.dew.boot.v1")]})')
+      const state=await link.value('('+guard+') && !!document.documentElement && ({age:performance.now(),visible:!document.hidden,reduced:matchMedia("(prefers-reduced-motion: reduce)").matches,bound:typeof globalThis.'+binding+'==="function",extReady:'+extKey+'?.version===15,installed:!!'+panel+',printed:!!'+paper+',started:!!globalThis[Symbol.for("rhine.dew.boot.v1")]})')
       if(!state)return
       // A renderer reload can replace the JS global while preserving the same
       // target and CDP session. Recover the binding before resuming the UI.
