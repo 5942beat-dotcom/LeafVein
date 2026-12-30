@@ -143,8 +143,20 @@ namespace LeafVein {
             internal void ShowRequested() {
                 if (Stopping || IsWindowVisible(Handle)) return;
                 string path=Path.Combine(Folder,"request.json");
-                if (!File.Exists(path)) return;
-                var request=new JavaScriptSerializer().Deserialize<Request>(File.ReadAllText(path));
+                // The launcher atomically replaces this file. Like the real
+                // watcher, keep the current window on a missing or busy read
+                // and let the next existing timer tick observe the new ID.
+                // A WinForms exception dialog would disable the test window.
+                string text;
+                try {
+                    using (var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                    using (var reader=new StreamReader(file,Encoding.UTF8)) text=reader.ReadToEnd();
+                } catch (FileNotFoundException) { return; }
+                catch (IOException error) {
+                    if (error.HResult==unchecked((int)0x80070020)) return; // ERROR_SHARING_VIOLATION
+                    throw;
+                }
+                var request=new JavaScriptSerializer().Deserialize<Request>(text);
                 if (request.fromTray && request.action=="resume" && request.id!=lastOpen) {
                     lastOpen=request.id;
                     ShowWindow(Handle,5);
