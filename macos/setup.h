@@ -106,5 +106,12 @@ static BOOL prepare(void) {
              @[ @"继续" ]);
     break;
   }
+  if (![FM fileExistsAtPath:path(@"index-p2.html")] || ![FM fileExistsAtPath:path(@"mac-p2.js")]) {
+    if (!execute(@"install_assets", @[ @"--upgrade" ])) {
+      prompt(@"预览版升级未完成", @"请检查资源目录权限与剩余空间。旧版资源仍可使用。",
+             @[ @"退出" ]);
+      return NO;
+    }
+  }
   return YES;
 }

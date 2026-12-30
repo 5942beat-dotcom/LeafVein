@@ -17,6 +17,73 @@ root.mkdir(mode=0o700, parents=True, exist_ok=True)
 temp = tempfile.TemporaryDirectory(dir=root)
 dest = Path(temp.name) / "data"
 dest.mkdir()
+# Resource schema is unchanged. Preserve the Preview 1 entry point for rollback.
+final = root / "0.4.3-p1"
+
+
+def prepare_preview(data):
+    import wave
+
+    if data.is_symlink() or not data.is_dir():
+        raise SystemExit("Invalid resource directory")
+    # Make the system player's input stereo PCM. The short lead-in gives a
+    # sleeping output device time to wake before the first syllable.
+    for source in (data / "audio/completion").rglob("*.mp3"):
+        if not source.resolve().is_relative_to(data.resolve()) or source.is_symlink():
+            continue
+        decoded = Path(temp.name) / "decoded.wav"
+        padded = Path(temp.name) / "padded.wav"
+        try:
+            decoded.unlink(missing_ok=True)
+            subprocess.run(
+                [
+                    "/usr/bin/afconvert",
+                    "-f",
+                    "WAVE",
+                    "-d",
+                    "LEI16@48000",
+                    "-c",
+                    "2",
+                    source,
+                    decoded,
+                ],
+                check=True,
+                timeout=10,
+                stderr=subprocess.DEVNULL,
+            )
+            with wave.open(str(decoded), "rb") as raw:
+                if (raw.getnchannels(), raw.getframerate(), raw.getsampwidth()) != (
+                    2,
+                    48000,
+                    2,
+                ):
+                    continue
+                with wave.open(str(padded), "wb") as audio:
+                    audio.setparams(raw.getparams())
+                    audio.writeframes(bytes(31200 * 4))
+                    audio.writeframes(raw.readframes(raw.getnframes()))
+                    audio.writeframes(bytes(12000 * 4))
+            padded.replace(source.with_suffix(".wav"))
+        except (OSError, subprocess.SubprocessError, wave.Error, EOFError):
+            # afplay can play the original MP3 if the conversion is unavailable.
+            continue
+    for name in ("mac.js", "index.html"):
+        content = Path(__file__).with_name(name).read_bytes()
+        if name == "index.html":
+            content = content.replace(b'src="mac.js"', b'src="mac-p2.js"')
+        staged = Path(temp.name) / name
+        staged.write_bytes(content)
+        staged.replace(data / (Path(name).stem + "-p2" + Path(name).suffix))
+
+
+if sys.argv[1] == "--upgrade":
+    if not (final / "READY").is_file():
+        raise SystemExit("Missing Preview 1 resources")
+    prepare_preview(final)
+    temp.cleanup()
+    raise SystemExit(0)
+
+
 if sys.argv[1] == "--download":
     archive = Path(temp.name) / "voice.zip"
     subprocess.run(
@@ -129,7 +196,7 @@ z.close()
 for n in ["index.html", "mac.js", "mac.css"]:
     shutil.copyfile(Path(__file__).with_name(n), dest / n)
 put("READY", "0.4.3-p1")
-final = root / "0.4.3-p1"
+prepare_preview(dest)
 if final.exists():
     if final.is_symlink():
         raise SystemExit("Invalid resource directory")

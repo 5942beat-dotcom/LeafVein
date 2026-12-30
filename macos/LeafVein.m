@@ -78,6 +78,10 @@ static LVPanel *panel(BOOL click) {
   NSArray *sizes;
   NSDictionary *cfg;
   AVAudioPlayer *player;
+  NSTask *alertPlayer;
+  NSMutableArray *alerts;
+  BOOL statusReady, statusFailed;
+  double lastRestart;
   CLLocationManager *loc;
   double lastPoll;
   NSRunningApplication *codex;
@@ -99,7 +103,137 @@ static LVPanel *panel(BOOL click) {
 - (void)hint:(NSString *)s {
   [self run:@"note" args:@[ s ]];
 }
+- (void)trace:(NSString *)line {
+  if (testing)
+    return;
+  NSString *log = [[dir() stringByDeletingLastPathComponent]
+      stringByAppendingPathComponent:@"notification.log"];
+  NSString *s = [NSString stringWithFormat:@"%@ %@\n", [NSDate date], line];
+  NSData *data = [s dataUsingEncoding:NSUTF8StringEncoding];
+  @try {
+    if (![FM fileExistsAtPath:log] || [FM attributesOfItemAtPath:log error:nil].fileSize > 32768) {
+      [data writeToFile:log atomically:YES];
+      return;
+    }
+    NSFileHandle *f = [NSFileHandle fileHandleForWritingAtPath:log];
+    [f seekToEndOfFile];
+    [f writeData:data];
+    [f closeFile];
+  } @catch (NSException *e) {
+    // A logging failure must not block playback.
+  }
+}
+- (BOOL)quietNow {
+  if ([cfg[@"pause"] doubleValue] > NSDate.date.timeIntervalSince1970 * 1000)
+    return YES;
+  if (![cfg[@"dnd"] boolValue])
+    return NO;
+  NSDateComponents *c =
+      [NSCalendar.currentCalendar components:NSCalendarUnitHour | NSCalendarUnitMinute
+                                    fromDate:NSDate.date];
+  NSString *now = [NSString stringWithFormat:@"%02ld:%02ld", (long)c.hour, (long)c.minute];
+  NSString *a = cfg[@"start"] ?: @"22:00", *b = cfg[@"end"] ?: @"08:00";
+  BOOL after = [now compare:a] != NSOrderedAscending,
+       before = [now compare:b] == NSOrderedAscending;
+  return [a compare:b] == NSOrderedDescending ? (after || before) : (after && before);
+}
+- (void)startNextAlert {
+  if (alertPlayer || !alerts.count)
+    return;
+  NSArray *event = alerts.firstObject;
+  [alerts removeObjectAtIndex:0];
+  if ([event[3] isEqual:@"automatic"] &&
+      (![cfg[@"task"] boolValue] || [cfg[@"hide"] boolValue] || [self quietNow])) {
+    [self trace:@"skip queued alert"];
+    [self startNextAlert];
+    return;
+  }
+  NSString *kind = event[0], *lang = event[1];
+  NSString *part = [lang isEqual:@"ja"] ? @"" : [lang stringByAppendingString:@"/"];
+  unsigned count = [kind isEqual:@"complete"] ? 2 : ([lang isEqual:@"zh"] ? 3 : 1);
+  NSString *stem = [NSString
+      stringWithFormat:@"audio/completion/%@%@-0%u", part, kind, 1 + arc4random_uniform(count)];
+  NSString *file = path([stem stringByAppendingPathExtension:@"wav"]);
+  if (![FM isReadableFileAtPath:file])
+    file = path([stem stringByAppendingPathExtension:@"mp3"]);
+  NSTask *t = [NSTask new];
+  t.executableURL = [NSURL fileURLWithPath:@"/usr/bin/afplay"];
+  t.arguments = @[ @"-v", [event[2] stringValue], file ];
+  t.standardInput = NSFileHandle.fileHandleWithNullDevice;
+  t.standardError = NSFileHandle.fileHandleWithNullDevice;
+  double start = NSProcessInfo.processInfo.systemUptime;
+  t.terminationHandler = ^(NSTask *done) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (self->alertPlayer != done)
+        return;
+      self->alertPlayer = nil;
+      double elapsed = NSProcessInfo.processInfo.systemUptime - start;
+      [self trace:[NSString stringWithFormat:@"afplay exit=%d elapsed=%.2fs",
+                                             done.terminationStatus, elapsed]];
+      if (done.terminationStatus && self->ready)
+        [self hint:@"任务语音播放失败，请检查音频输出"];
+      [self startNextAlert];
+    });
+  };
+  NSError *err = nil;
+  if ([t launchAndReturnError:&err]) {
+    alertPlayer = t;
+    [self trace:[NSString stringWithFormat:@"%@ %@ %@ volume=%@", event[3], lang,
+                                           file.lastPathComponent, event[2]]];
+  } else {
+    [self trace:[NSString stringWithFormat:@"afplay launch error=%ld", (long)err.code]];
+    if (ready)
+      [self hint:@"无法打开系统播放器"];
+    [self startNextAlert];
+  }
+}
+- (void)alert:(NSString *)kind preview:(BOOL)preview {
+  if (testing || ![@[ @"complete", @"approval" ] containsObject:kind])
+    return;
+  NSString *lang = cfg[@"voice"] ?: @"ja";
+  if (![@[ @"ja", @"zh", @"en" ] containsObject:lang])
+    lang = @"ja";
+  double volume = MIN(1., MAX(0., [(cfg[@"taskVolume"] ?: @40) doubleValue] / 100.));
+  if (!volume) {
+    [self trace:@"skip volume=0"];
+    if (preview)
+      [self hint:@"任务音量为零"];
+    return;
+  }
+  if (!alerts)
+    alerts = [NSMutableArray new];
+  if (alerts.count >= 4) {
+    [self trace:@"skip queue full"];
+    return;
+  }
+  [alerts addObject:@[ kind, lang, @(volume), preview ? @"preview" : @"automatic" ]];
+  [self startNextAlert];
+}
+- (void)deliver:(NSArray *)events {
+  for (id event in events) {
+    BOOL approval = [event isEqual:@"approval"];
+    if (!approval && ![event isKindOfClass:NSNumber.class])
+      continue;
+    BOOL foreground = [WS.frontmostApplication.bundleIdentifier isEqual:COD] || usingUI;
+    NSString *skip = nil;
+    if (![cfg[@"task"] boolValue] || [cfg[@"hide"] boolValue])
+      skip = @"off";
+    else if ([self quietNow])
+      skip = @"quiet";
+    else if (!approval && [event doubleValue] < [(cfg[@"threshold"] ?: @15) doubleValue])
+      skip = @"threshold";
+    else if (!approval && foreground && [(cfg[@"bg"] ?: @YES) boolValue])
+      skip = @"background-only";
+    [self trace:[NSString stringWithFormat:@"event=%@ foreground=%d result=%@", event, foreground,
+                                           skip ?: @"accepted"]];
+    if (!skip)
+      [self alert:approval ? @"approval" : @"complete" preview:NO];
+  }
+}
 - (void)startStatus {
+  lastRestart = NSProcessInfo.processInfo.systemUptime;
+  pollPending = NO;
+  statusReady = NO;
   watcher = python(@"status", @[]);
   NSPipe *in = [NSPipe pipe], *out = [NSPipe pipe];
   watcher.standardInput = in;
@@ -118,12 +252,29 @@ static LVPanel *panel(BOOL click) {
       return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
+      if (owner->receive != h)
+        return;
       [owner->buffer appendData:d];
-      if (![owner->buffer length] || ((char *)owner->buffer.bytes)[owner->buffer.length - 1] != '\n')
+      if (![owner->buffer length] ||
+          ((char *)owner->buffer.bytes)[owner->buffer.length - 1] != '\n')
         return;
       NSDictionary *r = [NSJSONSerialization JSONObjectWithData:owner->buffer options:0 error:nil];
       [owner->buffer setLength:0];
       owner->pollPending = NO;
+      if (!r || [r[@"readError"] boolValue]) {
+        if (!owner->statusFailed)
+          [owner trace:@"watcher read error"];
+        owner->statusFailed = YES;
+        return;
+      }
+      if (!owner->statusReady || owner->statusFailed) {
+        [owner trace:[NSString stringWithFormat:@"watcher ready task=%d files=%d",
+                                                [owner->cfg[@"task"] boolValue],
+                                                [r[@"watched"] intValue]]];
+        owner->statusReady = YES;
+        owner->statusFailed = NO;
+      }
+      [owner deliver:r[@"events"]];
       if ([r[@"desktop"] count] == 2) {
         owner->mode = r[@"desktop"][0];
         owner->sizes = r[@"desktop"][1];
@@ -132,9 +283,16 @@ static LVPanel *panel(BOOL click) {
         [owner run:@"updateData" args:@[ r ]];
     });
   };
-  [watcher launchAndReturnError:nil];
+  if (![watcher launchAndReturnError:nil])
+    [self trace:@"watcher launch failed"];
 }
 - (void)poll {
+  if (!watcher.running && NSProcessInfo.processInfo.systemUptime - lastRestart > 5) {
+    receive.readabilityHandler = nil;
+    [send closeFile];
+    [self trace:@"watcher restart"];
+    [self startStatus];
+  }
   if (pollPending || !watcher.running)
     return;
   pollPending = YES;
@@ -143,7 +301,8 @@ static LVPanel *panel(BOOL click) {
     a[k] = @(!testing && [cfg[k] boolValue] &&
              (![cfg[@"hide"] boolValue] || [k isEqual:@"quota"] || [k isEqual:@"online"]));
   @try {
-    [send writeData:[[json(a) stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
+    [send
+        writeData:[[json(a) stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
   } @catch (NSException *e) {
     pollPending = NO;
   }
@@ -324,7 +483,7 @@ static OSStatus layoutKey(EventHandlerCallRef chain, EventRef event, void *ctx) 
   [web setValue:@NO forKey:@"drawsBackground"];
   web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   [board.contentView addSubview:web];
-  [web loadFileURL:[NSURL fileURLWithPath:path(@"index.html")]
+  [web loadFileURL:[NSURL fileURLWithPath:path(@"index-p2.html")]
       allowingReadAccessToURL:[NSURL fileURLWithPath:dir() isDirectory:YES]];
   if (testing) {
     board.alphaValue = .01;
@@ -346,7 +505,7 @@ static OSStatus layoutKey(EventHandlerCallRef chain, EventRef event, void *ctx) 
 - (void)webView:(WKWebView *)v
     decidePolicyForNavigationAction:(WKNavigationAction *)a
                     decisionHandler:(void (^)(WKNavigationActionPolicy))done {
-  done([a.request.URL.path isEqual:path(@"index.html")] && a.request.URL.fileURL
+  done([a.request.URL.path isEqual:path(@"index-p2.html")] && a.request.URL.fileURL
            ? WKNavigationActionPolicyAllow
            : WKNavigationActionPolicyCancel);
 }
@@ -474,6 +633,8 @@ static OSStatus layoutKey(EventHandlerCallRef chain, EventRef event, void *ctx) 
     [self tone:[v boolValue]];
   else if ([k isEqual:@"stop"])
     [player stop];
+  else if ([k isEqual:@"previewAlert"])
+    [self alert:v preview:YES];
   else if ([k isEqual:@"audio"])
     [self audio:v];
   else if ([k isEqual:@"mode"] && [@[ @"restore", @"dark", @"light" ] containsObject:v])
@@ -498,8 +659,6 @@ static OSStatus layoutKey(EventHandlerCallRef chain, EventRef event, void *ctx) 
     NSLog(@"Web error %@", v);
 }
 - (void)tick {
-  if (!ready || browsing)
-    return;
   double now = NSProcessInfo.processInfo.systemUptime;
   NSRunningApplication *front = WS.frontmostApplication;
   BOOL fore = [front.bundleIdentifier isEqual:COD];
@@ -507,12 +666,14 @@ static OSStatus layoutKey(EventHandlerCallRef chain, EventRef event, void *ctx) 
     fore = YES;
   if ([front.bundleIdentifier isEqual:COD])
     codex = front;
-  if (now - lastPoll > (fore                       ? ([cfg[@"speed"] boolValue] ? 2 : 6)
-                        : [cfg[@"task"] boolValue] ? 2
-                                                   : 30)) {
+  BOOL watching = [cfg[@"task"] boolValue] && ![cfg[@"hide"] boolValue];
+  double interval = watching ? .85 : (fore ? ([cfg[@"speed"] boolValue] ? 2 : 6) : 30);
+  if (now - lastPoll > interval) {
     lastPoll = now;
     [self poll];
   }
+  if (!ready || browsing)
+    return;
   CGRect r = CGRectZero;
   if (fore && codex && !codex.terminated) {
     for (NSDictionary *w in CFBridgingRelease(CGWindowListCopyWindowInfo(
@@ -574,6 +735,8 @@ static OSStatus layoutKey(EventHandlerCallRef chain, EventRef event, void *ctx) 
   if (hot)
     UnregisterEventHotKey(hot);
   [player stop];
+  if (alertPlayer.running)
+    [alertPlayer terminate];
   receive.readabilityHandler = nil;
   [send closeFile];
   if (watcher.running)

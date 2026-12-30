@@ -236,7 +236,7 @@ function settings() {
     range("taskVolume", "音量") +
     actions(btn("approval", "试听审批"), btn("complete", "试听完成")) +
     tip(
-      "仅在本机日志产生相应事件时提醒。未提供审批事件的客户端不会自动播放审批语音。",
+      "想在当前窗口听到短任务提醒，可关闭「仅在后台播放」并将最小耗时设为 0 秒。未提供审批事件的客户端不会自动播放审批语音。",
     ) +
     "</details>" +
     h("开屏动效") +
@@ -642,23 +642,10 @@ function quiet() {
   );
 }
 function task(type) {
-  let count = type === "complete" ? 2 : p.voice === "zh" ? 3 : 1;
-  post("audio", [
-    "completion/" +
-      (p.voice === "ja" ? "" : p.voice + "/") +
-      type +
-      "-0" +
-      (1 + Math.floor(Math.random() * count)),
-    p.taskVolume,
-  ]);
+  post("previewAlert", type);
 }
 function updateData(d) {
   if (d.changed && p.sweep && active) sweep();
-  if (p.task && !quiet() && !p.hide)
-    for (let ev of d.events || []) {
-      if (ev === "approval") task(ev);
-      else if (ev >= p.threshold && (!active || !p.bg)) task("complete");
-    }
   measurements = d;
   stats();
 }

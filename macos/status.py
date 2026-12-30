@@ -10,6 +10,8 @@ import subprocess
 import select
 import tomllib
 import threading
+import math
+from collections import deque
 
 home = pathlib.Path.home() / ".codex"
 cache = {}
@@ -17,7 +19,6 @@ prev = None
 online = {}
 queried = 0
 attempt = None
-enabled_at = time.time()
 
 
 def stamp(s):
@@ -111,15 +112,118 @@ def desktop():
         return ["system", [14, 13]]
 
 
-def readlog(path, stat, ev, watch):
+# Notification offsets are independent of quota snapshots. The timestamp inside
+# a delayed event can predate a previous write to the same file.
+cursors = {}
+delivered = deque(maxlen=512)
+started = None
+EVENTS = {
+    "task_complete",
+    "exec_approval_request",
+    "apply_patch_approval_request",
+    "request_permissions",
+}
+
+
+def desktop_session(header):
+    source = header.get("source")
+    return header.get("originator") in ("Codex Desktop", "codex_desktop") and not (
+        isinstance(source, dict) and "subagent" in source
+    )
+
+
+def notice(path, stat, initial):
+    key = (stat.st_dev, stat.st_ino)
+    old = cursors.get(path)
+    size = stat.st_size
+    if initial:
+        # No replay after launch or after enabling notifications.
+        with path.open("rb") as stream:
+            stream.seek(max(0, size - 4096))
+            tail = stream.read(min(size, 4096))
+            if tail and not tail.endswith(b"\n") and b"\n" in tail:
+                size -= len(tail) - tail.rfind(b"\n") - 1
+        cursors[path] = (key, size, None)
+        return []
+    fresh = not old or old[0] != key or old[1] > size
+    offset = max(0, size - 1024 * 1024) if fresh else old[1]
+    if not fresh and size == offset:
+        return []
+    desktop = None if fresh else old[2]
+    results = []
+    with path.open("rb") as stream:
+        if desktop is None:
+            desktop = desktop_session(json.loads(stream.readline())["payload"])
+        if not desktop:
+            cursors[path] = (key, size, False)
+            return []
+        stream.seek(offset)
+        while offset < size:
+            line = stream.readline(size - offset)
+            if not line.endswith(b"\n"):
+                break  # Retry the entire record when its newline arrives.
+            offset += len(line)
+            if b'"event_msg"' not in line[:256]:
+                continue
+            try:
+                row = json.loads(line)
+                p = row["payload"]
+                kind = p["type"]
+                if row.get("type") != "event_msg" or kind not in EVENTS:
+                    continue
+                if fresh and stamp(row["timestamp"]) < started:
+                    continue
+                if p.get("root_turn_id") not in (None, p.get("turn_id")):
+                    continue
+                if kind == "task_complete":
+                    uid = (
+                        key,
+                        kind,
+                        p.get("turn_id") or row.get("ordinal") or row["timestamp"],
+                    )
+                    value = float(p.get("duration_ms") or 0) / 1000
+                    if not math.isfinite(value) or value < 0:
+                        continue
+                else:
+                    uid = (key, kind, row.get("ordinal") or row["timestamp"])
+                    value = "approval"
+                if uid not in delivered:
+                    delivered.append(uid)
+                    results.append(value)
+            except (TypeError, ValueError, OverflowError, KeyError, AttributeError):
+                continue
+    cursors[path] = (key, offset, desktop)
+    return results
+
+
+def detect(files, active):
+    global started
+    if not active:
+        started = None
+        cursors.clear()
+        return []
+    initial = started is None
+    if initial:
+        started = time.time()
+    out = []
+    for path, stat in files:
+        try:
+            out.extend(notice(path, stat, initial))
+        except (OSError, TypeError, ValueError, AttributeError, KeyError):
+            continue
+    for stale in cursors.keys() - {path for path, _ in files}:
+        del cursors[stale]
+    return out
+
+
+def readlog(path, stat):
     last = cache.get(path)
     if last and stat.st_mtime_ns == last[0]:
         return last[1]
     with path.open("rb") as f:
         header = json.loads(f.readline())["payload"]
-        if isinstance(header.get("source"), dict) and "subagent" in header["source"]:
-            return None
-        if header.get("originator") not in ("Codex Desktop", "codex_desktop"):
+        if not desktop_session(header):
+            cache[path] = stat.st_mtime_ns, None
             return None
         f.seek(max(0, stat.st_size - 1024 * 1024))
         rows = f.read(1024 * 1024).splitlines()
@@ -135,18 +239,6 @@ def readlog(path, stat, ev, watch):
             t = stamp(o["timestamp"])
         except (ValueError, TypeError, KeyError):
             continue
-        if watch and t > max(enabled_at, last[2] if last else time.time() - 7):
-            if typ == "task_complete" and p.get("root_turn_id") in (
-                None,
-                p.get("turn_id"),
-            ):
-                ev.append((p.get("duration_ms") or 0) / 1000)
-            if typ in (
-                "exec_approval_request",
-                "apply_patch_approval_request",
-                "request_permissions",
-            ):
-                ev.append("approval")
         if typ != "token_count":
             continue
         q = p.get("rate_limits") or {}
@@ -173,12 +265,12 @@ def readlog(path, stat, ev, watch):
                     break
                 a, b = i, j
             result["average"] = round((v - b) / (t - a), 1)
-    cache[path] = stat.st_mtime_ns, result, stat.st_mtime
+    cache[path] = stat.st_mtime_ns, result
     return result
 
 
 def poll(p):
-    global prev, attempt, online, queried, enabled_at
+    global prev, attempt, online, queried
     now = time.time()
     if p.get("online") and p.get("quota"):
         if now - queried > 300 and not (attempt and attempt.is_alive()):
@@ -192,10 +284,10 @@ def poll(p):
     ev = []
     seen = None
     if not p.get("task"):
-        enabled_at = now
+        detect([], False)
     if any(p.get(k) for k in ["speed", "quota", "task"]):
         files = []
-        for i in [0, 1]:
+        for i in range(7 if p.get("task") else 2):
             for path in (
                 home
                 / "sessions"
@@ -205,11 +297,13 @@ def poll(p):
                     files.append((path, path.stat()))
                 except OSError:
                     pass
+        if p.get("task"):
+            ev = detect(files, True)
         for path, st in sorted(files, key=lambda t: -t[1].st_mtime)[:28]:
-            if seen and (not p.get("task") or st.st_mtime < now - 20):
+            if seen or not (p.get("speed") or p.get("quota")):
                 break
             try:
-                r = readlog(path, st, ev, p.get("task"))
+                r = readlog(path, st)
             except Exception:
                 continue
             if r is not None and not seen:
@@ -226,7 +320,10 @@ def poll(p):
     if len(cache) > 100:
         cache.clear()
     res.update(
-        changed=bool(seen and prev and seen != prev), events=ev, desktop=desktop()
+        changed=bool(seen and prev and seen != prev),
+        events=ev,
+        watched=len(cursors),
+        desktop=desktop(),
     )
     prev = seen
     return res
@@ -237,4 +334,4 @@ if __name__ == "__main__":
         try:
             print(json.dumps(poll(json.loads(li))), flush=True)
         except Exception:
-            print('{"desktop":["system",[14,13]]}', flush=True)
+            print('{"desktop":["system",[14,13]],"readError":true}', flush=True)
