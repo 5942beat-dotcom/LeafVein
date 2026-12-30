@@ -12,7 +12,7 @@ param(
   [string]$CompletionAudio,
   [switch]$OneClick,
   [string]$UpdatePublicKey,
-  [string]$Version='0.5.1',
+  [string]$Version='0.5.2',
   [string]$PortraitExpressions,
   [string]$PortraitJapanese,
   [string]$PortraitSpeaking,

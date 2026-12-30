@@ -65,7 +65,7 @@ foreach ($edition in 'voice','effects') {
         if ($renderer.Length -lt 1 -or $renderer.Length -gt 64MB) { throw 'Unexpected renderer size' }
         $reader=[IO.StreamReader]::new($renderer.Open(),$utf8)
         try { $script=$reader.ReadToEnd() } finally { $reader.Dispose() }
-        $requireAudio=$edition -ceq 'voice' -and $Version -ceq '0.5.1' -and [bool]$ExpectedPublicKey
+        $requireAudio=$edition -ceq 'voice' -and [version]$Version -ge [version]'0.5.1' -and [bool]$ExpectedPublicKey
         Assert-LeafPortraitAudio $script $edition $requireAudio
         if ($ExpectedPublicKey -and ($meta.core.schema -ne $expectedCore.schema -or
             $meta.core.contract -ne $expectedCore.contract -or $meta.core.commit -cne $expectedCore.commit -or

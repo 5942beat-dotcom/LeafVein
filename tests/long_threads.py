@@ -162,6 +162,52 @@ def check_font_restore(page, fixture, payload, initial, custom):
         page.evaluate("([k,v]) => localStorage.setItem(k,JSON.stringify(v))", [key, legacy])
 
 
+def check_native_and_stale_controls(page, fixture, payload):
+    # Starting with nonstandard host metrics catches a forced "default" CSS
+    # size even if it happens to be 14 px in the regular fixture.
+    key = "leafvein.typography.v1"
+    alternate = fixture.with_name("native-size.html")
+    alternate.write_text(PAGE.replace("font:14px/1.6", "font:17px/1.6"), encoding="utf8")
+    page.goto(alternate.resolve().as_uri())
+    original = page.evaluate("reading()")
+    assert original["size"] == "17px"
+    legacy = dict(font="noto", monoFont="jetbrains", scale=120)
+    page.evaluate("([k,v]) => localStorage.setItem(k, JSON.stringify(v))", [key, legacy])
+    nav.install(page, alternate, payload)
+    before = page.evaluate("reading()")
+    metrics = ("body", "code", "size", "codeSize", "user", "userSize", "mixed")
+    assert all(before[k] == original[k] for k in metrics), (before, original)
+    page.locator("#lv-trigger").click()
+    page.locator("#lv-tab-appearance").click()
+    toggle = page.locator("#lv-font-enabled")
+    toggle.check()
+    assert "Noto Sans SC" in page.evaluate("reading().body")
+    # Another window has already persisted a change. Its asynchronous storage
+    # event hasn't reached this window when the user next adjusts a panel.
+    saved = page.locator("#lv-message").evaluate("""(control, key) => {
+      const newer = {fontEnabled:false, font:'yahei', monoFont:'cascadia', scale:115, code:35};
+      localStorage.setItem(key, JSON.stringify(newer));
+      control.value = '25';
+      control.dispatchEvent(new Event('input', {bubbles:true}));
+      return JSON.parse(localStorage.getItem(key));
+    }""", key)
+    assert saved["fontEnabled"] is False and saved["font"] == "yahei", saved
+    assert saved["message"] == 25 and saved["code"] == 35 and saved["scale"] == 115, saved
+    assert not toggle.is_checked()
+    native = page.evaluate("reading()")
+    assert all(native[k] == original[k] for k in metrics), (native, original)
+    toggle.check()
+    assert page.locator("#lv-font-yahei").get_attribute("aria-pressed") == "true"
+    assert page.locator("#lv-scale").input_value() == "115"
+    assert "Cascadia" in page.evaluate("reading().code")
+    page.locator("#lv-typography-reset").click()
+    assert not toggle.is_checked()
+    page.keyboard.press("Escape")
+    assert not page.evaluate("renderErrors")
+    print("PASS native metrics, stale control event, local opt-in and preserved panel settings")
+
+
+
 def check(page, fixture, payload, edition):
     nav.install(page, fixture, payload)
     initial = switches(page, "default")
@@ -231,6 +277,7 @@ def check(page, fixture, payload, edition):
         }""")
         shared_threads(page, custom)
         assert not page.evaluate("renderErrors")
+        check_native_and_stale_controls(page, fixture, payload)
         check_font_restore(page, fixture, payload, initial, custom)
     assert not page.evaluate("renderErrors")
 

@@ -54,7 +54,7 @@ function leafTypography(ui,body,watch,apply,syncSaved){
   hint.id='lv-font-hint';toggle.setAttribute('aria-describedby',hint.id);
   const controls=el('div',section,'typography-controls');
   controls.id='lv-font-controls';toggle.setAttribute('aria-controls',controls.id);
-  toggle.onchange=()=>update({...prefs,fontEnabled:toggle.checked});
+  toggle.onchange=()=>update({fontEnabled:toggle.checked});
   const choices=[];
   for(const [id,label,options] of [['font','正文字体',fonts],['monoFont','代码字体',monoFonts]]){
     el('div',controls,'frame-hint',label);
@@ -62,7 +62,7 @@ function leafTypography(ui,body,watch,apply,syncSaved){
     group.setAttribute('role','group');group.setAttribute('aria-label',label);
     for(const [value,title] of Object.entries(options)){
       const choice=button(group,id+'-'+value,title);
-      choice.onclick=()=>update({...prefs,[id]:value});
+      choice.onclick=()=>update({[id]:value});
       choices.push({id,value,choice});
     }
   }
@@ -74,7 +74,7 @@ function leafTypography(ui,body,watch,apply,syncSaved){
     input.type='range';input.id='lv-'+id;label.htmlFor=input.id;
     [input.min,input.max,input.step]=ranges[id];
     const value=el('span',row,'number');
-    input.oninput=()=>update({...prefs,[id]:input.valueAsNumber});
+    input.oninput=()=>update({[id]:input.valueAsNumber});
     sliders[id]={input,value};
   }
   el('div',section,'frame-hint','底板调至 0% 恢复原背景。');
@@ -92,13 +92,19 @@ function leafTypography(ui,body,watch,apply,syncSaved){
     }
     apply(prefs);
   }
-  function load(){
-    let input;
-    try{input=JSON.parse(localStorage.getItem(key))}catch{}
-    prefs=normalize(input);stored=true;sync();
+  function current(){
+    let raw;
+    try{raw=localStorage.getItem(key)}catch{return prefs??normalize()}
+    try{return normalize(JSON.parse(raw))}catch{return normalize()}
   }
-  function update(input){
-    prefs=normalize(input);
+  function load(){
+    prefs=current();stored=true;sync();
+  }
+  function update(change){
+    // A different window can save before its storage event is delivered.
+    // A panel edit must never restore a stale opt-in or a discarded preset.
+    const base=stored?current():prefs;
+    prefs=change===undefined?normalize():normalize({...base,...change});
     sync();
     try{
       const data=JSON.stringify(prefs);
