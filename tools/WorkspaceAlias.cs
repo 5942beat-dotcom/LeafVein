@@ -28,8 +28,18 @@ namespace LeafVein {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
         static extern int GetApplicationUserModelId(SafeProcessHandle handle, ref uint length, StringBuilder value);
 
-        static IOException Unavailable() {
-            return new IOException("Windows 拒绝直接启动，未能核实 ChatGPT 的商店入口。请检查系统的「应用执行别名」中是否启用了 chatgpt-desktop.exe，或先从开始菜单使用原版。");
+        internal const string RegistrationAdvice = "未能核实 ChatGPT 的商店入口。请检查系统的「应用执行别名」中是否启用了 " +
+            Name + "，或先从开始菜单使用原版。";
+        internal sealed class NotRegistered : IOException {
+            internal NotRegistered() : base(RegistrationAdvice) {}
+        }
+
+        // Prefer package activation for features that require the main app's identity.
+        // A disabled/missing link may use the previously verified direct route. An
+        // invalid registration, linked parent or changed install must still stop us.
+        internal static WorkspaceAlias Preferred(string exe) {
+            try { return new WorkspaceAlias(exe); }
+            catch (NotRegistered) { return null; }
         }
 
         static bool IsApp(string value) {
@@ -52,9 +62,9 @@ namespace LeafVein {
         }
 
         internal WorkspaceAlias(string exe) {
-            if (!WorkspaceStore.DeclaresAlias(exe)) throw Unavailable();
+            if (!WorkspaceStore.DeclaresAlias(exe)) throw new NotRegistered();
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (String.IsNullOrEmpty(local)) throw Unavailable();
+            if (String.IsNullOrEmpty(local)) throw new NotRegistered();
             // Use the user-enabled alias. A package-specific entry must not
             // silently override a disabled or reassigned alias.
             var parent = Path.Combine(local, "Microsoft", "WindowsApps");
@@ -64,27 +74,33 @@ namespace LeafVein {
             directory = CreateFile(parent, 0x80, FileShare.ReadWrite, IntPtr.Zero, FileMode.Open,
                 DirectoryFlag | Reparse, IntPtr.Zero);
             try {
-                if (directory.IsInvalid) throw Unavailable();
+                if (directory.IsInvalid) throw new NotRegistered();
                 Launcher.CheckPath(parent);
                 file = CreateFile(FileName, 0x80, FileShare.Read, IntPtr.Zero, FileMode.Open, Reparse, IntPtr.Zero);
                 var data = new byte[16384];
                 int count;
                 if (file.IsInvalid || !DeviceIoControl(file, ReadReparse, IntPtr.Zero, 0, data,
                     data.Length, out count, IntPtr.Zero) || !Matches(data, count, exe))
-                    throw Unavailable();
+                    throw new NotRegistered();
             } catch { Dispose(); throw; }
         }
 
-        internal static void VerifyPackage(Process child, string exe) {
+        internal static bool HasIdentity(Process child, string exe) {
             uint n = 256, m = 256;
             var package = new StringBuilder((int)n);
             var id = new StringBuilder((int)m);
             var installed = Directory.GetParent(Path.GetDirectoryName(exe)).Name;
             using (var process = WorkspaceProcesses.OpenForQuery(child.Id)) {
-                if (GetPackageFullName(process, ref n, package) != 0 ||
-                    !String.Equals(package.ToString(), installed, StringComparison.OrdinalIgnoreCase) ||
-                    GetApplicationUserModelId(process, ref m, id) != 0 || !IsApp(id.ToString()))
-                    throw new IOException("无法确认商店程序的运行身份。未加载主题，请从原版托盘退出。");
+                int result = GetPackageFullName(process, ref n, package);
+                if (result == 15700) return false; // APPMODEL_ERROR_NO_PACKAGE
+                if (result != 0 ||
+                    !String.Equals(package.ToString(), installed, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("商店程序包身份不符，未接管窗口。诊断码 LV-W-IDENTITY");
+                result = GetApplicationUserModelId(process, ref m, id);
+                if (result == 15703) return false; // APPMODEL_ERROR_NO_APPLICATION
+                if (result != 0 || !IsApp(id.ToString()))
+                    throw new IOException("无法核实商店主应用身份，未接管窗口。诊断码 LV-W-IDENTITY");
+                return true;
             }
         }
 

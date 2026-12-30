@@ -207,7 +207,7 @@ function leafAppearance(ui,body,watch,onTone,onSave){
   const detail=el('div',info,'solar-note');
   detail.setAttribute('role','status');
   const editor=leafPlaceEditor(ui,body,catalog,()=>prefs.place,
-    place=>select(place?'solar':'follow',place),()=>{info.hidden=true},cancel);
+    place=>select(place?'solar':'follow',place),()=>{info.hidden=true},cancel,'Codex',leafLocationChoice);
   change.onclick=editor.open;
   el('hr',body);
 
@@ -284,130 +284,6 @@ function leafAppearance(ui,body,watch,onTone,onSave){
     close:editor.close,
     remove(){disposed=true;sync.remove();editor.close();clearTimeout(timer);override(null)}
   };
-}
-
-function leafPlaceEditor(ui,body,catalog,getPlace,choose,onOpen,cancel){
-  const {el,button,get}=ui;
-  const panel=el('section',body,'place-editor');
-  panel.id='lv-location';panel.hidden=true;panel.setAttribute('aria-label','日照位置');
-  const solar=get('tone-solar'),change=get('location-change');
-  function expanded(on){
-    for(const b of [solar,change]){
-      b.setAttribute('aria-controls',panel.id);
-      b.setAttribute('aria-expanded',String(on));
-    }
-  }
-  expanded(false);
-  const header=el('div',panel,'place-header');
-  const title=el('strong',header);
-  const method=button(header,'location-method','输入经纬度');
-  const back=button(header,'location-cancel','取消');
-  const location=leafLocationChoice(ui,panel,choose);
-  const picker=el('div',panel);
-  const query=el('input',picker);
-  query.id='lv-city';query.type='text';query.autocomplete='off';query.spellcheck=false;
-  query.maxLength=40;query.placeholder='输入城市或拼音';query.setAttribute('aria-label','搜索城市');
-  const results=el('div',picker,'city-list');
-  const noMatch=el('div',picker,'place-error');
-  noMatch.setAttribute('role','status');
-  const custom=el('div',panel);
-  const fields=el('div',custom,'place-fields');
-  const coordinate=(id,label,max)=>{
-    const row=el('label',fields,'',label);
-    const input=el('input',row);
-    input.type='number';input.step='any';input.min=-max;input.max=max;
-    input.id='lv-'+id;input.required=true;input.placeholder=-max+' 至 '+max;
-    input.setAttribute('aria-label',label);input.autocomplete='off';
-    return input;
-  };
-  const lat=coordinate('latitude','纬度',90),lon=coordinate('longitude','经度',180);
-  const footer=el('div',custom,'place-footer');
-  el('span',footer,'','南纬、西经用负数');
-  const confirm=button(footer,'location-apply','使用此位置');
-  const error=el('div',panel,'place-error');error.setAttribute('role','alert');
-  const bottom=el('div',panel,'place-footer');
-  el('span',bottom,'','手动选址无需定位权限。');
-  const forget=button(bottom,'location-forget','清除位置');
-  forget.title='清除位置并跟随 Codex';
-  forget.onclick=()=>choose(null);
-  back.onclick=cancel;
-
-  function search(){
-    const input=query.value.toLowerCase().replace(/[\s'’·-]/g,'').replace(/省|自治区/g,'').replace(/[市县区]$/,'');
-    const common=['北京','上海','广州','深圳','杭州','成都'];
-    const cities=catalog();
-    const exact=input?cities.filter(([name,province,keys])=>
-      name===input||province+name===input||keys.split(' ').includes(input)):[];
-    const matches=!input?common.map(name=>cities.find(c=>c[0]===name)):exact.length?exact:
-      cities.filter(([name,province,keys])=>(province+name).includes(input)||keys.split(' ').some(k=>k.startsWith(input)));
-    results.replaceChildren();
-    results.hidden=!matches.length;
-    noMatch.hidden=!!matches.length;
-    noMatch.textContent=matches.length?'':'未找到城市。可选附近城市，或输入经纬度。';
-    for(const [name,province] of matches){
-      const b=el('button',results,'',name);b.type='button';
-      if(name!==province)el('small',b,'',province);
-      b.onclick=()=>choose(name);
-    }
-    results.scrollTop=0;
-  }
-  query.oninput=search;
-  query.onkeydown=e=>{
-    if(e.isComposing)return;
-    if(e.key==='Enter'){
-      e.preventDefault();
-      if(results.childElementCount===1)results.firstElementChild.click();
-      else results.firstElementChild?.focus();
-    }else if(e.key==='ArrowDown'){e.preventDefault();results.firstElementChild?.focus()}
-  };
-  results.onkeydown=e=>{
-    if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
-    e.preventDefault();
-    const columns=matchMedia('(max-width:294px)').matches?1:2;
-    const step={ArrowUp:-columns,ArrowDown:columns,ArrowLeft:-1,ArrowRight:1}[e.key];
-    const index=Array.from(results.children).indexOf(e.target)+step;
-    (index<0?query:results.children[index])?.focus();
-  };
-  confirm.onclick=()=>{
-    for(const coord of [lat,lon]){
-      if(!coord.validity.valid||!Number.isFinite(coord.valueAsNumber)){
-        error.textContent='请填写'+coord.min+' 至 '+coord.max+' 之间的'+(coord===lat?'纬度':'经度')+'。';
-        coord.focus();return;
-      }
-    }
-    choose([lat,lon].map(i=>Number(i.valueAsNumber.toFixed(2))));
-  };
-  custom.onkeydown=e=>{
-    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();confirm.click()}
-  };
-  custom.oninput=()=>{error.textContent=''};
-  function switchMethod(coords){
-    title.textContent=coords?'自定位置':getPlace()?'更换位置':'选择位置';
-    method.textContent=coords?'搜索城市':'输入经纬度';
-    method.setAttribute('aria-label',method.textContent);
-    picker.hidden=coords;custom.hidden=!coords;
-    error.textContent='';
-    if(!coords)search();
-    (coords?lat:query).focus({preventScroll:true});
-  }
-  method.onclick=()=>{location.reset();switchMethod(custom.hidden)};
-  function open(){
-    onOpen();
-    const place=getPlace();
-    location.prepare(leafDevicePoint(place));
-    forget.hidden=!place;
-    panel.hidden=false;expanded(true);
-    if(Array.isArray(place))[lat.value,lon.value]=place;
-    switchMethod(Array.isArray(place));
-  }
-  function close(){
-    if(panel.hidden)return;
-    location.reset();
-    panel.hidden=true;expanded(false);
-    query.value=lat.value=lon.value='';
-    results.replaceChildren();error.textContent='';
-  }
-  return {open,close,active:()=>!panel.hidden,location:location.bridge};
 }
 
 // User gestures only open the native prompt. A one-use ID binds its reply

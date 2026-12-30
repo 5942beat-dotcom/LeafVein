@@ -67,7 +67,9 @@ function leafArrival(css,modes){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   if(document[seen]||document[slot]||reduce.matches||document.hidden||!document.documentElement||
       document.querySelector('dialog[open],[aria-modal=true],main'))return false;
-  const startup=leafStartupOptions(),prefs=startup.read(),film=modes.includes(prefs.mode);
+  const startup=leafStartupOptions();
+  if(startup.interrupted())return false;
+  const prefs=startup.read(),film=modes.includes(prefs.mode);
   if(!film&&prefs.mode!=='trace')return false;
   const host=document.createElement('div');
   host.id='leafvein-arrival';

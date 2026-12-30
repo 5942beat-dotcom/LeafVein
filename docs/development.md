@@ -2,7 +2,13 @@
 
 # 从源码运行叶脉
 
-源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.3)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.0)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+
+## 固定共用核心
+
+从 GitHub 下载源码时，请先按[离线导入说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/docs/core.md)取得[配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-core-3858c54e.zip)。应用内更新的发行操作见[签发与验证](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/tools/release/README.md)。
+
+0.5.0 用 `core.lock` 同时锁定核心提交和发行清单摘要。先在 PowerShell 7 中运行 `.\tools\use-core.ps1 -Repo <含目标提交的本地仓库> -ProjectSources`。也可以用 `-Archive <固定版本离线包>` 替代 `-Repo`。工具通过 Python 3 读取锁定的对象，核对内容后生成本项目的工作区脚本。源码拼接表在 `tools/core-parts.json`，请改输入文件，勿编辑生成物。打包前会再次核对，使用端无需另装 Python 或依赖晨露安装。
 
 ## 构建离线工坊
 
@@ -16,14 +22,20 @@ node tools/studio.mjs dist
 
 ## 验证原版工作区启动
 
-0.4.3 的三语版和纯音效版使用相同的启动流程。构建 Windows 包需要 x64 环境、PowerShell 7.2+、Windows SDK 的 Windows.winmd 和 .NET Framework 4.8。使用下方两版的构建参数加上 `-OneClick`，分别指定空输出目录。外层 EXE 校验并展开内嵌 ZIP，解压版 `Start.cmd` 启动目录中的 `LeafVein.exe`，两条路径都会先核验随包文件。未构建的源码目录保留原脚本入口。
+0.5.0 的三语版和纯音效版使用相同的启动流程。构建 Windows 包需要 x64 环境、PowerShell 7.2+、Windows SDK 的 Windows.winmd 和 .NET Framework 4.8。使用下方两版的构建参数加上 `-OneClick`，分别指定空输出目录。外层 EXE 校验并展开内嵌 ZIP，解压版 `Start.cmd` 启动目录中的 `LeafVein.exe`，两条路径都会先核验随包文件。未构建的源码目录保留原脚本入口。
 
-- 普通启动沿用 Windows PowerShell 欢迎窗、启动设置和独立窗口选项。只有系统明确报告脚本策略限制时，才提示使用编译的原版工作区入口。这次启动不保存启动选择、不创建快捷方式、不查额度。
-- 只有创建进程明确失败且没有收到子进程或本次状态时，`EPERM` 或 `EACCES` 才允许尝试一次已启用的 `chatgpt-desktop.exe`。验证当前用户的商店注册、签名、应用执行别名、子进程归属和包身份后才确认管道。工作区未响应、登录未完成或别名不可用都不会再次启动，也不会切换到独立窗口。
-- 重新打开时核对窗口与助手的身份，等待同一请求的确认。短暂的状态文件占用可重试，持续占用时不报告成功，不断开已有连接。`workspace-v1/errors.log` 记录阶段和短码，`uv` 是运行库错误号。
-- 按[Windows 包标识规则](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview)比较包名和包系列名，忽略大小写，严格核对应用 ID、签名及入口。普通启动若无法验证额度组件，仅跳过查询。兼容启动始终跳过额度。
+- 打包后的两个入口在 `DesktopHost` 中走同一套欢迎、设置、启动与维护流程。原版与独立窗口的实例归属、额度授权和登录状态分别核实。源码脚本仍供旧入口回归，脚本测试不能代替最终包。
+- 首次启动向导由 `tools/DesktopWelcome.cs` 与 `tools/DesktopPreferences.cs` 提供。只有用户确认点选项后，助手才会收到一次性的固定字段。助手在当前工作区开屏前合并到双环的本地设置，进入登录页时延后。若标准启动只收到待登录状态，主机将选项和编号存入按版本类型、启动方式区分的 setup-pending-v1 文件。与启动授权一起保存，页面写入时同时记录回执，避免下次启动覆盖新的偏好。启动设置的「确定并保存」保持仅保存原有选项，单独选择偏好并确认打开时才启动。
+- 原版工作区优先核实并持有主应用的 AppExecLink，确认子进程归属、完整包名和主应用身份后才放行管道。缺少可用别名时保留已核实的直接路径。只有直接创建明确被拒且没有子进程和本次回执，才允许再核实一次商店入口。等待登录、身份不符或超时均不再启动。
+- 遇到商店安装根目录带重解析标记时，使用 [Windows 存储卷登记](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagevolume)和[句柄最终路径](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew)核对同一用户和完整包名。目标必须是受信卷上该包的精确目录，清单、app 子目录和客户端文件不接受链接，保留 App ID、清单与签名检查。
+- 比对完整命令时允许尾部空格和制表符。发现空命令行时，丢弃整次进程快照，间隔 200 毫秒最多重读 8 次。持续缺失或出现不合法参数时拒绝连接，保持创建时间、会话和端口检查。
+- 启动助手用单次管道回执代替落盘的引导结果。独立窗口只在可选日志写入报 `EPERM`、`EACCES` 或 `EROFS` 时关闭本次日志输出，`running.json` 中的 `logStatus` 记录短码。
+- 原版工作区用独占临时文件测试状态目录。仅当助手收到 `EPERM`、`EACCES` 或 `EROFS` 且随包启动器可写时，启用 `LV-W-RELAY`。启动器为本次启动或请求建立[限定用户的本地管道](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)，拒绝网络连接并[核对助手 PID](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeclientprocessid)。助手只回传单字节状态。启动器复核归属，原子更新原目录中的 `status.json`，结束本次请求后关闭管道。唤回必须收到新的确认，不凭上次状态接管。无可用回传路径时在启动前返回 `LV-W-STORAGE`。
+- 重新打开时核对窗口与助手的身份，等待同一请求的确认。短暂的状态文件占用可重试，持续占用时不报告成功，不断开已有连接。`workspace-v1/errors.log` 记录阶段和短码，`uv` 是运行库错误号。 该文件为可选诊断。文件被占用时报告 LV-W-LOG，仍需本次请求的有效状态。Node 无法写入时由启动器先检查代存条件，通过专用通道接收状态。
+- 按[Windows 包标识规则](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview)比较包名和包系列名，忽略大小写，严格核对应用 ID、签名及入口。启动时缺少本机授权或无法验证额度组件就跳过查询。显示设置与本机授权相互独立。
 - `tests/store-identity.test.ps1` 用模拟的注册信息编译并测试实际的 `WorkspaceStore.cs`，覆盖身份不符、访问被拒及其他读取异常。加 `-CheckStore` 运行 `tests/workspace-entry.test.ps1` 可只读核对本机客户端和已启用的别名。两项测试都不会打开 ChatGPT。
-- 运行 `node --test tests/workspace-*.test.mjs`。分别用 Windows PowerShell x64 运行 `tests/launcher.test.ps1 -Exe <外层 EXE>` 和 `tests/workspace-entry.test.ps1 -Exe <EXE>`。后者加 `-CheckStore` 只读核对本机注册及别名，不启动 ChatGPT。Windows 10 22H2 仍需实机验证首次打开、双环设置、再次打开和托盘唤回。
+- 隔离桌面上运行 `tests/workspace-relay.test.ps1 -Package <解压目录>`。使用惰性窗口和模拟商店、主题响应，保留真实 WMI 归属检查与两个独立宿主进程。默认模拟 Node 写入被拒，加 `-Writable` 对照正常落盘。
+- 运行 `node --test tests/workspace-*.test.mjs`。用 Windows PowerShell x64 运行 `tests/workspace-entry.test.ps1 -Exe <EXE>`。加 `-CheckStore` 只读核对本机注册及别名，不启动 ChatGPT。Windows 10 22H2 仍需实机验证首次打开、双环设置、再次打开和托盘唤回。
 
 ## 运行桌面版
 
@@ -56,6 +68,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/welcome.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/instances.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/startup-mode.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/store-identity.test.ps1
+powershell.exe -NoProfile -NonInteractive -STA -File tests/daemon.test.ps1 -NodePath (Get-Command node.exe -CommandType Application).Source
 powershell.exe -NoProfile -NonInteractive -STA -File tests/shortcuts.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File tests/shell.test.ps1
 powershell.exe -NoProfile -NonInteractive -STA -File engine/ShortcutDialog.ps1 -Inspect
@@ -114,7 +127,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 
 ## 构建 Windows 包
 
-0.4.3 在同一个 [Release](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.3) 提供三语版和纯音效版。首次使用默认浅色，可在外观设置中选择深色、跟随 Codex 或日出日落。保留用户已有选择。欢迎窗及菜单的双环和加减号在浅色下为纯黑，深色下为近白，高对比度下使用系统颜色。应用外观与可选的「同步 Codex 外观」分别设置。
+已公开的 0.5.0 在同一个 [Release](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.0) 提供三语版和纯音效版。首次使用默认浅色，可在外观设置中选择深色、跟随 Codex 或日出日落。保留用户已有选择。欢迎窗及菜单的双环和加减号在浅色下为纯黑，深色下为近白，高对比度下使用系统颜色。应用外观与可选的「同步 Codex 外观」分别设置。
 
 两版的通用源码在根目录下。构建脚本按清单从 `editions/Effects/` 和 `editions/Trilingual/` 选取各自的随包说明。三语版额外使用该目录中的菜单、任务提醒、渲染模板及相关模块。预览页和工坊读取本版实际打包的界面代码。开屏、邀约和任务录音需单独提供，勿将这些文件或已嵌入录音的渲染脚本提交到源码仓库。
 
@@ -124,13 +137,13 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 ./tools/build.ps1 -NodeExe ./runtime/node.exe -Output ./build
 ```
 
-选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。脚本默认构建版本为 `0.4.3`，如需指定其他语义版本号，可追加 `-Version <版本号>`。版本号用于目录、ZIP、一键版文件名和两种启动器的 Windows 产品版本。发布时请另行同步工坊版本标识、文档、截图和下载地址。
+选择一个空输出目录。构建产物包括 Windows 目录、同名 ZIP、独立的 `Studio.html` 和 `SHA256SUMS`。脚本默认构建版本为 `0.5.0`，如需指定其他语义版本号，可追加 `-Version <版本号>`。版本号用于目录、ZIP、一键版文件名和两种启动器的 Windows 产品版本。发布时请另行同步工坊版本标识、文档、截图和下载地址。
 
 如需一键版，在相同构建命令后加 `-OneClick`。它使用 Windows 自带的 .NET Framework 4.x x64 C# 编译器，将本次构建的 ZIP 和逐文件 SHA-256 清单嵌入同名 EXE，输出目录的 `SHA256SUMS` 也会包含此文件。分发时请保留完整校验清单。项目不包含签名证书。
 
-启动器按 ZIP 摘要区分同版本的不同构建。它在当前用户的本机目录准备文件后调用 `engine/Desktop.ps1`，与桌面入口共用商店应用、Node.js、会话身份与用户选择的检查。直接运行 ZIP 里的 `Start.cmd` 仍显示诊断输出。`engine/Welcome.ps1` 提供启动模式选择、首次确认与额度设置窗口。
+两种启动器都核对随包文件。一键版按 ZIP 摘要区分同版本的不同构建。解压版和编译入口用 `LeafVein.exe` 处理七种命令。定位等可选能力仍按各自依赖单独检查。
 
-在 Windows PowerShell 5.1 中运行 `.\tests\launcher.test.ps1 -Exe <一键版路径>`，同目录应有同名 ZIP。测试核对内嵌包、首次展开、复用、缺失或改动文件时的拒绝及恢复。只在临时目录启动写入测试标记的脚本，不打开真实客户端。可用 `-Scratch` 指定测试目录，完成后终端输出本次解压位置。
+用 `tests/native-setup.test.ps1 -Exe <EXE> -Scratch <空目录>` 分别检查外层文件和解压版启动器，配合 `tests/native-render.test.ps1 -Root <程序目录>` 核对实际窗口。`tests/launcher.test.ps1` 中针对脚本调用的断言仅用于旧版基线。
 
 复核同人版时，可将发行包中的成品目录路径赋给 `$edition`，同时提供两张壁纸。以下示例假设目录名为 `edition`。
 
@@ -161,11 +174,11 @@ $edition = './edition'
 
 画幅与水波的坐标在 [framing.js](../studio/framing.js) 里统一计算。预设按《晨露》两段母片标定，使用同一等比变换定位影片、流形中心和涟漪。若换用自己的片子，请同步校准起止时间、焦点和安全边界，或关闭 **水波展开当前工作区**。测试时覆盖窄分屏、16∶10、最大化窗口和超宽屏，播放中改变窗口大小，确认水波散开时输入区已可用。
 
-装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.4.3-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。另可用 `python tests/preview.py ./build-cinema/LeafVein-0.4.3-win-x64` 核对独立 `开屏预览.html` 与缺片提示。测试使用临时页面，不连接客户端或更改系统入口。
+装有 Python、Playwright 和 Chromium 时，可用 `python tests/cinema.py ./build-cinema/LeafVein-0.5.0-win-x64` 离线验证两段开屏、启动落点、窗口缩放、声音受限时的交互、跳过、偏好设置和输入恢复。另可用 `python tests/preview.py ./build-cinema/LeafVein-0.5.0-win-x64` 核对独立 `开屏预览.html` 与缺片提示。测试使用临时页面，不连接客户端或更改系统入口。
 
-同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.4.3-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
+同一目录还可运行 `python tests/parallel.py ./build-cinema/LeafVein-0.5.0-win-x64`。它分别模拟工作区比短片更早或更晚就绪，以及工作区已挂载但壁纸暂时隐藏的情况，检查播放器是否复用、双环是否等到壁纸可见才开始。它还会在加载中插入首次登录引导，确认开屏及时退场、引导页可以操作，进入模拟工作区后可重新挂载主题。实际启动时长须用桌面入口另测。
 
-用 `python tests/audio.py ./build-cinema/LeafVein-0.4.3-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
+用 `python tests/audio.py ./build-cinema/LeafVein-0.5.0-win-x64` 验证无交互冷启动、长短片时钟、静音、跳过和助手不可用的情况。它使用离线页面，检查影片时间和音量指令。验证实际声音时，先保存有声选项，完全退出试用窗口，再从快捷方式打开。确认无需按键就能听到第一句，并检查按 M 暂时静音、再按恢复、Esc 停止以及水波结束后的尾音。
 
 客户端能直接播放时沿用影片原声。只有用户保存了有声偏好、冷启动时有声播放被拒绝，才启动短时助手。它用 [Media Foundation Source Reader](https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--decoding-audio) 解码当前 MP4 的音轨，再由 [XAudio2](https://learn.microsoft.com/en-us/windows/win32/xaudio2/how-to--play-a-sound-with-xaudio2) 播放。影片继续充当时钟，播放器在暂停、恢复和静音时立即更新助手，正常播放时每 300 毫秒核对一次进度。
 
@@ -191,7 +204,7 @@ $edition = './edition'
 
 ### 前台计时、字幕与日配提醒
 
-`tools/build.ps1` 会把计时和八组字幕打进两个桌面版。若省略 `-Whispers`，即便选了日语开屏，工作区也只使用无声字幕。向音效版传入录音目录会报错。0.4.3 的三语版必须提供上述三组素材。定时提醒和前台计时初始都关闭。
+`tools/build.ps1` 会把计时和八组字幕打进两个桌面版。若省略 `-Whispers`，即便选了日语开屏，工作区也只使用无声字幕。向音效版传入录音目录会报错。0.5.0 的三语版必须提供上述三组素材。定时提醒和前台计时初始都关闭。
 
 如有权使用对应录音，请将已裁好的八个 44.1 kHz 单声道 MP3 放在仓库外的同一目录，构建时使用独立的输出目录。
 
@@ -210,7 +223,7 @@ $edition = './edition'
 | `pause.mp3` | 经典 036 | 开头至 4.44 |
 | `break.mp3` | 经典 030 | 1.70 至结尾 |
 
-[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/studio/whispers.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
+[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/studio/workspace-reminders.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
 
 运行 `python tests/whispers.py <日配版解压目录>`，可在末尾传入截图目录。测试使用离线页面和加速时钟，覆盖定时、试听、空闲、字幕、受限播放和清理。再运行 `python tests/editions.py <音效版解压目录> <日配版解压目录>`，检查八段日配解码、音效版不调用播放器、字幕轮换及换版后设置互不影响。请核对[录音来源及使用范围](../THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。
 
@@ -226,3 +239,21 @@ $edition = './edition'
 布局交互参考了 [Penpot 的图层分组](https://help.penpot.app/user-guide/designing/layers/)、[Moveable 的拖动与缩放](https://github.com/daybrush/moveable)和 [W3C 的拖动替代操作指引](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)。窗口使用原生控件实现，未引入这些项目的代码。调研中核对了 [Penpot 的 MPL 2.0](https://github.com/penpot/penpot/blob/develop/LICENSE)、[Moveable 的 MIT](https://github.com/daybrush/moveable/blob/master/LICENSE) 和 [react-rnd 的 MIT](https://github.com/bokuweb/react-rnd/blob/master/LICENSE)。
 
 仓库中实际使用的第三方代码、图形及其许可见[第三方声明](../THIRD_PARTY_NOTICES.md)。提交改动时请保留相关署名。分享工程和截图前，请检查原图授权、账号资料和私人工作区内容。
+
+## 0.5.0 沿用的维护检查
+
+- `tests/startup-mode.test.ps1` 在隔离目录占用启动模式及授权文件，核实写入失败不会只改变一项。
+- `tests/theme-atomic.test.ps1` 分别验证脚本和编译入口的主题暂存、回滚、缺失及占用处理。工作区只在页面返回对应版本后确认新壁纸。
+- `tests/pause-race.test.mjs` 模拟暂停时页面退出、仍在运行的页面清理失败，以及同一工作区的恢复。
+- `tests/quiet-timer.py` 使用离线 Chromium 验证两版计时及提醒。快捷方式恢复测试仅操作临时入口。
+
+## 0.5.0 更新与回退验收
+
+两种版型各用同一稳定版号构建 ZIP 和外层 EXE。`tools/build.ps1` 默认将 `tools/LeafVein.UpdateKey.xml` 的公钥嵌入这四个入口。用于测试时传 `-UpdatePublicKey` 指定测试公钥，传空字符串可做无在线检查的离线包。请勿向构建工具提供私钥。首次安装请核实来源，客户端不会从网络载入新的信任密钥。
+
+1. 用干净的待发行提交生成四件文件，核实输入素材及授权。用 `tools/release/UpdateManifest.ps1 -Action Prepare` 准备清单。独立复核版本、提交、核心锁、四件文件的来源和变化文字，再显式执行 `Sign` 及 `Verify`。详见源码中的 `tools/release/README.md`。三步均在本机执行，不会上传附件。
+2. 独立发行端按 `LeafCore/2` 契约对原字节作 RSA PKCS#1 v1.5 / SHA-256 签名，签名文件名为 `LeafVein.updates.sig`。对应标签为 `v主版.次版.修订`。包含两份清单文件和四个匹配附件的稳定发行方能用于在线确认。Windows 程序签名需要另行安排。
+3. `tests/desktop-upgrade.test.ps1 -Proof <新的本地短路径>` 生成仅用于演练的 0.5.0 与 0.5.1 小包，临时密钥只存于内存。`UpdateFixture.cs` 在独立应用域读取程序、恢复工具和签名数据，使用合成资料和进程状态，覆盖等待、拒绝、占用、中断、登录、原入口指向及回退。测试目录中的合成程序不可安装或发布。
+4. 最终验收还需用同一提交的完整媒体包重复演练，核对实际 ZIP 属性、清单大小、解压目录、版型、授权和失败恢复。模拟的窗口、账号、网络与第二个本地目录不能代替 Windows 10 真机、实际商店客户端、真实发行服务或另一台电脑。每次公开发布须单独确认。
+
+同一台电脑由 `LeafCore` 在匹配工作区间处理偏好，`handoff-v1` 只接收旧开屏设置。`handoff-v2` 按 29 项三语版、14 项纯音效版取两端交集。发送前选择，接收前复核。授权、位置、图片路径和登录不参加。「设置」或「数据」的显示开关不修改本机额度授权。

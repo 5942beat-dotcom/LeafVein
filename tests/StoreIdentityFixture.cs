@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Reflection;
+using LeafVein;
 using System.Runtime.InteropServices;
 
 // Compile with WorkspaceStore.cs instead of WinRT. Exercise the production
@@ -10,8 +12,25 @@ namespace Windows.Management.Deployment {
     using Windows.ApplicationModel;
     using Windows.System;
     sealed class PackageManager {
+        public PackageVolume[] FindPackageVolumes() { return new[] { new PackageVolume() }; }
         public StoreFixture[] FindPackagesForUser(string user, string family) {
             if (user != "" || family != StoreFixture.Family) throw new Exception("unexpected lookup");
+            StoreFixture.lookups++;
+            if (StoreFixture.scenario == "absent" ||
+                (StoreFixture.scenario == "expired" && StoreFixture.lookups > 1)) return new StoreFixture[0];
+            if (StoreFixture.scenario == "ambiguous") return new[] { new StoreFixture(), new StoreFixture() };
+            return new[] { new StoreFixture() };
+        }
+    }
+
+    sealed class PackageVolume {
+        public bool IsOffline { get { return StoreFixture.scenario == "offline"; } }
+        public string PackageStorePath { get {
+            return StoreFixture.scenario == "unregistered" ? @"C:\other\WindowsApps" : StoreFixture.store;
+        } }
+        public StoreFixture[] FindPackageForUser(string user, string fullName) {
+            if (user != "" || fullName != StoreFixture.Full || StoreFixture.scenario == "notHere") return new StoreFixture[0];
+            if (StoreFixture.scenario == "many") return new[] { new StoreFixture(), new StoreFixture() };
             return new[] { new StoreFixture() };
         }
     }
@@ -19,13 +38,17 @@ namespace Windows.Management.Deployment {
     sealed class StoreFixture {
         public const string Family = "OpenAI.Codex_2p2nqsd0c76g0";
         const string Private = @"C:\Users\private\package";
-        static string scenario;
+        internal const string Full = "OpenAI.Codex_1.2.3.4_x64__2p2nqsd0c76g0";
+        internal static string scenario, store;
+        internal static int lookups;
         static string root;
+        const string Client = @"\app\ChatGPT.exe";
+        const string Cli = @"\app\resources\codex.exe";
         public bool IsBundle=false, IsFramework=false, IsResourcePackage=false, IsOptional=false;
         public StoreFixture Id { get { return scenario=="Package.Id" ? null : this; } }
         public string Name { get { return scenario=="Name" ? "Other" : scenario=="case" ? "OPENAI.CODEX" : "OpenAI.Codex"; } }
         public string FamilyName { get { return scenario=="FamilyName" ? Family+"X" : scenario=="familyCase" ? Family.ToLowerInvariant() : Family; } }
-        public string FullName { get { return scenario=="FullName" ? " " : "fixture"; } }
+        public string FullName { get { return scenario=="FullName" ? " " : Full; } }
         public ProcessorArchitecture Architecture { get { return scenario=="Architecture" ? ProcessorArchitecture.X86 : ProcessorArchitecture.X64; } }
         public bool IsDevelopmentMode { get { return scenario=="IsDevelopmentMode"; } }
         public PackageSignatureKind SignatureKind { get {
@@ -65,6 +88,91 @@ namespace Windows.Management.Deployment {
             if (!ok) failed++;
             Console.WriteLine("{0} {1} {2}",ok?"PASS":"FAIL",test,message);
         }
+        static void Require(bool condition, string label) {
+            if (!condition) throw new Exception("FAIL " + label);
+            Console.WriteLine("PASS " + label);
+        }
+
+        static void RefuseMove(string source, Action<string,string> move) {
+            string destination=source+".moved";
+            try { move(source,destination); }
+            catch (IOException) { return; }
+            catch (UnauthorizedAccessException) { return; }
+            move(destination,source);
+            throw new Exception("A held usage component could be renamed");
+        }
+
+        // Exercise path selection separately from trust. No fixture is signed.
+        static void CheckUsage(string test, string physical=null, string supplied=null) {
+            scenario=test;
+            lookups=0;
+            string result=null;
+            bool opened=false;
+            using (var files=new WorkspaceStore.UsageFiles()) {
+                try {
+                    files.Open(supplied ?? root+Client);
+                    opened=true;
+                    if (physical!=null) {
+                        Require(files.PhysicalCli==physical+Cli && files.PhysicalClient==physical+Client,
+                            test+" physical files");
+                        RefuseMove(files.PhysicalCli,File.Move);
+                        RefuseMove(physical+@"\app\resources",Directory.Move);
+                    }
+                    result=files.Confirm();
+                } catch (InvalidOperationException) { if (physical!=null) throw; }
+                  catch (InvalidDataException) { if (physical!=null) throw; }
+            }
+            Require(physical==null ? result==null : result==root+Cli,"usage "+test);
+            if (test=="expired") Require(opened && lookups==2,"registration rechecked before hand-off");
+        }
+
+        static void CheckOptional(string physical) {
+            scenario="registered-root";
+            lookups=0;
+            int checks=0;
+            string checkedPath=null;
+            Action<string> check=path=>{ checks++; checkedPath=path; };
+            Require(WorkspaceStore.UsageCli(root+Client,false,check)==null && lookups==0 && checks==0,
+                "disabled usage performs no lookup or path check");
+            Require(WorkspaceStore.UsageCli(root+Client,true,check)==null && checks==1 &&
+                checkedPath==physical+Cli,"physical path checked and unsigned installation refused");
+            try {
+                WorkspaceStore.VerifySignature(physical+Cli);
+                throw new Exception("An inert CLI passed signature verification");
+            } catch (InvalidOperationException error) {
+                Require(error.Message.Contains("Authenticode"),"unsigned CLI refused");
+            }
+            foreach (string name in new[] {"OpenAI","OpenAI OpCo","OpenAI, L.L.C.","OpenAI OpCo, LLC","OpenAI, LLC"})
+                Require(WorkspaceStore.UsagePublisher(name),"accepted publisher "+name);
+            foreach (string name in new[] {null,"","Other","OpenAI Software","OpenAI, LLC unexpected"})
+                Require(!WorkspaceStore.UsagePublisher(name),"unapproved publisher refused");
+            scenario="ambiguous";
+            Require(WorkspaceStore.UsageCli(root+Client,true,check)==null && checks==1,
+                "ambiguous registration only disables usage");
+            scenario="denied";
+            Require(WorkspaceStore.UsageCli(root+Client,true,check)==null && checks==1,
+                "registration failure only disables usage");
+        }
+
+        static void CheckReplacements(string physical) {
+            string cli=physical+Cli;
+            string resources=physical+@"\app\resources";
+            File.Move(cli,cli+".saved");
+            try {
+                CheckUsage("missing-cli");
+                Directory.CreateDirectory(cli);
+                try { CheckUsage("directory-as-cli"); }
+                finally { Directory.Delete(cli); }
+            } finally { File.Move(cli+".saved",cli); }
+            Directory.Move(resources,resources+".saved");
+            try {
+                File.WriteAllText(resources,"inert fixture");
+                try { CheckUsage("file-as-resources"); }
+                finally { File.Delete(resources); }
+            } finally { Directory.Move(resources+".saved",resources); }
+            CheckUsage("restored-cli",physical);
+        }
+
         public static int Main(string[] args) {
             root=args[0];
             Check("expected");
@@ -84,6 +192,50 @@ namespace Windows.Management.Deployment {
                 if (!error.Message.Contains("读取权限不足") || error.Message.Contains("private")) throw;
                 Console.WriteLine("PASS alias registration re-check");
             }
+            store=args[1];
+            string physical=store+"\\"+Full;
+            CheckUsage("hard-linked-cli");
+            root=physical;
+            CheckUsage("ordinary-root",physical);
+            root=args[2];
+            CheckUsage("registered-junction",physical);
+            CheckUsage("unrelated-client",null,args[0]+Client);
+            CheckUsage("unregistered-physical-name",null,physical+Client);
+            CheckUsage("wrong-executable",null,root+@"\app\Other.exe");
+            foreach (string bad in new[] {"absent","ambiguous","expired","unregistered","offline","notHere","many",
+                "SignatureKind","IsDevelopmentMode","Status.VerifyIsOK","denied"}) CheckUsage(bad);
+            CheckOptional(physical);
+            CheckReplacements(physical);
+            Check("registered-root");
+            Check("unregistered","LV-W-STORE-ROOT");
+            Check("offline","LV-W-STORE-ROOT");
+            Check("notHere","LV-W-STORE-ROOT");
+            Check("many","LV-W-STORE-ROOT");
+            Check("SignatureKind","主包身份","SignatureKind");
+            Check("IsDevelopmentMode","主包身份","IsDevelopmentMode");
+            scenario="registered-root";
+            try {
+                LeafVein.WorkspaceStore.Resolve();
+                throw new Exception("An inert file is not a valid signed client");
+            } catch (InvalidOperationException error) {
+                if (!error.Message.Contains("Authenticode")) throw;
+                Console.WriteLine("PASS redirected root still checks file signature");
+            }
+            root=args[3];
+            Check("wrong-target","LV-W-STORE-ROOT");
+            CheckUsage("wrong-target");
+            root=args[4];
+            Check("wrong-package","LV-W-STORE-ROOT");
+            CheckUsage("wrong-package");
+            root=args[5];
+            Check("linked-app","应用文件");
+            CheckUsage("linked-app");
+            root=args[6];
+            CheckUsage("linked-ancestor");
+            root=args[7];
+            CheckUsage("linked-resources");
+            root=args[8];
+            CheckUsage("linked-cli");
             return failed==0?0:1;
         }
     }

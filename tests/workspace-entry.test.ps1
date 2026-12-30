@@ -31,6 +31,7 @@ foreach($case in @(
   @($false,0x4c56,$reason,$true,$false,$false,'already started'),
   @($false,0x4c56,$reason,$false,$true,$false,'current status exists'),
   @($false,1,$reason,$false,$false,$false,'unconfirmed refusal'),
+  @($false,0x4c57,'LV-W-STORAGE EPERM',$false,$false,$false,'storage failure never tries the alias'),
   @($false,0x4c56,'LV-W-TIMEOUT',$false,$false,$false,'timeout'),
   @($false,0x4c56,'LV-W-SPAWN ENOENT uv=-4058',$false,$false,$false,'missing file'),
   @($false,0x4c56,($reason+[char]10+'untrusted'),$false,$false,$false,'extra text')
@@ -49,11 +50,11 @@ function New-TestAliasData([string]$Family,[string]$App,[string]$Image,[string]$
   $text.CopyTo($bytes,12)
   return ,$bytes
 }
-$usage=$entry.GetMethod('VerifiedUsage',$flags)
+$usage=$entry.GetMethod('VerifyUsageAsync',$flags)
 $fixtureClient=[IO.Path]::Combine([IO.Path]::GetTempPath(),[guid]::NewGuid().ToString('N'),'app\ChatGPT.exe')
 $missingCli=[IO.Path]::Combine([IO.Path]::GetDirectoryName($fixtureClient),'resources\codex.exe')
-Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$missingCli,$false))) 'missing CLI on recheck is not passed to workspace'
-Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$null,$true))) 'limited mode needs no CLI'
+Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$missingCli,$false)).GetAwaiter().GetResult()) 'missing CLI on recheck is not passed to workspace'
+Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$null,$true)).GetAwaiter().GetResult()) 'limited mode needs no CLI'
 foreach($case in @(@($missingCli,$true),@(($missingCli+'.other'),$false))){
   $refused=$false
   try{$null=$usage.Invoke($null,[object[]]@($fixtureClient,$case[0],$case[1]))}catch{$refused=$_.Exception.GetBaseException() -is [IO.IOException]}
@@ -84,11 +85,66 @@ foreach($pos in 0,4,8){
   $changed[$pos]=$changed[$pos] -bxor 1
   Assert-WorkspaceTest (!(Test-AliasData $changed $changed.Length)) "reject wrong header field $pos"
 }
+# A same-user process cannot authorize itself by connecting to an existing
+# receipt. Exercise the actual pipe and PID check in both shipped binaries.
+$receiptType=$entry.GetNestedType('Receipt',[Reflection.BindingFlags]::NonPublic)
+foreach($case in 'valid','wrong-pid','invalid-byte','bad-name','exit','failed','forged-exit','invalid-exit'){
+  $launch=[guid]::NewGuid().ToString('N')
+  $closing=$case -cin 'exit','failed','forged-exit','invalid-exit'
+  $request=if($closing){''}elseif($case -ceq 'bad-name'){'..\wrong'}else{[guid]::NewGuid().ToString('N')}
+  $expected=if($case -cin 'wrong-pid','forged-exit'){$PID+1}else{$PID}
+  $channel=[Activator]::CreateInstance($receiptType,$true)
+  $clientPipe=$null
+  $state=$null
+  $denied=$false
+  try {
+    $receiptType.GetMethod('Start',$private).Invoke($channel,[object[]]@($launch,$request,$expected))
+    if($case -ceq 'bad-name'){throw 'unrestricted relay name'}
+    $endpoint=if($closing){'start'}else{$request}
+    $clientPipe=[IO.Pipes.NamedPipeClientStream]::new('.',"LeafVein.W1.$launch.$endpoint",[IO.Pipes.PipeDirection]::InOut)
+    $clientPipe.Connect(2000)
+    if($closing){
+      $clientPipe.WriteByte(80)
+      if($case -ceq 'invalid-exit'){$clientPipe.WriteByte(255)}
+      $clientPipe.WriteByte($(if($case -ceq 'failed'){70}else{69}))
+      $state=$receiptType.GetMethod('ReadExit',$private).Invoke($channel,$null)
+    }else{
+      $clientPipe.WriteByte($(if($case -eq 'invalid-byte'){255}else{65}))
+      $timer=[Diagnostics.Stopwatch]::StartNew()
+      do {
+        $state=$receiptType.GetMethod('Poll',$private).Invoke($channel,$null)
+        if($state){break}
+        Start-Sleep -Milliseconds 20
+      }while($timer.ElapsedMilliseconds -lt 3000)
+    }
+  } catch {
+    if($_.Exception.GetBaseException() -isnot [IO.IOException]){throw}
+    $denied=$true
+  } finally {
+    if($clientPipe){$clientPipe.Dispose()}
+    $channel.Dispose()
+  }
+  $accepted=if($case -ceq 'valid'){$state -ceq 'active'}
+    elseif($case -ceq 'exit'){$state -is [bool] -and $state}
+    elseif($case -ceq 'failed'){$state -is [bool] -and !$state -and !$denied}
+    else{$denied -and $null -eq $state}
+  Assert-WorkspaceTest $accepted "private receipt: $case"
+}
+$parse=$entry.GetMethod('Reason',$flags)
+foreach($msg in 'LV-W-STORAGE EPERM','LV-W-STORAGE EACCES','LV-W-STORAGE EEXIST','LV-W-STORAGE C:\private'){
+  $stream=[Threading.Tasks.TaskCompletionSource[string]]::new()
+  $stream.SetResult($msg)
+  $parsed=$parse.Invoke($null,[object[]]@($stream.Task))
+  $expectedCode=if($msg -match 'private'){'LV-W-INIT'}else{$msg}
+  Assert-WorkspaceTest ($parsed -ceq $expectedCode) 'storage diagnostics keep only known codes'
+}
 $command=$processType.GetMethod('Matches',$flags)
 $expected=[string[]]@($client,'--remote-debugging-pipe')
 $line='"'+$client+'" --remote-debugging-pipe'
 Assert-WorkspaceTest ($command.Invoke($null,[object[]]@($line,1,$expected))) 'exact child command'
-foreach($bad in @(($line+' --type=renderer'),('x'+$line),($line+' --user-data-dir=elsewhere'))){
+Assert-WorkspaceTest ($command.Invoke($null,[object[]]@(($line+" `t "),1,$expected))) 'allow trailing horizontal separators'
+foreach($bad in @(($line+' --type=renderer'),('x'+$line),($line+' --user-data-dir=elsewhere'),
+    ($line+"`r`n"),($line+[char]0),(' '+$line),($line+" `t --extra"))){
   if($command.Invoke($null,[object[]]@($bad,1,$expected))){throw 'accepted wrong command'}
 }
 'PASS reject additional or altered arguments'
@@ -175,6 +231,10 @@ Assert-StoreFailure $trust @([int]0x80070005) $signatureDenied 'signature E_ACCE
 Assert-StoreFailure ($store.GetMethod('VerifySignature',$flags)) @('') $signatureFailed 'reject invalid path before native verification'
 if($CheckStore){
   $app=$store.GetMethod('Resolve',$flags).Invoke($null,$null)
+  $installed=Split-Path -Parent (Split-Path -Parent $app)
+  $pkgName=Split-Path $installed -Leaf
+  $null=$store.GetMethod('VerifyStoreRoot',$flags).Invoke($null,[object[]]@($installed.PSObject.BaseObject,$pkgName.PSObject.BaseObject))
+  'PASS store: actual Windows package volume and resolved paths'
   if(!$asm.GetManifestResourceInfo('LeafVein.zip')){
     $package=Split-Path -Parent $asm.Location
     $cache=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'LeafVein'

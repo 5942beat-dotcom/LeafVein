@@ -9,10 +9,16 @@ function Get-LeafShortcutContext([switch]$Original){
   [pscustomobject]@{Original=$Original.IsPresent}
 }
 function Get-LeafLinkTarget($Context){[pscustomobject]@{Entry='C:\测试 目录\engine\Desktop.ps1'}}
-function Invoke-LeafShortcut($Context,$Selection){
+$script:recoveryOffer=$null
+function Invoke-LeafShortcut($Context,$Selection,[switch]$OfferStoreRecovery,[string]$ConfirmedStoreExecutable){
+  if($OfferStoreRecovery -and $script:recoveryOffer){
+    $script:answer=$script:recoveryAnswer
+    return $script:recoveryOffer
+  }
   $script:writes++
-  $script:lastWrite=@{original=$Context.Original;selection=$Selection}
+  $script:lastWrite=@{original=$Context.Original;selection=$Selection;executable=$ConfirmedStoreExecutable}
   if($script:stale){throw '入口或备份已改变。'}
+  if($ConfirmedStoreExecutable){return $script:archive}
 }
 function Show-LeafNotice($Owner,$Heading,$Text,$Confirm,$Kind){
   if($Confirm){
@@ -80,4 +86,40 @@ foreach($case in 'Create','Replace','Restore','Remove','Blocked','Stale'){
     Assert-ShortcutDialog ($result.owner -eq $form -and (($result.kind -eq 'Error') -eq $stale)) 'Incorrect completion notice'
   }finally{$form.Close()}
 }
-'PASS shortcut actions, cancellation, blocked entry, stale slot, original mode and complete path'
+# Simulate the two confirmations without opening real notices or touching disk.
+$mockRoot=Join-Path ([IO.Path]::GetTempPath()) ('LeafVein-ui-'+[Guid]::NewGuid().ToString('N'))
+$recoveryItem=$items[2].PSObject.Copy()
+$recoveryItem.Path=Join-Path $mockRoot 'Programs\Codex.lnk'
+$recoveryOffer=[pscustomobject]@{
+  Entry='shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App'
+  Executable=Join-Path $mockRoot 'current\app\ChatGPT.exe'
+}
+$archive=Join-Path $mockRoot 'shortcuts-v1\Programs-Codex.original-fixture.json'
+foreach($case in 'CancelRecovery','ConfirmRecovery','StaleRecovery'){
+  $stale=$case -eq 'StaleRecovery'
+  $recoveryAnswer=if($case -eq 'CancelRecovery'){'No'}else{'Yes'}
+  $answer='Yes'
+  $refreshes=$writes=0
+  $notice=$result=$lastWrite=$null
+  $context=[pscustomobject]@{Original=$true}
+  $form=New-LeafShortcutDialog -Context $context -Entries @($recoveryItem) -Dark $false
+  try {
+    Invoke-LeafShortcutSelection $form
+    Assert-ShortcutDialog ($notice.owner -eq $form -and $notice.kind -eq 'Warning' -and
+      $notice.confirm -ceq '改用商店入口' -and $notice.text.Contains($recoveryItem.Path) -and
+      $notice.text.Contains($recoveryOffer.Entry) -and $notice.text.Contains($recoveryOffer.Executable) -and
+      $notice.text.Contains('原备份')) 'Recovery requires a separate notice identifying the exact destination and retained backup'
+    if($case -eq 'CancelRecovery'){
+      Assert-ShortcutDialog ($refreshes -eq 1 -and !$writes -and !$result) 'Declining the second notice must leave the managed entry untouched'
+      continue
+    }
+    Assert-ShortcutDialog ($refreshes -eq 2 -and $writes -eq 1 -and $lastWrite.original -and
+      $lastWrite.selection -eq $recoveryItem -and $lastWrite.executable -ceq $recoveryOffer.Executable) 'Recovery must refresh verification and keep the original selection and approved installation'
+    if($stale){
+      Assert-ShortcutDialog ($result.kind -eq 'Error' -and !$result.text.Contains($archive)) 'A stale recovery must not report success'
+    }else{
+      Assert-ShortcutDialog ($result.kind -ne 'Error' -and $result.text.Contains($archive)) 'Successful recovery must disclose the preserved backup location'
+    }
+  }finally{$form.Close()}
+}
+'PASS shortcut actions, cancellation, blocked entry, stale slot, original mode, complete path and confirmed Store recovery'

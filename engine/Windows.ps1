@@ -349,25 +349,60 @@ function Get-DreamSkinProcessStartedAt {
   }
 }
 
-function Clear-DreamSkinStandardHandleInheritance {
-  if (-not ('DreamSkin.NativeHandles' -as [type])) {
-    Add-Type -Namespace DreamSkin -Name NativeHandles -MemberDefinition @'
-[DllImport("kernel32.dll", SetLastError = true)]
-public static extern IntPtr GetStdHandle(int nStdHandle);
-[DllImport("kernel32.dll", SetLastError = true)]
-public static extern bool SetHandleInformation(IntPtr hObject, int dwMask, int dwFlags);
+# Read the one bootstrap receipt through a private pipe. A denied log file
+# must not also suppress the reason, or leave a stale PID for the next launch.
+function Invoke-DreamSkinDaemonBootstrap($NodePath,$SpawnSpec,$FirstRun,$Timeout) {
+  # The script is constant and contains no double quotes. User paths and
+  # preferences are data in the bootstrap's own environment, never code.
+  $script=@'
+const fs=require('node:fs'),cp=require('node:child_process');
+const result={pid:0,error:null,logs:'OK'};
+let sent=false;
+function report(error) {
+  if (sent) return;
+  sent=true;
+  if (error) {
+    result.error=error.code || 'UNKNOWN';
+    process.exitCode=1;
+  }
+  process.stdout.write(JSON.stringify(result));
+}
+try {
+  const spec=JSON.parse(process.env.DREAMSKIN_DAEMON_SPAWN);
+  delete process.env.DREAMSKIN_DAEMON_SPAWN;
+  let out,err;
+  try {
+    out=fs.openSync(spec.stdout,'w');
+    err=fs.openSync(spec.stderr,'w');
+  } catch (error) {
+    if (!spec.optionalLogs || !['EPERM','EACCES','EROFS'].includes(error.code)) throw error;
+    if (out!==undefined) fs.closeSync(out);
+    out=err='ignore';
+    result.logs=error.code;
+  }
+  const child=cp.spawn(spec.file,spec.arguments,{stdio:['ignore',out,err],detached:true,windowsHide:true});
+  child.once('error',report);
+  child.once('spawn',()=>{result.pid=child.pid;child.unref();report();});
+} catch (error) {report(error);}
 '@
-  }
-  foreach ($stdHandle in @(-10, -11, -12)) {
-    try {
-      $handle = [DreamSkin.NativeHandles]::GetStdHandle($stdHandle)
-      if ($handle -ne [IntPtr]::Zero -and $handle -ne [IntPtr](-1)) {
-        [void][DreamSkin.NativeHandles]::SetHandleInformation($handle, 1, 0)
-      }
-    } catch {
-      # Handle hygiene is an optimization; startup must not depend on it.
+  $info=[Diagnostics.ProcessStartInfo]::new($NodePath,('-e "'+$script+'"'))
+  $info.UseShellExecute=$false
+  $info.CreateNoWindow=$true
+  $info.RedirectStandardOutput=$info.RedirectStandardError=$true
+  $info.EnvironmentVariables['LEAFVEIN_FIRST_RUN']=[string]$FirstRun
+  $info.EnvironmentVariables['DREAMSKIN_DAEMON_SPAWN']=$SpawnSpec
+  $info.EnvironmentVariables.Remove('DREAMSKIN_DAEMON_INFO')
+  $bootstrap=[Diagnostics.Process]::Start($info)
+  try {
+    $output=$bootstrap.StandardOutput.ReadToEndAsync()
+    $errors=$bootstrap.StandardError.ReadToEndAsync()
+    if(!$bootstrap.WaitForExit($Timeout)){
+      try {$bootstrap.Kill()} catch {}
+      throw '等待主题助手启动超时。未重复启动。诊断码 LV-I-BOOT TIMEOUT'
     }
-  }
+    if(!$output.Wait(1000) -or !$errors.Wait(1000)){throw '未收到主题助手启动结果。诊断码 LV-I-BOOT PIPE'}
+    [pscustomobject]@{ExitCode=$bootstrap.ExitCode;Output=$output.Result}
+  } finally {$bootstrap.Dispose()}
 }
 
 function Start-DreamSkinDetachedNodeDaemon {
@@ -377,55 +412,30 @@ function Start-DreamSkinDetachedNodeDaemon {
     [Parameter(Mandatory = $true)][string]$StdoutPath,
     [Parameter(Mandatory = $true)][string]$StderrPath,
     [ValidateRange(1000, 60000)][int]$BootstrapTimeoutMilliseconds = 15000,
-    [string]$EarlyExitMessage
+    [string]$EarlyExitMessage,
+    [string]$FirstRun,
+    [switch]$OptionalLogs
   )
-  Clear-DreamSkinStandardHandleInheritance
-
-  $infoPath = "$StdoutPath.bootstrap-result.json"
-  Remove-Item -LiteralPath $infoPath -Force -ErrorAction SilentlyContinue
   $spawnSpec = @{
     file = $NodePath
     arguments = @($ArgumentList)
     stdout = $StdoutPath
     stderr = $StderrPath
+    optionalLogs = [bool]$OptionalLogs
   } | ConvertTo-Json -Compress -Depth 3
-
-  # No double quotes anywhere in the bootstrap source so it survives both the
-  # argument-line quoting and node's own argv parsing intact.
-  $bootstrapScript = 'const fs=require(''fs''),cp=require(''child_process'');const result={pid:0,error:null};try{const spec=JSON.parse(process.env.DREAMSKIN_DAEMON_SPAWN);const out=fs.openSync(spec.stdout,''w''),err=fs.openSync(spec.stderr,''w'');const child=cp.spawn(spec.file,spec.arguments,{stdio:[''ignore'',out,err],detached:true,windowsHide:true});child.unref();result.pid=child.pid;}catch(error){result.error=String(error&&error.stack||error);}try{fs.writeFileSync(process.env.DREAMSKIN_DAEMON_INFO,JSON.stringify(result));}catch(error){}process.exit(result.error?1:0);'
-  $quotedBootstrapScript = '"' + ($bootstrapScript -replace '(\\+)$', '$1$1') + '"'
-
-  $env:DREAMSKIN_DAEMON_SPAWN = $spawnSpec
-  $env:DREAMSKIN_DAEMON_INFO = $infoPath
-  $bootstrap = $null
+  $receipt=Invoke-DreamSkinDaemonBootstrap $NodePath $spawnSpec $FirstRun $BootstrapTimeoutMilliseconds
   try {
-    $bootstrap = Start-Process -FilePath $NodePath `
-      -ArgumentList @('-e', $quotedBootstrapScript) -WindowStyle Hidden -PassThru
-    if (-not $bootstrap.WaitForExit($BootstrapTimeoutMilliseconds)) {
-      try { Stop-Process -InputObject $bootstrap -Force -ErrorAction SilentlyContinue } catch {}
-      throw 'The Dream Skin daemon bootstrap did not exit in time; the daemon was not started.'
-    }
-  } finally {
-    Remove-Item Env:DREAMSKIN_DAEMON_SPAWN -ErrorAction SilentlyContinue
-    Remove-Item Env:DREAMSKIN_DAEMON_INFO -ErrorAction SilentlyContinue
+    $daemonResult=$receipt.Output | ConvertFrom-Json -ErrorAction Stop
+  } catch {$daemonResult=$null}
+  if($receipt.ExitCode -ne 0 -or $daemonResult.error){
+    $code=if($daemonResult.error -cin 'EPERM','EACCES','EROFS','ENOENT','EBUSY','ENOSPC','EMFILE','EIO'){$daemonResult.error}else{'UNKNOWN'}
+    throw "主题助手未能启动。诊断码 LV-I-BOOT $code（退出码 $($receipt.ExitCode)）。"
   }
-  if ($bootstrap.ExitCode -ne 0) {
-    throw "The Dream Skin daemon bootstrap failed (exit $($bootstrap.ExitCode)); the daemon was not started."
+  if ($daemonResult.pid -isnot [int] -and $daemonResult.pid -isnot [long] -or
+      $daemonResult.pid -le 0 -or $daemonResult.pid -gt [int]::MaxValue -or
+      $daemonResult.logs -cnotin 'OK','EPERM','EACCES','EROFS' -or (!$OptionalLogs -and $daemonResult.logs -cne 'OK')) {
+    throw '无法确认主题助手的启动结果。诊断码 LV-I-BOOT RECEIPT'
   }
-
-  $daemonResult = $null
-  try {
-    $daemonResult = Get-Content -LiteralPath $infoPath -Raw -ErrorAction Stop | ConvertFrom-Json
-  } catch {
-    throw 'The Dream Skin daemon bootstrap did not report a daemon identity.'
-  }
-  if ($daemonResult.error) {
-    throw "The Dream Skin daemon could not be spawned: $($daemonResult.error)"
-  }
-  if (-not $daemonResult.pid -or [int]$daemonResult.pid -le 0) {
-    throw 'The Dream Skin daemon bootstrap reported an invalid daemon PID.'
-  }
-
   $daemon = $null
   $deadline = (Get-Date).AddSeconds(5)
   while ($null -eq $daemon -and (Get-Date) -lt $deadline) {
@@ -434,8 +444,9 @@ function Start-DreamSkinDetachedNodeDaemon {
   }
   if ($null -eq $daemon) {
     if($EarlyExitMessage){throw $EarlyExitMessage}
-    throw "The Dream Skin daemon exited immediately after being spawned (pid $($daemonResult.pid)). See $StderrPath"
+    throw '主题助手启动后立即退出。诊断码 LV-I-BOOT EXIT'
   }
+  $daemon | Add-Member -NotePropertyName LogStatus -NotePropertyValue $daemonResult.logs
   return $daemon
 }
 

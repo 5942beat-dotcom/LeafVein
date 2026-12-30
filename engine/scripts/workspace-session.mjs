@@ -2,20 +2,21 @@
 // profile files, identifiers, existing browser sessions or stored presets enter here.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { setTimeout as delay } from 'node:timers/promises';
 import { getSystemErrorName } from 'node:util';
-import { readFile, lstat, open, rename, rm } from 'node:fs/promises';
+import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isWorkspaceToken, openWorkspaceChannel } from './workspace-control.mjs';
 
-const token = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+export { workspaceControl, workspaceExited } from './workspace-control.mjs';
+
 const target = /^[a-z]:\\(?:Program Files\\)?WindowsApps\\OpenAI\.Codex_\d+\.\d+\.\d+\.\d+_x64__2p2nqsd0c76g0\\app\\ChatGPT\.exe$/i;
 
 // The parent has already matched the Store manifest and signature.
 // Never forward command-line options, debugger settings or a profile override.
 export function workspaceLaunch(args, inherited) {
   const [executable, launch] = args;
-  if (args.length !== 2 || !target.test(executable) || !token(launch)) throw Error('Invalid application');
+  if (args.length !== 2 || !target.test(executable) || !isWorkspaceToken(launch)) throw Error('Invalid application');
   const env = {};
   for (const [key,value] of Object.entries(inherited)) {
     if (/^CODEX_ELECTRON_USER_DATA_PATH$/i.test(key) && value) throw Error('Custom data directory');
@@ -26,119 +27,8 @@ export function workspaceLaunch(args, inherited) {
   }};
 }
 
-// One fixed, bounded request file under the launcher's own cache. A request
-// can only change the theme state of this one child, never supply a target.
-export function workspaceControl(directory, launch, app, watcher=process.pid, alias=false) {
-  const request=path.join(directory,'request.json');
-  const status=path.join(directory,'status.json');
-  let current={id:'',paused:false}, last='', blocked='', checked='', checkedSession;
-  async function readControl() {
-    let info, value;
-    try {
-      info=await lstat(request);
-      if (!info.isFile() || info.size>512) return current;
-      value=JSON.parse(await readFile(request,'utf8'));
-    } catch (e) {
-      // A temporarily unreadable request must not tear down a live child.
-      if (['ENOENT','EBUSY','EACCES','EPERM','EIO','EMFILE','ENFILE'].includes(e.code) ||
-          e instanceof SyntaxError) return current;
-      throw e;
-    }
-    if (value?.launch!==launch || !token(value.id) || current.id===value.id ||
-        !['pause','resume','check'].includes(value.action)) return current;
-    current={id:value.id, paused:value.action==='check' ? current.paused : value.action==='pause'};
-    return current;
-  }
-  async function publish(state) {
-    const body=JSON.stringify({launch,app,watcher,id:current.id,state,...(alias?{alias:true}:{})});
-    if (body===last || body===blocked) return;
-    const closing=state==='exited' || state==='failed';
-    if (closing && !last) return;
-    const temp=status+'.'+launch+'.tmp';
-    let moved=false,created=false;
-    try {
-      const handle=await open(temp,'wx');
-      created=true;
-      try { await handle.writeFile(body); } finally { await handle.close(); }
-      // Even a reader with FILE_SHARE_DELETE can briefly prevent replacement on
-      // Windows. Retry only the file operation, for at most 2032 ms in delays.
-      for (let wait=16;;wait*=2) {
-        try {
-          if (last && (closing || wait>16)) {
-            const info=await lstat(status);
-            if (!info.isFile() || info.size>1024 || (await readFile(status,'utf8'))!==last) return;
-          }
-          await rename(temp,status);
-          moved=true;
-          last=body;
-          blocked='';
-          return;
-        } catch (error) {
-          if (process.platform!=='win32' || !['EPERM','EBUSY','EACCES'].includes(error.code)) throw error;
-          if (wait>1024) {
-            if (!last) throw error;
-            // Closing a live Electron pipe can close the window. Leave this
-            // request unacknowledged. A fresh request can resume publication.
-            blocked=body;
-            return;
-          }
-          await delay(wait);
-        }
-      }
-    } catch (error) {
-      // After the first receipt, preserve the existing pipe on a storage
-      // failure. Never claim a new receipt or delete an unowned temp file.
-      if (!last || !['ENOSPC','EDQUOT','EIO','EMFILE','ENFILE','EBUSY','EPERM','EACCES','EEXIST','EROFS'].includes(error.code))
-        throw error;
-      blocked=body;
-    } finally {
-      if (created && !moved) await rm(temp,{force:true}).catch(()=>{});
-    }
-  }
-  async function progress(sessions) {
-    if (current.paused) {
-      checkedSession=null;
-      return publish('paused');
-    }
-    const session=[...sessions.values()].find(item=>!item.closed);
-    if (!session) {
-      checkedSession=null;
-      return publish('pending');
-    }
-    if (checkedSession===session && checked===current.id) return;
-    // Report a mounted theme, not just a working transport. Do not inspect chat.
-    const active=await session.evaluate(
-      "window===top && window.__CODEX_DREAM_SKIN_STATE__?.themeId==='leafvein' && "+
-      "!!document.getElementById('leafvein-print') && !!document.getElementById('leafvein-layout')?.shadowRoot"
-    ).catch(()=>false);
-    if (active===true) {
-      checked=current.id;
-      checkedSession=session;
-      return publish('active');
-    }
-    checkedSession=null;
-    return publish('pending');
-  }
-  return {readControl,publish,progress};
-}
-
-// On Windows the pipe can close before the child-process exit event. Give
-// only this child a bounded grace period. A broken pipe alone is not a quit.
-export function workspaceExited(child, timeout=2200) {
-  if (child.exitCode!==null || child.signalCode!==null) return Promise.resolve(child.exitCode===0);
-  return new Promise(resolve=>{
-    function done(code) {
-      clearTimeout(timer);
-      child.removeListener('exit',done);
-      resolve(code===0);
-    }
-    const timer=setTimeout(()=>done(child.exitCode),timeout);
-    child.once('exit',done);
-  });
-}
-
 export async function runWorkspace(runtime,spawnChild,watch,parent) {
-  let stage='LV-W-INIT', child, control;
+  let stage='LV-W-INIT', child, channel;
   try {
     if (runtime.platform!=='win32' || !path.isAbsolute(runtime.env.LOCALAPPDATA || '')) throw Error('Unsupported environment');
     const spec=workspaceLaunch(runtime.argv.slice(2),runtime.env);
@@ -149,6 +39,8 @@ export async function runWorkspace(runtime,spawnChild,watch,parent) {
     const runWatch=watch ?? (await import('./injector.mjs')).runWatch;
 
     await parent?.prepare?.();
+    stage='LV-W-STORAGE';
+    channel=await openWorkspaceChannel(folder,spec.launch,parent);
     stage='LV-W-SPAWN';
     child=spawnChild(spec.executable,spec.args,spec.options);
     let pipe;
@@ -165,13 +57,11 @@ export async function runWorkspace(runtime,spawnChild,watch,parent) {
       await pipe.ready();
 
       stage='LV-W-STATUS';
-      control=workspaceControl(folder,spec.launch,child.pid,runtime.pid,parent?.alias);
-      await control.publish('pending');
+      const control=await channel.start(child,runtime.pid);
 
       stage='LV-W-WATCH';
       await runWatch({themeDir:path.join(home,'active'),coldOpening:true},{pipe,...control});
-      if (!await workspaceExited(child)) throw Error('Workspace connection ended');
-      await control.publish('exited');
+      await channel.finish();
     } finally {
       try {pipe?.close();}
       finally {child.unref();}
@@ -194,9 +84,13 @@ export async function runWorkspace(runtime,spawnChild,watch,parent) {
       // Private signal to Workspace.ps1. This is not a Win32 error number.
       if (!child?.pid && (code==='EPERM' || code==='EACCES')) runtime.exitCode=0x4c56;
     }
+    if (stage==='LV-W-STORAGE') {
+      if (['EPERM','EACCES','EEXIST','EROFS','ENOSPC','EIO','EBUSY'].includes(error?.code)) stage+=' '+error.code;
+      runtime.exitCode=0x4c57;
+    }
     runtime.stderr.write(stage+'\n');
-    if (control) await control.publish('failed').catch(()=>{});
-  }
+    await channel?.fail();
+  } finally { channel?.close(); }
 }
 
 if (path.resolve(process.argv[1] || '')===fileURLToPath(import.meta.url)) {

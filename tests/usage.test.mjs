@@ -33,6 +33,17 @@ test('choose the codex bucket by duration, not position',()=>{
  const sample=usageSnapshot({rateLimitsByLimitId:{other:{primary:five},codex:{primary:week,secondary:five}},rateLimits:{primary:{...five,usedPercent:99}},accountId:'DO_NOT_SEND'},now);
  assert.deepEqual(sample,{at:now,status:'ready',five:{remaining:57,reset:2000000000},week:{remaining:18,reset:2000010000}});
 });
+test('near the quota boundary both windows retain the measurement for pacing',()=>{
+ for(const bucket of [{primary:{...five,usedPercent:99.96},secondary:{...week,usedPercent:100}},
+                      {primary:{...week,usedPercent:99.96},secondary:{...five,usedPercent:100}}]){
+   for(const source of [{rateLimits:bucket},{rateLimitsByLimitId:{codex:bucket}}]){
+     const data=usageSnapshot(source,now);
+     const [low,empty]=bucket.primary.windowDurationMins===300?[data.five,data.week]:[data.week,data.five];
+     assert.ok(Math.abs(low.remaining-0.04)<1e-10,JSON.stringify(data));
+     assert.equal(empty.remaining,0);
+   }
+ }
+});
 test('single week and missing windows stay separate from 0% and 100%',()=>{
  const value=usageSnapshot({rateLimits:{primary:week,secondary:null}},now);
  assert.equal(value.five,null);assert.equal(value.week.remaining,18);

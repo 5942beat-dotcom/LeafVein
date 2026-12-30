@@ -28,7 +28,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     node.style.left=px(Math.round(left));node.style.top=px(Math.round(top));
   };
   const setPressed=(node,on)=>node.setAttribute('aria-pressed',String(on));
-  const settings=desktop?leafSettings(ui,desktop,{watch,enable,queue,arrival,print}):null;
+  const settings=desktop?leafSettings(ui,desktop,{watch,enable,queue,arrival,print,storageKey,base}):null;
   function readSaved(){
     try{return model.parse(localStorage.getItem(storageKey))||base}catch{return base}
   }
@@ -199,6 +199,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       put(print,p+'a',v.show&&!v.missing&&!settings?.quiet()?String(v.opacity/100):'0','1');
     }
     desktop?.metrics?.setVisible(fit.meter.show&&!fit.meter.missing&&fit.meter.opacity>0&&!settings?.quiet());
+    settings?.gauge.place(geo,fit.meter,dialog.open||settings.quiet());
     settings?.whispers?.place(geo,fit.portrait);
     if(dialog.open)renderTools();
   }
@@ -214,7 +215,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     trigger.hidden=studio||!geo.w||!geo.h||dialog.open;
     positionControls();
     if(geo.w&&geo.h)paint();
-    else settings?.whispers?.place(null);
+    else {settings?.whispers?.place(null);settings?.gauge.place(null)}
     if(wasHidden&&!trigger.hidden)settings?.start();
   }
   function positionControls(){
@@ -240,9 +241,10 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       sizeWatcher.disconnect();main=pane=watchedStats=threadPage=watchedEditor=null;
       if(!studio)print.remove();
       desktop?.metrics?.mount(null);
-      trigger.hidden=true;settings?.suspend();return;
+      trigger.hidden=true;settings?.greeting.mount(null);settings?.gauge.place(null);settings?.suspend();return;
     }
     const lane=conversation(next);
+    settings?.greeting.mount(next);
     const editor=studio?null:next.querySelector('[data-ds-part="composer"]');
     desktop?.metrics?.mount(print);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');

@@ -14,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 
 def fixture(base):
     studio = base / 'studio'
-    scripts = ['layout-ui.js', 'framing.js', 'leaf-intro.js', 'appearance-mode.js', 'movie.js', 'settings.js']
+    scripts = ['leaf-usage.js', 'layout-model.js', 'layout-ui.js', 'framing.js', 'leaf-intro.js', 'appearance-mode.js', 'movie.js', 'settings.js']
     css = '\n'.join((studio / n).read_text('utf8') for n in ('layout.css', 'settings.css'))
     return ('<!doctype html><meta charset="utf-8"><body><input type="file" id="file" hidden>'
             + ''.join(f'<script src="{(studio / n).as_uri()}"></script>' for n in scripts)
@@ -124,12 +124,20 @@ def run(base, out):
                     with path.open('rb') as fp:
                         digest = hashlib.file_digest(fp, 'sha256').hexdigest()
                     page.goto(site.as_uri())
+                    page.evaluate("localStorage.clear()")
+                    page.reload()
                     page.locator('#lv-trigger').click()
                     page.locator('#lv-tab-alerts').click()
-                    page.locator('#lv-voice-' + lang).click()
+                    daily = {'zh': 'en', 'ja': 'zh', 'en': 'ja'}[lang]
+                    page.locator('#lv-opening-voice-' + lang).click()
+                    page.locator('#lv-voice-' + daily).click()
+                    page.locator('#lv-tab-opening').click()
                     page.locator('#lv-mode-' + cut).click()
+                    expect(page.locator('#lv-film-voice-' + lang)).to_have_attribute('aria-pressed', 'true')
+                    expect(page.locator('#lv-sound')).not_to_be_checked()
                     page.locator('#lv-sound').check()
-                    assert page.evaluate("localStorage.getItem('leafvein.voice.v1')") == lang
+                    page.wait_for_function("JSON.parse(localStorage.getItem('leafvein.startup.v1'))?.sound")
+                    assert page.evaluate("localStorage.getItem('leafvein.voice.v1')") == daily
                     page.locator('#lv-preview').click()
                     manual = receiver(page, path, digest, False)
                     expect(page.locator('#lv-settings')).to_be_visible()
@@ -137,7 +145,7 @@ def run(base, out):
                     page.goto(site.as_uri() + '?cold')
                     cold = receiver(page, path, digest, True)
                     assert not errors, errors
-                    rows.append(dict(language=lang, cut=cut, manual=manual, cold=cold))
+                    rows.append(dict(language=lang, daily=daily, cut=cut, manual=manual, cold=cold))
                     print('PASS settings and cold:', path.name, cold['audio_clock'], flush=True)
             assert len({row['manual']['blob_sha256'] for row in rows}) == 6
             page.goto((base / '开屏预览.html').as_uri())

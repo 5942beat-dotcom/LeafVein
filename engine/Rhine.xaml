@@ -61,6 +61,7 @@
       </Setter>
     </Style>
     <Style TargetType="RadioButton">
+      <Setter Property="Padding" Value="12,10"/>
       <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -68,7 +69,7 @@
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
             <Border x:Name="Frame" CornerRadius="7" BorderBrush="Transparent" BorderThickness="2">
-              <Border x:Name="Tile" Background="{DynamicResource Paper}" CornerRadius="5" Padding="12,10" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+              <Border x:Name="Tile" Background="{DynamicResource Paper}" CornerRadius="5" Padding="{TemplateBinding Padding}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
                 <DockPanel>
                   <Grid Width="17" Height="17" Margin="0,0,10,0">
                     <Ellipse x:Name="Ring" Stroke="{DynamicResource Muted}" StrokeThickness="1.4"/>

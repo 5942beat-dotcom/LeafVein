@@ -1,4 +1,16 @@
-﻿function Get-LeafIsolatedArguments {
+﻿# Windows PowerShell keeps ISO timestamps as strings. PowerShell 7 can
+# deserialize them as dates. Compare the exact UTC ticks used by the watcher,
+# never a culture-specific display string or an approximate time.
+function ConvertFrom-LeafStateRecord([string]$Json){
+  $state=$Json | ConvertFrom-Json
+  if($state.injectorStartedAt -is [datetime]){
+    if($state.injectorStartedAt.Kind -ne [DateTimeKind]::Utc){throw '无法核实主题助手的启动时间。'}
+    $state.injectorStartedAt=$state.injectorStartedAt.ToString('o',[Globalization.CultureInfo]::InvariantCulture)
+  }
+  return $state
+}
+
+function Get-LeafIsolatedArguments {
   @('--remote-debugging-address=127.0.0.1',"--remote-debugging-port=$port","--user-data-dir=$managed")
 }
 function Get-ProfileOwner {
@@ -143,6 +155,27 @@ function Show-LeafVeinTrialWindow($target) {
     [void][LeafVein.TrialWindow]::SetForegroundWindow($handle)
   }
 }
+# This worker only inspects the bundled CLI signature. It never runs the
+# CLI, changes consent or reads an account. The caller owns the runspace.
+function Start-LeafUsageCheck($Client) {
+  $worker=$null
+  try {
+    $worker=[PowerShell]::Create()
+    [void]$worker.AddScript((Get-Command Get-LeafVeinUsageClient -CommandType Function).Definition).AddArgument($Client)
+    $pending=$worker.BeginInvoke()
+    return [pscustomobject]@{Worker=$worker;Pending=$pending}
+  } catch {
+    if($worker){$worker.Dispose()}
+    return $null
+  }
+}
+
+function Receive-LeafUsageCheck($Check) {
+  if(!$Check){return}
+  try {$Check.Worker.EndInvoke($Check.Pending) | Select-Object -First 1}
+  catch {return $null}
+}
+
 function Get-LeafVeinUsageClient {
   param([object]$Codex)
   $ErrorActionPreference='Stop'

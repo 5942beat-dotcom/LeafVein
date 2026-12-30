@@ -26,7 +26,7 @@ function Select-LeafShortcutEntry($State,$Item){
   $State.detail.Text=switch($Item.Action){
     'Create'  {"在桌面新建「ChatGPT · 叶脉」，保留原来的入口。新入口会$($State.destination)。"}
     'Replace' {"先备份所选快捷方式。替换后，这个入口会$($State.destination)。可在这里还原，还原前请保留叶脉目录。"}
-    'Restore' {'用备份还原这个快捷方式。还原后，它将重新打开原来的应用。'}
+    'Restore' {'用备份还原这个快捷方式。如果备份指向旧版 ChatGPT.exe，改用当前商店入口前会另行确认。'}
     'Remove'  {'只移除叶脉创建的这个桌面快捷方式，保留应用和个人设置。'}
     default   {$Item.Reason}
   }
@@ -48,8 +48,26 @@ function Invoke-LeafShortcutSelection($Form){
     if($answer -cne 'Yes'){return}
     # Re-read the fixed slot and verify its path and digests after confirmation.
     $original=Test-LeafOriginalContext $state.context
-    Invoke-LeafShortcut (Get-LeafShortcutContext -Original:$original) $item
-    [void](Show-LeafNotice -Owner $Form -Heading '快捷方式已更新' -Text "$($item.Label)  ·  $verb")
+    $context=Get-LeafShortcutContext -Original:$original
+    $offer=Invoke-LeafShortcut $context $item -OfferStoreRecovery:($item.Action -ceq 'Restore')
+    $message="$($item.Label)  ·  $verb"
+    if($item.Action -ceq 'Restore' -and $offer){
+      $lines=@(
+        '备份中的快捷方式指向旧版 ChatGPT.exe，无法按原样还原。'
+        '确认后将改用已核验的商店应用标识打开 ChatGPT，保留原备份，并结束当前目录对这个入口的管理。'
+        '','快捷方式位置',$item.Path
+        '','商店应用标识',$offer.Entry
+        '','当前已核验的程序',$offer.Executable
+      )
+      $answer=Show-LeafNotice -Owner $Form -Heading '改用当前商店入口？' -Text ($lines -join [Environment]::NewLine) -Confirm '改用商店入口' -Kind Warning
+      if($answer -cne 'Yes'){return}
+      # Refresh the signed installation and the original selection after the
+      # second consent. A different installation requires a new confirmation.
+      $context=Get-LeafShortcutContext -Original:$original
+      $archive=Invoke-LeafShortcut $context $item -ConfirmedStoreExecutable $offer.Executable
+      $message=@("$($item.Label)  ·  已恢复商店入口",'','原备份保留在',$archive) -join [Environment]::NewLine
+    }
+    [void](Show-LeafNotice -Owner $Form -Heading '快捷方式已更新' -Text $message)
   } catch {
     [void](Show-LeafNotice -Owner $Form -Heading '未能更新快捷方式' -Text $_.Exception.Message -Kind Error)
   }

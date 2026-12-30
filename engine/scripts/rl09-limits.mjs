@@ -11,7 +11,8 @@ export function usageSnapshot(reply, at=Date.now()) {
   const windowFor=minutes=>{
     const item=[bucket?.primary,bucket?.secondary].find(w=>w?.windowDurationMins===minutes);
     if (!Number.isFinite(item?.usedPercent)) return null;
-    const remaining=Math.max(0,Math.min(100,Math.round((100-item.usedPercent)*10)/10));
+    // Keep the measurement intact for pacing. Round only the visible label.
+    const remaining=Math.max(0,Math.min(100,100-item.usedPercent));
     const reset=Number.isSafeInteger(item.resetsAt) && item.resetsAt>0 && item.resetsAt<253402300800 ? item.resetsAt : null;
     return {remaining,reset};
   };
@@ -66,7 +67,7 @@ export function readUsage(cli,signal) {
 
 // Reuse the wallpaper watcher's lifecycle and its verified, connected app pages.
 // Never accept a command, executable or request parameter from a page.
-export function makeUsageMonitor(cli,read=readUsage) {
+export function makeUsageMonitor(cli,read=readUsage,report=null) {
   let snapshot=null,nextProbe=0,busy=false,previouslyVisible=false;
   async function check(sessions,now,signal){
     const pages=await Promise.all([...sessions.values()].map(async session=>{
@@ -86,6 +87,7 @@ export function makeUsageMonitor(cli,read=readUsage) {
     if(!snapshot || (visible&&due)){
       try{snapshot=cli?await read(cli,signal):usageSnapshot(null)}
       catch{snapshot=usageSnapshot(null)}
+      if(!signal?.aborted && report)report(Boolean(snapshot.status==='ready'&&(snapshot.five||snapshot.week)));
     }
     for(const {session,at} of live){
       if(signal?.aborted)return;

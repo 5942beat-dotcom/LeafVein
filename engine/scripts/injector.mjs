@@ -6,7 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { readImageMetadata } from "./image-metadata.mjs";
+import { usageResult } from "./desktop-actions.mjs";
 import { makeUsageMonitor } from "./rl09-limits.mjs";
+import { createFirstRun } from "./first-run.mjs";
 import { attachOpening, openingBridge, sendOpening } from "./opening.mjs";
 import {
   normalizeThemeColor,
@@ -14,36 +16,17 @@ import {
 } from "../assets/theme-package-validator.mjs";
 import { decodeAndValidateSafeCss } from "../assets/safe-css-validator.mjs";
 import { loadArrival, loadPrint, nightLayoutCss, paperStyle, workspaceStyle } from "./print.mjs";
+import {
+  earlySurfaceGuard, inspectTargetWindow, isMainLaunchUrl, mainApp,
+  MIN_RENDERER_VIEWPORT_HEIGHT, MIN_RENDERER_VIEWPORT_WIDTH,
+  probeSession, revealWorkspace, selectorLiterals, waitForCodexProbe, watchProbe, workspaceUrl,
+} from "./workspace-surface.mjs";
+
+export { inspectTargetWindow };
 
 const scriptPath = fileURLToPath(import.meta.url);
 const here = path.dirname(scriptPath);
 const root = path.resolve(here, "..");
-const SELECTOR_CONTRACT = JSON.parse(await fs.readFile(
-  path.join(root, "assets", "selectors.json"), "utf8",
-));
-if (SELECTOR_CONTRACT.schema !== "codex-dream-skin-selectors/1" ||
-  !Array.isArray(SELECTOR_CONTRACT.selectors)) {
-  throw new Error("assets/selectors.json has an unsupported schema");
-}
-const SELECTOR_MAP = new Map();
-for (const entry of SELECTOR_CONTRACT.selectors) {
-  if (!entry?.key || !entry.selector || SELECTOR_MAP.has(entry.key)) {
-    throw new Error(`assets/selectors.json has an invalid selector key: ${entry?.key || "<missing>"}`);
-  }
-  SELECTOR_MAP.set(entry.key, entry.selector);
-}
-const selectorFor = (key) => {
-  const selector = SELECTOR_MAP.get(key);
-  if (!selector) throw new Error(`Selector contract is missing ${key}`);
-  return selector;
-};
-const selectorLiteral = (key) => JSON.stringify(selectorFor(key));
-const stableTestidLiteral = (testid) => {
-  if (!SELECTOR_CONTRACT.stableTestids?.includes(testid)) {
-    throw new Error(`Selector contract is missing stable testid ${testid}`);
-  }
-  return JSON.stringify(`[data-testid="${testid}"]`);
-};
 const SKIN_VERSION = "1.10.2";
 // .github/workflows/ci.yml's version-consistency check greps this file for a
 // literal `const SKIN_VERSION = "...";` line, so the export stays a separate
@@ -54,9 +37,6 @@ const MAX_SAFE_CSS_BYTES = 256 * 1024;
 const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
 const VIDEO_CHUNK_BYTES = 512 * 1024;
 const STRONG_THEME_AUDIT_MS = 30000;
-const MIN_RENDERER_VIEWPORT_WIDTH = 320;
-const MIN_RENDERER_VIEWPORT_HEIGHT = 240;
-const VISIBLE_WINDOW_STATES = new Set(["normal", "maximized", "fullscreen"]);
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const BROWSER_ID_PATTERN = /^[A-Za-z0-9._-]{1,200}$/;
 const WALLPAPER_ENGINE_CONTENT_SUFFIX = path.join("steamapps", "workshop", "content", "431960");
@@ -186,6 +166,12 @@ function parseArgs(argv) {
     else if (arg === "--watch") options.mode = "watch";
     else if (arg === "--cold-opening") options.coldOpening = true;
     else if (arg === "--verify") options.mode = "verify";
+    else if (arg === "--from-tray") options.fromTray = true;
+    else if (arg === "--verify-meter") {
+      const state = argv[++i];
+      if (state !== "on" && state !== "off") throw new Error("Invalid meter display");
+      options.verifyMeter = state === "on";
+    }
     else if (arg === "--remove") options.mode = "remove";
     else if (arg === "--begin-operation") options.mode = "begin-operation";
     else if (arg === "--finish-operation") options.mode = "finish-operation";
@@ -202,6 +188,12 @@ function parseArgs(argv) {
     else if (arg === "--self-test") options.mode = "self-test";
     else if (arg === "--check-payload") options.mode = "check-payload";
     else throw new Error(`Unknown argument: ${arg}`);
+  }
+  if (options.fromTray && (options.mode !== "verify" || options.reload || options.port !== 9437)) {
+    throw new Error("Tray activation requires an isolated window with no reload");
+  }
+  if (options.verifyMeter !== undefined && options.mode !== "verify") {
+    throw new Error("--verify-meter is only for --verify");
   }
   if (!Number.isInteger(options.port) || options.port < 1024 || options.port > 65535) {
     throw new Error(`Invalid port: ${options.port}`);
@@ -267,9 +259,6 @@ function browserIdFromVersion(version, port) {
   return match[1];
 }
 
-// Only desktop workspaces receive the theme. Browser tabs, tool viewers and
-// unrelated app:// documents share the process, not the wallpaper contract.
-const workspaceUrl = /^app:\/\/(?:-\/index\.html|codex\/(?:index\.html)?)(?:[?#]|$)/;
 function isValidCdpPageTarget(item, port) {
   if (item?.type !== "page" || typeof item.url !== "string" || !workspaceUrl.test(item.url) || typeof item.id !== "string" ||
       !BROWSER_ID_PATTERN.test(item.id) || !item.webSocketDebuggerUrl) return false;
@@ -924,11 +913,11 @@ export async function loadTheme(themeDir, preferenceOptions = {}) {
   };
 }
 
-export async function loadPayload(themeDir = path.join(root, "assets"), candidateTheme = null) {
+export async function loadPayload(themeDir = path.join(root, "assets"), candidateTheme = null, meterDisplay = Boolean(process.env.LEAFVEIN_USAGE_CLI)) {
   const loadedTheme = candidateTheme ?? await loadTheme(themeDir);
   const [css, template, paper] = await Promise.all([
     fs.readFile(path.join(root, "assets", "dream-skin.css"), "utf8"),
-    loadPrint(root,Boolean(process.env.LEAFVEIN_USAGE_CLI),loadedTheme.imageBytes),
+    loadPrint(root,meterDisplay,loadedTheme.imageBytes),
     paperStyle(root,loadedTheme),
   ]);
   // The wallpaper never enters full UI mode. Exclude its inactive selectors
@@ -1036,148 +1025,8 @@ async function readThemeSourceStamp(loadedTheme) {
     (cssStat ? `${cssStat.size}:${cssStat.mtimeMs}` : "none");
 }
 
-// A restored, read-only thread can have neither a sidebar nor an editor.
-// Require both the native shell's thread container and the Codex header.
-const threadInShell = JSON.stringify(selectorFor("shell-main") + " " + selectorFor("thread-surface"));
-const headerSelector = stableTestidLiteral("app-shell-header-context-menu-surface");
-const mainApp = `location.protocol === 'app:' && location.host === '-' &&
-      location.pathname === '/index.html' && window.top === window.self`;
-
-function surfaceProbe() {
-  return `(() => {
-    const initialRoute = new URLSearchParams(String(location.search || ''))
-      .get('initialRoute') || '';
-    const pathname = String(location.pathname || '');
-    const excludedPetSurface = location.protocol === 'app:' && (
-      pathname.endsWith('/avatar-overlay-composition-surface.html') ||
-      initialRoute === '/avatar-overlay' || initialRoute.startsWith('/avatar-overlay/')
-    );
-    const branded = Boolean(document.querySelector(${headerSelector}));
-    const markers = {
-      shell: Boolean(document.querySelector(${selectorLiteral("shell-main")})),
-      sidebar: Boolean(document.querySelector(${selectorLiteral("left-panel")})),
-      composer: Boolean(document.querySelector(${selectorLiteral("composer-chrome")})),
-      main: Boolean(document.querySelector(${selectorLiteral("home-route")})),
-      thread: Boolean(branded && ${mainApp} && document.querySelector(${threadInShell})),
-      generic: Boolean(branded && document.querySelector('main, [role="main"]') &&
-        document.querySelector('textarea, [contenteditable="true"], [role="textbox"]')),
-    };
-    const settings = Boolean(document.querySelector(${selectorLiteral("settings-panel")})) ||
-      Boolean(document.querySelector(${selectorLiteral("appearance-radio")})) ||
-      Boolean(document.querySelector(${stableTestidLiteral("theme-preview")}));
-    const codex = !excludedPetSurface && window.top === window.self && ${workspaceUrl}.test(location.href) &&
-      ((markers.shell && markers.sidebar) || settings || markers.main || markers.thread || markers.generic);
-    // A fresh profile can remain on native account setup indefinitely. This
-    // marker can only defer a check. It never authorizes a theme or bindings.
-    const onboarding = !codex && !excludedPetSurface && (${mainApp}) &&
-      !Object.values(markers).some(Boolean) &&
-      Boolean(document.querySelector('#root button.text-onboarding-body'));
-    return { markers, excludedPetSurface, codex, onboarding };
-  })()`;
-}
-
-async function probeSession(session) {
-  return session.evaluate(surfaceProbe());
-}
-
-// A login form can arrive during movie transfer. Retire only our unattached
-// plate (including the receiver). One-shot verification stays read-only.
-const watchProbe = `(() => {
-  const surface = ${surfaceProbe()};
-  if (surface.onboarding) {
-    const plate = document[Symbol.for("leafvein.arrival.v1")];
-    if (plate && !plate.adopted) plate.dismiss?.();
-  }
-  return surface;
-})()`;
-
-async function waitForCodexProbe(session, timeoutMs = 1800) {
-  const start = Date.now(), deadline = start + timeoutMs;
-  let probe = null;
-  while (Date.now() < deadline) {
-    try {
-      probe = await session.evaluate(watchProbe);
-      if (probe?.codex || probe?.onboarding || probe?.excludedPetSurface || session.closed) return probe;
-    } catch {
-      // The renderer may be between documents while the early payload waits.
-      if (session.closed) break;
-    }
-    await new Promise((resolve) => setTimeout(resolve, Date.now()-start < 1800 ? 50 : 200));
-  }
-  return probe;
-}
-
 async function connectTarget(target, port) {
   return new CdpSession(target, port).open();
-}
-
-function unavailableNativeWindow(error) {
-  const message = String(error?.message ?? "");
-  const cdpCode = Number(error?.cdpCode);
-  const withoutCode = message.replace(/\s*\(-?\d+\)\s*$/, "").trim();
-  const domainUnsupported = cdpCode === -32601
-    || /\(-32601\)\s*$/.test(message)
-    || /^method(?: ['"]Browser\.getWindowForTarget['"])? not found$/i.test(withoutCode)
-    || /^['"]?Browser\.getWindowForTarget['"]? (?:wasn't|was not) found$/i.test(withoutCode);
-  // Codex 26.721.x (Chrome/150) answers -32000 "Browser window not found" for
-  // the app's real, focused, on-screen window -- verified live via CDP: the
-  // error is identical before and after actually activating the window, while
-  // documentVisibility correctly flips hidden -> visible. The domain exists but
-  // this build never resolves a window for our target, so -32000 is exactly as
-  // uninformative here as -32601 elsewhere. Treat both the same way and lean on
-  // documentVisible, which stays a hard requirement in windowPass below, as the
-  // real visibility signal. Matches macOS classifyNativeWindowError. See #256.
-  const windowNotFound = cdpCode === -32000
-    || /\(-32000\)\s*$/.test(message)
-    || /^browser window not found$/i.test(withoutCode)
-    || /^no window with given target found$/i.test(withoutCode);
-  return {
-    pass: false,
-    bound: false,
-    unsupported: domainUnsupported || windowNotFound,
-    reason: domainUnsupported ? "browser-window-api-unavailable"
-      : windowNotFound ? "browser-window-not-found"
-      : "target-window-unavailable",
-  };
-}
-
-export async function inspectTargetWindow(session, targetId) {
-  if (typeof targetId !== "string" || !BROWSER_ID_PATTERN.test(targetId)) {
-    return { pass: false, bound: false, reason: "invalid-target-id" };
-  }
-
-  let binding;
-  try {
-    binding = await session.send("Browser.getWindowForTarget", { targetId });
-  } catch (error) {
-    return unavailableNativeWindow(error);
-  }
-  if (!Number.isInteger(binding?.windowId) || binding.windowId <= 0) {
-    return { pass: false, bound: false, reason: "invalid-window-binding" };
-  }
-
-  let latest;
-  try {
-    latest = await session.send("Browser.getWindowBounds", { windowId: binding.windowId });
-  } catch (error) {
-    return unavailableNativeWindow(error);
-  }
-  const bounds = { ...(binding.bounds ?? {}), ...(latest?.bounds ?? {}) };
-  const state = typeof bounds.windowState === "string" ? bounds.windowState : null;
-  const width = Number.isFinite(bounds.width) ? Number(bounds.width) : null;
-  const height = Number.isFinite(bounds.height) ? Number(bounds.height) : null;
-  const statePass = VISIBLE_WINDOW_STATES.has(state);
-  const boundsPass = width !== null && height !== null &&
-    width >= MIN_RENDERER_VIEWPORT_WIDTH && height >= MIN_RENDERER_VIEWPORT_HEIGHT;
-  return {
-    pass: statePass && boundsPass,
-    bound: true,
-    windowId: binding.windowId,
-    state,
-    width,
-    height,
-    reason: !statePass ? "window-not-visible" : !boundsPass ? "window-bounds-too-small" : null,
-  };
 }
 
 async function connectCodexTargets(port, timeoutMs, expectedBrowserId, reportOnboarding = false) {
@@ -1380,11 +1229,7 @@ async function applyToSession(session, loadedPayload) {
 
 export function earlyPayloadFor(payload, revision) {
   return `(() => {
-    // New-document scripts also run inside nested frames. Do not install
-    // timers, state or observers in embedded tools even if their DOM matches.
-    if (window.top !== window.self || !${workspaceUrl}.test(location.href)) return;
-    const route = new URLSearchParams(location.search).get("initialRoute") || "";
-    if (route === "/avatar-overlay" || route.startsWith("/avatar-overlay/")) return;
+    ${earlySurfaceGuard}
     const cancelKey = "__CODEX_DREAM_SKIN_EARLY_CANCEL__";
     if (typeof window[cancelKey] === "function") window[cancelKey]();
     const generationKey = "__CODEX_DREAM_SKIN_EARLY_GENERATION__";
@@ -1485,7 +1330,7 @@ function operationUiExpression(action, token, state = "loading", message = "") {
       : value === "success" ? 1800 : value === "cancelled" ? 2400 : 6000;
     const issuedAt = (value) => Number(String(value).split(":")[1]) || 0;
     const positionInMainArea = (host) => {
-      const main = document.querySelector(${selectorLiteral("shell-main")}) ||
+      const main = document.querySelector(${selectorLiterals.shell}) ||
         document.querySelector("main") ||
         document.querySelector('[role="main"]') || document.documentElement;
       const rect = main.getBoundingClientRect();
@@ -1731,7 +1576,7 @@ export async function verifySession(
       };
     };
     const activeNodes = (selector) => [...document.querySelectorAll(selector)]
-      .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
+      .filter((node) => !node.closest?.(${selectorLiterals.inactivePage}));
     // Hidden home-icon is an intentional theme rule: use ancestry for signals,
     // and the existing visibility test only for measured layout landmarks.
     const firstActive = (selector) => activeNodes(selector)[0] ?? null;
@@ -1739,15 +1584,15 @@ export async function verifySession(
       const nodes = activeNodes(selector);
       return nodes.find((node) => box(node)?.visible) ?? nodes[0] ?? null;
     };
-    const homeIndicator = firstActive(${selectorLiteral("home-icon")});
-    const homeSignal = homeIndicator ?? firstActive(${selectorLiteral("game-source")}) ??
-      firstActive(${selectorLiteral("home-suggestions")});
-    const homeRoute = homeSignal?.closest('[role="main"]') ?? null;
+    const homeIndicator = firstActive(${selectorLiterals.homeIcon});
+    const homeSignal = homeIndicator ?? firstActive(${selectorLiterals.gameSource}) ??
+      firstActive(${selectorLiterals.suggestions});
+    const homeRoute = homeSignal?.closest(${selectorLiterals.homeContainer}) ?? null;
     // Codex 26.721.x can render the home content before home-icon. Reuse the
     // already-resolved semantic home container so a healthy home session is
     // not rejected solely because the stricter home-icon selector is late.
-    const home = firstVisible(${selectorLiteral("home-route")}) ?? homeRoute;
-    const suggestions = home?.querySelector(${selectorLiteral("home-suggestions")}) ?? null;
+    const home = firstVisible(${selectorLiterals.home}) ?? homeRoute;
+    const suggestions = home?.querySelector(${selectorLiterals.suggestions}) ?? null;
     const cardButtons = suggestions ? [...suggestions.querySelectorAll('button')] : [];
     const cards = cardButtons.map(box);
     const visibleCards = cards.filter((item) => item?.visible);
@@ -1766,9 +1611,9 @@ export async function verifySession(
     const visibleSuggestionLabels = suggestionLabels.filter((item) => item?.visible);
     const suggestionLabelColorsMatch = visibleSuggestionLabels.every((item) =>
       item.color === item.expectedColor);
-    const settingsAnchor = firstVisible(${selectorLiteral("settings-panel")}) ||
-      firstVisible(${selectorLiteral("appearance-radio")}) ||
-      firstVisible(${stableTestidLiteral("theme-preview")});
+    const settingsAnchor = firstVisible(${selectorLiterals.settings}) ||
+      firstVisible(${selectorLiterals.appearance}) ||
+      firstVisible(${selectorLiterals.preview});
     const runtime = window.__CODEX_DREAM_SKIN_STATE__;
     const adopted = runtime?.styleMode === 'adopted' &&
       [...document.adoptedStyleSheets].includes(runtime.styleSheet);
@@ -1781,7 +1626,7 @@ export async function verifySession(
     // fall back to the pre-26.721 first-child chain (deepest visible node)
     // otherwise, so older Codex builds keep working unchanged.
     const homeChildren = home?.children ? Array.from(home.children) : [];
-    const bannerHolder = homeChildren.find((el) => el.querySelector(${selectorLiteral("home-banners")}));
+    const bannerHolder = homeChildren.find((el) => el.querySelector(${selectorLiterals.banners}));
     const siblingCandidates = homeChildren.filter((el) => el !== bannerHolder).map(box);
     const heroChain = [];
     for (let node = home?.firstElementChild ?? null; node && heroChain.length < 3;
@@ -1793,6 +1638,7 @@ export async function verifySession(
       ?? siblingCandidates.find((item) => item?.visible)
       ?? box(boxableChain[boxableChain.length - 1]);
     const result = {
+      setupFailed: document[Symbol.for('leafvein.setup-failed.v1')] === true,
       installed: document.documentElement.getAttribute('data-dream-skin') === 'active',
       version: runtime?.version ?? null,
       expectedVersion: ${JSON.stringify(SKIN_VERSION)},
@@ -1826,11 +1672,11 @@ export async function verifySession(
       visibleCardCount: visibleCards.length,
       suggestionLabels,
       suggestionLabelColorsMatch,
-      composer: box(firstVisible(${selectorLiteral("composer-chrome")})),
-      shell: box(firstVisible(${selectorLiteral("shell-main")})),
-      sidebar: box(firstVisible(${selectorLiteral("left-panel")})),
-      thread: box(firstVisible(${threadInShell})),
-      header: box(firstVisible(${headerSelector})),
+      composer: box(firstVisible(${selectorLiterals.composer})),
+      shell: box(firstVisible(${selectorLiterals.shell})),
+      sidebar: box(firstVisible(${selectorLiterals.sidebar})),
+      thread: box(firstVisible(${selectorLiterals.thread})),
+      header: box(firstVisible(${selectorLiterals.header})),
       genericMain: box(firstVisible('[data-ds-part="main"], [data-ds-part="home"]')),
       genericInput: box(firstVisible('[data-ds-part="composer"]')),
       nativeWindow: ${JSON.stringify(nativeWindow)},
@@ -2001,7 +1847,7 @@ async function runOneShot(options) {
   const connected = await connectCodexTargets(options.port, options.timeoutMs, options.browserId,
     options.mode === "verify" && !options.reload);
   if (connected === null) {
-    console.log(JSON.stringify({ mode: "verify", port: options.port, pending: "onboarding", targets: [] }));
+    console.log(JSON.stringify({ mode: "verify", port: options.port, pending: options.fromTray ? "hidden" : "onboarding", targets: [] }));
     process.exitCode = 2;
     return;
   }
@@ -2019,7 +1865,7 @@ async function runOneShot(options) {
   let loadedPayload = null;
   try {
     loadedPayload = (options.mode === "once" || options.mode === "verify" || options.reload)
-      ? await loadPayload(options.themeDir) : null;
+      ? await loadPayload(options.themeDir, null, options.mode === "verify" ? options.verifyMeter : undefined) : null;
   } catch (error) {
     if (operationToken) {
       await Promise.all(connected.map(({ session }) => presentOperationUi(
@@ -2032,6 +1878,11 @@ async function runOneShot(options) {
   const results = [];
 
   try {
+    if (options.fromTray && !await revealWorkspace(connected.map(item => item.session)).catch(() => false)) {
+      console.log(JSON.stringify({ mode: "verify", port: options.port, pending: "hidden", targets: [] }));
+      process.exitCode = 2;
+      return;
+    }
     for (const { target, session, probe } of connected) {
       try {
         if (options.mode === "remove") await removeFromSession(session);
@@ -2126,12 +1977,6 @@ export function createColdOpeningGate({enabled,port,native=false,now=Date.now,wi
   const allowed=native===true||port===9437;
   let until=enabled&&allowed?now()+windowMs:0;
   let claimed=false,inFlight=false,failures=0,ownerTargetId=null;
-  const isMainLaunchUrl=url=>{
-    if(typeof url!=='string'||!/^app:\/\/-\/index\.html(?:[?#]|$)/.test(url))return false;
-    try{
-      return !/^\/avatar-overlay(?:\/|$)/.test(new URL(url).searchParams.get('initialRoute')||'');
-    }catch{return false}
-  };
   const appliesTo=(url,paused,themeId)=>Boolean(enabled && allowed && !paused && themeId==='leafvein' && isMainLaunchUrl(url));
   return {
     appliesTo,
@@ -2426,6 +2271,12 @@ export async function attemptColdArrival({
 export async function runWatch(options, native = null) {
   const identityAnchor = native?.pipe ?? await connectBrowserIdentityAnchor(options.port, options.browserId);
   const desktop = Boolean(native) || options.port === 9437;
+  const exchange = desktop && process.env.LEAFVEIN_WORKSPACE_LIMITED!=='1' &&
+    /^[0-9a-f]{32}$/.test(process.env.LEAFVEIN_RUN_ID||'') ? {
+      scope:native?'workspace':'isolated',pending:process.env.LEAFVEIN_OPENING_PENDING==='1'
+    } : null;
+  const setup = process.env.LEAFVEIN_FIRST_RUN;
+  delete process.env.LEAFVEIN_FIRST_RUN;
   // A hidden app still owns its connection. Its loss cancels this
   // watch, including any in-flight quota request.
   const { signal } = identityAnchor;
@@ -2438,7 +2289,7 @@ export async function runWatch(options, native = null) {
   });
   const sessions = new Map();
   const usage = desktop && process.env.LEAFVEIN_USAGE_CLI
-    ? makeUsageMonitor(process.env.LEAFVEIN_USAGE_CLI) : null;
+    ? makeUsageMonitor(process.env.LEAFVEIN_USAGE_CLI, undefined, usageResult) : null;
   const earlyScripts = new Map();
   const fallbackTargets = new Map();
   const fallbackListeners = new Set();
@@ -2446,9 +2297,12 @@ export async function runWatch(options, native = null) {
   let listFailures = 0;
   let lastListErrorLogAt = 0;
   let lastThemeErrorLogAt = 0;
+  let lastThemeRequest = "", rejectedTheme = false;
   let lastStrongThemeAuditAt = 0;
   let loadedPayload = null;
   let paused = false;
+  let pauseRequestId;
+  let pauseAttempts = 0;
   const stop = () => identityAnchor.close();
   const rejectTarget = (target, baseDelayMs, error = null) => {
     const previous = targetFailures.get(target.id) ?? { failures: 0, lastLogAt: 0 };
@@ -2487,6 +2341,13 @@ export async function runWatch(options, native = null) {
 
   try {
     loadedPayload = await loadPayload(options.themeDir);
+    const hasSetup = desktop && options.coldOpening && Boolean(setup);
+    const firstRun = hasSetup ? await createFirstRun(root, setup, native ? 'workspace' : 'isolated') : null;
+    if (hasSetup && !firstRun) throw new Error('LV-SETTINGS invalid setup');
+    const prepare = firstRun ? async session => {
+      await native?.prepare?.(session);
+      await firstRun.prepare(session);
+    } : native?.prepare ?? null;
     lastStrongThemeAuditAt = Date.now();
     paused = await fileExists(options.pauseFile);
     while (!identityAnchor.closed) {
@@ -2511,25 +2372,50 @@ export async function runWatch(options, native = null) {
       // Never acknowledge a pause until styles and early hooks are gone.
       const command = await native?.readControl?.();
       if (command?.paused) {
-        for (const [id, session] of sessions) {
-          if (!session.closed && targets.some(target => target.id === id)) {
-            const identifier = earlyScripts.get(id);
-            if (identifier) {
-              await session.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-              earlyScripts.delete(id);
-            }
-            if (!await cleanupExcludedSurface(session)) throw new Error("Workspace reset did not verify");
-          }
-          session.close();
+        if (!paused || pauseRequestId !== command.id) {
+          pauseRequestId = command.id;
+          pauseAttempts = 0;
         }
-        sessions.clear();
-        earlyScripts.clear();
-        fallbackListeners.clear();
-        fallbackTargets.clear();
-        targetFailures.clear();
+        // Suppress load reinjection during cleanup. A resume must also restore
+        // hooks already removed from a session whose verification failed.
         paused = true;
-        coldGate.markSettled();
-        await native.progress(sessions);
+        const listed = new Set(targets.map(target => target.id));
+        const attempt = pauseAttempts < 2;
+        if (attempt) pauseAttempts += 1;
+        // WorkspacePipe bounds each call and rejects pending calls on detach.
+        // Clean pages concurrently so their timeouts do not stack across windows.
+        const reset = async (id, session) => {
+          const identifier = earlyScripts.get(id);
+          if (identifier) {
+            await session.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+            earlyScripts.delete(id);
+          }
+          if (session.closed) return true;
+          return await cleanupExcludedSurface(session) === true &&
+            session.dreamSkinStreamCspBypass === false;
+        };
+        await Promise.all([...sessions].map(async ([id, session]) => {
+          if (!session.closed && listed.has(id)) {
+            if (!attempt) return;
+            const verified = await reset(id, session).catch(() => false);
+            // A protocol error alone cannot establish that a page disappeared.
+            // Retry once on a fresh listing, then wait for detach or a new request.
+            if (!verified && !session.closed) return;
+          }
+          if (!session.closed) session.close();
+          sessions.delete(id);
+          earlyScripts.delete(id);
+          fallbackListeners.delete(id);
+          fallbackTargets.delete(id);
+        }));
+        if (signal.aborted) break;
+        if (sessions.size) {
+          await native.publish?.("pending");
+        } else {
+          targetFailures.clear();
+          coldGate.markSettled();
+          await native.progress(sessions);
+        }
         await delay(1200, undefined, { signal });
         continue;
       }
@@ -2538,7 +2424,10 @@ export async function runWatch(options, native = null) {
       if (!nextPaused) {
         try {
           const now = Date.now();
-          let shouldAudit = !loadedPayload || now - lastStrongThemeAuditAt >= STRONG_THEME_AUDIT_MS;
+          // A new request needs a fresh read even if an external replacement
+          // preserved the file stamp. Reject stale data without closing the pipe.
+          const requested = command?.id && command.id !== lastThemeRequest;
+          let shouldAudit = requested || !loadedPayload || now - lastStrongThemeAuditAt >= STRONG_THEME_AUDIT_MS;
           if (!shouldAudit) {
             const userTransparency = await readThemeTransparency(loadedPayload.theme.id, {
               preferencesPath: themePreferencesPath("win32"),
@@ -2555,22 +2444,30 @@ export async function runWatch(options, native = null) {
           if (shouldAudit) {
             const candidateTheme = await loadTheme(options.themeDir);
             lastStrongThemeAuditAt = now;
-            if (!loadedPayload || candidateTheme.fingerprint !== loadedPayload.fingerprint) {
-              nextPayload = await loadPayload(options.themeDir, candidateTheme);
+            if (requested || rejectedTheme || !loadedPayload || candidateTheme.fingerprint !== loadedPayload.fingerprint) {
+              const candidate = await loadPayload(options.themeDir, candidateTheme);
+              if (candidate.revision !== loadedPayload?.revision || candidate.fingerprint !== loadedPayload?.fingerprint) {
+                nextPayload = candidate;
+              } else {
+                loadedPayload.sourceStamp = candidate.sourceStamp;
+              }
             } else {
               loadedPayload.sourceStamp = candidateTheme.sourceStamp;
             }
+            rejectedTheme = false;
           }
         } catch (error) {
+          rejectedTheme = true;
           if (Date.now() - lastThemeErrorLogAt >= 30000) {
             console.error(`[dream-skin] theme update rejected: ${error.message}; keeping the active theme`);
             lastThemeErrorLogAt = Date.now();
           }
         }
       }
+      if (command?.id) lastThemeRequest = command.id;
       const pauseChanged = nextPaused !== paused;
       const payloadChanged = !nextPaused && nextPayload !== loadedPayload;
-      const opacityOnlyChanged = payloadChanged && !pauseChanged &&
+      const opacityOnlyChanged = !native?.progress && payloadChanged && !pauseChanged &&
         isOpacityOnlyThemeChange(loadedPayload, nextPayload);
       loadedPayload = nextPayload;
       paused = nextPaused;
@@ -2626,6 +2523,7 @@ export async function runWatch(options, native = null) {
         console.log(paused ? "[dream-skin] paused" : `[dream-skin] active theme ${loadedPayload.theme.id}`);
       }
 
+      let signInVisible = false;
       const activeIds = new Set(targets.map((target) => target.id));
       for (const id of targetFailures.keys()) {
         if (!activeIds.has(id)) targetFailures.delete(id);
@@ -2663,7 +2561,7 @@ export async function runWatch(options, native = null) {
             themeId: loadedPayload.theme.id,
             isClosed: () => identityAnchor.closed,
             signal,
-            prepareFn: native?.prepare ?? null,
+            prepareFn: prepare,
           });
           if (arrival.status === "closed") {
             session.close();
@@ -2671,6 +2569,7 @@ export async function runWatch(options, native = null) {
             continue;
           }
           if (arrival.status === "onboarding") {
+            signInVisible = true;
             targetFailures.delete(target.id);
             session.close();
             continue;
@@ -2686,6 +2585,7 @@ export async function runWatch(options, native = null) {
           if (arrival.status === "not-claimed") {
             const initialProbe = await session.evaluate(watchProbe).catch(() => null);
             if (initialProbe?.onboarding) {
+              signInVisible = true;
               targetFailures.delete(target.id);
               session.close();
               continue;
@@ -2697,9 +2597,23 @@ export async function runWatch(options, native = null) {
               await session.evaluate(markOpeningSeen);
             }
           }
+          // Login and a missed opening deadline suppress the film. Keep the
+          // confirmed choices for the first real workspace, before mounting its
+          // controls. Never replay a completed selection on refresh or wake.
           const first = arrival.first;
+          const skippedCold = arrival.status === "unfocused" || arrival.status === "skipped";
+          const waitForWorkspace = () => waitForCodexProbe(session, first ? 35000 : skippedCold ? 10000 : 1800);
+          const pendingSetup = firstRun?.pending && !paused && loadedPayload.theme.id === "leafvein" && workspaceUrl.test(target.url);
+          let probe;
+          if (pendingSetup) {
+            probe = await waitForWorkspace();
+            if (probe?.codex) {
+              await firstRun.prepare(session);
+              if (firstRun.pending) probe = null; // The page changed during setup.
+            }
+          }
           let earlyInjectionFallback = false;
-          if (!paused) {
+          if (!paused && (!pendingSetup || probe?.codex)) {
             try {
               earlyScriptId = await registerEarlyPayload(
                 session,
@@ -2719,14 +2633,16 @@ export async function runWatch(options, native = null) {
           // a late workspace without re-showing a dismissed introduction.
           // Suppressing a background/used opening must not detach the early
           // theme from the same slowly restored shell. No film or landing.
-          const skippedCold = arrival.status === "unfocused" || arrival.status === "skipped";
-          const probe = await waitForCodexProbe(session, first ? 35000 : skippedCold ? 10000 : 1800);
+          if (!pendingSetup) probe = await waitForWorkspace();
           if (!probe?.codex) {
             await removeEarlyPayload(session, earlyScriptId);
             if (probe?.excludedPetSurface && !await cleanupExcludedSurface(session)) {
               throw new Error("Excluded Pet surface cleanup did not verify");
             }
-            if (probe?.onboarding) targetFailures.delete(target.id);
+            if (probe?.onboarding) {
+              signInVisible = true;
+              targetFailures.delete(target.id);
+            }
             else rejectTarget(target, 5000);
             session.close();
             continue;
@@ -2759,7 +2675,7 @@ export async function runWatch(options, native = null) {
             await applyToSession(session, loadedPayload);
           }
           if (!identityAnchor.closed && desktop && loadedPayload?.theme?.id === "leafvein") {
-            await attachOpening(session, root, transferVideoToSession, first)
+            await attachOpening(session, root, transferVideoToSession, first, exchange)
               .catch(() => console.warn('[LeafVein] opening playback unavailable'));
           }
           sessions.set(target.id, session);
@@ -2779,7 +2695,9 @@ export async function runWatch(options, native = null) {
       if (usage && !paused && !identityAnchor.closed && loadedPayload?.theme?.id === "leafvein") {
         void usage(sessions, Date.now(), signal).catch(() => console.warn("[LeafVein] usage temporarily unavailable"));
       }
-      await native?.progress?.(sessions);
+      exchange?.receiver?.prune(sessions,paused);
+      await native?.progress?.(sessions, rejectedTheme || firstRun?.pending ? null : loadedPayload.revision,
+        firstRun?.failed, signInVisible, revealWorkspace);
       // An empty native target list is normal while the first document
       // is being created. Never spend a full steady-state tick on it.
       const starting = Boolean(native) && !targets.length && coldGate.withinWindow();
@@ -2790,6 +2708,7 @@ export async function runWatch(options, native = null) {
   } finally {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
+    exchange?.receiver?.close();
     identityAnchor.close();
     for (const [id, session] of sessions) {
       await removeEarlyPayload(session, earlyScripts.get(id));

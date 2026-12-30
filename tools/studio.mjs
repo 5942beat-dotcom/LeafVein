@@ -28,7 +28,9 @@ export async function buildStudio(dir,background,night,packaged=false){
     'leaf-intro.js','leaf-usage.js','layout-png.cjs','layout-model.js','layout-ui.js','layout.js',
     'print.js','archive.js','studio.js'
   ]);
-  const template=await read('studio/index.html');
+  const version=packaged ? JSON.parse(await shared('LeafVein.build.json')).version : null;
+  if(packaged && (typeof version!=='string'||!/^[0-9][0-9A-Za-z.+-]*$/.test(version)))throw Error('Missing package version');
+  const template=(await read('studio/index.html')).replace('<!-- STUDIO_VERSION -->',version||'本地预览');
   const text=template.replace('/* STUDIO_CSS */',()=>css+'\n'+studioCss).replace('/* STUDIO_JS */',()=>js);
   if(text.includes('/* STUDIO_'))throw Error('Could not build preview');
   await mkdir(dir,{recursive:true});

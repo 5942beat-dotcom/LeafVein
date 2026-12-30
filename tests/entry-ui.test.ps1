@@ -30,6 +30,30 @@ try{
     if($output -notmatch 'ZIP' -or !$output.Contains("$name.cmd")){throw "No extraction guidance $output"}
     "PASS incomplete $name points back to extraction"
   }
+  if([IO.File]::Exists("$Root\LeafVein.exe")){
+    # Exercise both release CMD files against an inert native marker. No client.
+    $code=@'
+using System;
+using System.IO;
+class Probe {
+  static int Main(string[] args) {
+    File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"native.txt"),String.Join(" ",args));
+    return 0;
+  }
+}
+'@
+    $cs="$testDir\marker.cs"
+    [IO.File]::WriteAllText($cs,$code)
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$testDir\LeafVein.exe" $cs
+    if($LASTEXITCODE){throw 'fixture compiler failed'}
+    foreach($name in 'Start','Settings'){
+      $null=Run-Entry $name 0
+      $expected=if($name -eq 'Settings'){'--settings'}else{''}
+      if([IO.File]::ReadAllText("$testDir\native.txt") -cne $expected){throw "Unexpected arguments $name"}
+      "PASS $name invokes local executable with exactly the allowed arguments"
+    }
+    return
+  }
   [IO.File]::Copy("$Root\engine\Desktop.ps1","$eng\Desktop.ps1")
   foreach($name in 'Welcome.ps1','Rhine.xaml','Windows.ps1'){[IO.File]::WriteAllText("$eng\$name",'fixture')}
   $launch='param([string]$Action)

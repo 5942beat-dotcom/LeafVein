@@ -210,6 +210,84 @@ if($realExe){
   New-TestLink $nativeSky ($app.Replace('!App','!Skydive'))
   Assert-Result ((Get-LeafShortcut $ctx 'Programs-ChatGPT').Action -eq 'Blocked') 'native Skydive PIDL refused'
 }
+# Simulate two Store versions and two release directories entirely in scratch.
+# The executable fixtures are inert and no link in this scenario is launched.
+$oldA=$ctx.PSObject.Copy()
+$oldA.Desktop=Join-Path $root '商店升级测试'
+$oldA.Executable=Join-Path $root 'WindowsApps\OpenAI.Codex_1.0.0.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe'
+$currentA=$oldA.PSObject.Copy()
+$currentA.Executable=Join-Path $root 'WindowsApps\OpenAI.Codex_2.0.0.0_x64__2p2nqsd0c76g0\app\ChatGPT.exe'
+$releaseB=$currentA.PSObject.Copy()
+$releaseB.Launcher=Join-Path $root '发行目录 B\Start.cmd'
+[void][IO.Directory]::CreateDirectory($oldA.Desktop)
+foreach($fixturePath in $oldA.Executable,$currentA.Executable,$releaseB.Launcher){
+  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($fixturePath))
+  [IO.File]::WriteAllText($fixturePath,'inert fixture')
+}
+$upgradePath=Join-Path $oldA.Desktop 'ChatGPT.lnk'
+New-TestLink $upgradePath $oldA.Executable
+$beforeUpgrade=Get-LeafShortcut $oldA 'Desktop-ChatGPT'
+Invoke-LeafShortcut $oldA $beforeUpgrade
+[IO.File]::Delete($oldA.Executable)
+$snapshot=Get-LeafShortcut $currentA $beforeUpgrade.Key
+$recordBytes=[IO.File]::ReadAllBytes($snapshot.Record)
+$managedBytes=[IO.File]::ReadAllBytes($snapshot.Path)
+Assert-Result ($snapshot.Action -ceq 'Restore' -and (Get-LeafShortcut $releaseB $snapshot.Key).Action -ceq 'Blocked') 'only directory A can restore its managed entry after a Store upgrade'
+Assert-Rejected {Invoke-LeafShortcut $currentA $snapshot} 'ordinary restore never silently substitutes the current Store entry'
+Assert-Rejected {Invoke-LeafShortcut $releaseB $snapshot -ConfirmedStoreExecutable $releaseB.Executable} 'directory B cannot recover an entry owned by A'
+$missingStore=$currentA.PSObject.Copy()
+$missingStore.Executable=$null
+Assert-Rejected {Invoke-LeafShortcut $missingStore $snapshot -OfferStoreRecovery} 'unverified installation cannot offer recovery'
+Assert-Rejected {Invoke-LeafShortcut $oldA $snapshot -OfferStoreRecovery} 'a disappeared executable is not restored from a stale context'
+$offer=Invoke-LeafShortcut $currentA $snapshot -OfferStoreRecovery
+Assert-Result ($offer.Entry -ceq $app -and $offer.Executable -ceq $currentA.Executable) 'recovery offers the stable main application identity'
+Assert-Result ((Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Path)) -ceq $snapshot.Digest -and
+  (Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Record 2097152)) -ceq $snapshot.RecordDigest) 'an unanswered recovery offer preserves both files'
+Assert-Rejected {Invoke-LeafShortcut $currentA $snapshot -ConfirmedStoreExecutable $oldA.Executable} 'confirmation is bound to the verified installation'
+Assert-Rejected {Invoke-LeafShortcut $missingStore $snapshot -ConfirmedStoreExecutable $offer.Executable} 'lost verification after confirmation prevents recovery'
+
+# Even a self-consistent altered backup must pass the original identity and
+# argument checks and agree with the managed link's historical icon.
+$badPath=Join-Path $root 'altered-backup.lnk'
+foreach($badTarget in $oldA.Executable,(Join-Path $root 'unrelated\app\ChatGPT.exe')){
+  $badArgs=if($badTarget -eq $oldA.Executable){'--extra'}else{''}
+  New-TestLink $badPath $badTarget $badArgs
+  $badBytes=[IO.File]::ReadAllBytes($badPath)
+  $badRecord=[Text.Encoding]::UTF8.GetString($recordBytes) | ConvertFrom-Json
+  $badRecord.Original=[Convert]::ToBase64String($badBytes)
+  $badRecord.OriginalDigest=Get-LeafLinkDigest $badBytes
+  [IO.File]::WriteAllText($snapshot.Record,($badRecord | ConvertTo-Json -Compress))
+  $badSelection=Get-LeafShortcut $currentA $snapshot.Key
+  Assert-Rejected {Invoke-LeafShortcut $currentA $badSelection -OfferStoreRecovery} 'custom arguments or an unrelated ChatGPT.exe cannot offer recovery'
+  Assert-Rejected {Invoke-LeafShortcut $currentA $badSelection -ConfirmedStoreExecutable $offer.Executable} 'explicit recovery cannot override an invalid backup target'
+  Assert-Rejected {Invoke-LeafShortcut $currentA $snapshot -ConfirmedStoreExecutable $offer.Executable} 'changed backup invalidates the pending confirmation'
+}
+[IO.File]::WriteAllBytes($snapshot.Record,$recordBytes)
+New-TestLink $snapshot.Path $explorer '--foreign'
+$foreignDigest=Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Path)
+Assert-Rejected {Invoke-LeafShortcut $currentA $snapshot -ConfirmedStoreExecutable $offer.Executable} 'foreign link appearing after the offer is protected'
+Assert-Result ((Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Path)) -ceq $foreignDigest) 'foreign link is byte-for-byte untouched'
+[IO.File]::WriteAllBytes($snapshot.Path,$managedBytes)
+$recordLock=[IO.File]::Open($snapshot.Record,'Open','Read','Read')
+try {Assert-Rejected {Invoke-LeafShortcut $currentA $snapshot -ConfirmedStoreExecutable $offer.Executable} 'locked record prevents archival and publication'}
+finally {$recordLock.Dispose()}
+Assert-Result ((Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Path)) -ceq $snapshot.Digest -and
+  (Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Record 2097152)) -ceq $snapshot.RecordDigest) 'failed archival rolls back the staged managed link'
+$archive=Invoke-LeafShortcut $currentA $snapshot -ConfirmedStoreExecutable $offer.Executable
+$recovered=(New-Object -ComObject WScript.Shell).CreateShortcut($snapshot.Path)
+Assert-Result ($recovered.TargetPath -ieq $explorer -and $recovered.Arguments -ceq $app -and
+  (Get-LeafLinkType $currentA $snapshot.Path) -ceq 'AppsFolder') 'confirmed recovery publishes only the verified AppsFolder entry'
+Assert-Result (![IO.File]::Exists($snapshot.Record) -and [IO.Path]::GetDirectoryName($archive) -ieq $currentA.Store -and
+  (Get-LeafLinkDigest (Read-LeafLinkFile $archive 2097152)) -ceq $snapshot.RecordDigest) 'complete original record survives outside the active slot'
+$takeB=Get-LeafShortcut $releaseB $snapshot.Key
+Assert-Result ($takeB.Action -ceq 'Replace') 'directory B can manage the restored Store entry after A releases it'
+Invoke-LeafShortcut $releaseB $takeB
+$restoreB=Get-LeafShortcut $releaseB $snapshot.Key
+Invoke-LeafShortcut $releaseB $restoreB -OfferStoreRecovery
+Assert-Result ((Get-LeafLinkDigest (Read-LeafLinkFile $snapshot.Path)) -ceq $takeB.Digest -and
+  (Get-LeafLinkDigest (Read-LeafLinkFile $archive 2097152)) -ceq $snapshot.RecordDigest) 'B restores AppsFolder exactly and preserves A original backup'
+Assert-Result (@(Get-ChildItem -LiteralPath $oldA.Desktop -File -Filter 'LeafVein-*.lnk*').Count -eq 0) 'recovery leaves no staged links'
+
 $ctx.Executable=$null
 New-TestLink $menu $explorer $app
 Assert-Result ((Get-LeafShortcut $ctx 'Programs-Codex').Action -eq 'Blocked') 'missing verified Store installation prevents replacement'

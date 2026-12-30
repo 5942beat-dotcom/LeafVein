@@ -113,10 +113,14 @@ try{
     . (Join-Path $source 'Session.ps1')
     . (Join-Path $source 'Workspace.ps1')
     $codex=[pscustomobject]@{AppUserModelId='OpenAI.Codex_2p2nqsd0c76g0!App';Executable=$clientPath}
-    $broker=[pscustomobject]@{Calls=0;Usage='';Checks=0}
+    $choice=[pscustomobject]@{Preferences='{"voice":"zh","landing":"new"}'}
+    $broker=[pscustomobject]@{Calls=0;Usage='';Checks=0;Setup=$null}
     $broker | Add-Member ScriptMethod OwnedProcess {return 0}
-    $broker | Add-Member ScriptMethod StartPrepared {param($path) $this.Calls++;$this.Usage=$path;return 'active'}
+    $broker | Add-Member ScriptMethod StartPrepared {param($path,$setup) $this.Calls++;$this.Usage=$path;$this.Setup=$setup;return 'active'}
     function Assert-DreamSkinCodexDirectLaunchTarget {}
+    # A process name can be stale. The broker determines ownership, and
+    # a real cold start must still verify the CLI if prefetch was skipped.
+    function Get-Process {param($Name) if($Name -eq 'ChatGPT'){'hint'}}
     function Get-LeafNode {'fixture'}
     function Get-LeafPackageWorkspace {$broker}
     function Initialize-LeafTheme {}
@@ -135,9 +139,56 @@ try{
       $before=$broker.Calls
       $probes=$broker.Checks
       Invoke-LeafWorkspace 'Open' $meter '' 3>$null
-      Expect ($broker.Calls -eq $before+1 -and ([bool]$broker.Usage -eq ($scenario -eq 'valid')) -and
+      Expect ($broker.Setup -ceq $choice.Preferences -and $broker.Calls -eq $before+1 -and ([bool]$broker.Usage -eq ($scenario -eq 'valid')) -and
         ($meter -eq 'On' -or $probes -eq $broker.Checks)) "Quota: $scenario never blocks workspace, only verified CLI passed"
     }
+  }
+
+  # Coordinate two workers without asserting a fixed duration. Only this
+  # synthetic signer can run in the background. No CLI or client is invoked.
+  & {
+    . (Join-Path $source 'Session.ps1')
+    . (Join-Path $source 'Workspace.ps1')
+    $codex=[pscustomobject]@{Begin=[Threading.ManualResetEventSlim]::new();Ready=[Threading.ManualResetEventSlim]::new()
+      Fail=$false;Seen=$false;Running=$false;Owned=$false}
+    $choice=[pscustomobject]@{Preferences='{"sound":false}'}
+    $broker=[pscustomobject]@{Calls=0;Usage=$null;Wakes=0}
+    $broker|Add-Member ScriptMethod OwnedProcess {return [int]$codex.Owned}
+    $broker|Add-Member ScriptMethod StartPrepared {param($cli,$setup) $this.Calls++;$this.Usage=$cli;return 'active'}
+    $broker|Add-Member ScriptMethod Control {param($owner,$action) $this.Wakes++;return 'active'}
+    function Get-LeafVeinUsageClient {
+      param($Codex)
+      $Codex.Seen=$true
+      $Codex.Begin.Set()
+      if(!$Codex.Ready.Wait(5000)){throw 'theme not ready'}
+      if($Codex.Fail){throw 'fixture signer failed'}
+      'verified-optional'
+    }
+    function Assert-DreamSkinCodexDirectLaunchTarget {}
+    function Get-Process {param($Name) if($codex.Running){'hint'}}
+    function Get-LeafNode {
+      if($scenario -in 'parallel','failure' -and !$codex.Begin.Wait(5000)){throw 'verification did not overlap'}
+      'fixture'
+    }
+    function Get-LeafPackageWorkspace {$broker}
+    function Initialize-LeafTheme {$codex.Ready.Set()}
+    try {
+      foreach($scenario in 'parallel','failure','off','wake','pending'){
+        $codex.Begin.Reset();$codex.Ready.Reset()
+        $codex.Fail=$scenario -eq 'failure'
+        $codex.Seen=$false
+        $codex.Running=$codex.Owned=$scenario -in 'wake','pending'
+        $meter=if($scenario -eq 'off'){'Off'}else{'On'}
+        $before=$broker.Calls;$wakes=$broker.Wakes
+        $action=if($scenario -eq 'pending'){'Check'}else{'Open'}
+        Invoke-LeafWorkspace $action $meter '' 3>$null
+        $probe=$scenario -in 'parallel','failure'
+        $ok=if($codex.Owned){$broker.Wakes -eq $wakes+1 -and $broker.Calls -eq $before}
+            else{$broker.Calls -eq $before+1 -and $broker.Wakes -eq $wakes -and
+              $(if($scenario -eq 'parallel'){$broker.Usage -ceq 'verified-optional'}else{!$broker.Usage})}
+        Expect ($ok -and $codex.Seen -eq $probe) "Prefetch: $scenario respects consent, readiness and owner"
+      }
+    }finally{$codex.Begin.Dispose();$codex.Ready.Dispose()}
   }
 
   # Exercise the real status reader and desktop notice without starting a client or UI.
@@ -154,12 +205,8 @@ try{
     Denied $wait $early
     & {
       # The bootstrap may observe a PID that has already disappeared.
-      function Clear-DreamSkinStandardHandleInheritance {}
-      function Start-Process {
-        [IO.File]::WriteAllText($env:DREAMSKIN_DAEMON_INFO,'{"pid":222}')
-        $process=[pscustomobject]@{ExitCode=0}
-        $process | Add-Member ScriptMethod WaitForExit {return $true}
-        return $process
+      function Invoke-DreamSkinDaemonBootstrap {
+        [pscustomobject]@{ExitCode=0;Output='{"pid":222,"logs":"OK"}'}
       }
       $clock=@{Time=[datetime]'2026-10-01'}
       function Get-Date {return $clock.Time}
@@ -195,7 +242,18 @@ try{
         $fx.Notice -match '请勿修改 WindowsApps 权限' -and
         $fx.Notice -notmatch '安装或更新|搜索 ChatGPT|全部解压') 'Store read refusal keeps the cause without an install prompt'
     }
-    $job | Add-Member NoteProperty ExitCode 0x4c56
+    foreach($fault in @('端口或窗口归属不符，已停止。','无法识别 ChatGPT 进程的命令行。',
+       '主题助手未能启动。诊断码 LV-I-BOOT EPERM','商店版 ChatGPT 安装目录归属（LV-W-STORE-ROOT）验证失败。')){
+      & {
+        $wait={throw $fault}
+        $fx.Notice=''
+        & $desktop -Action Open
+        Expect ($LASTEXITCODE -eq 2 -and $fx.Notice.StartsWith($fault) -and $fx.Notice -notmatch '全部解压') 'do not suggest extraction for owner, store or bootstrap errors'
+      }
+    }
+    $job | Add-Member NoteProperty ExitCode 0x4c57
+    Denied $wait '无法写入状态目录.*LV-W-STORAGE'
+    $job.ExitCode=0x4c56
     $fx.Notice=''
     & $desktop -Action Open
     Expect ($LASTEXITCODE -eq 2 -and $fx.Notice -match '权限不足.*未改用独立窗口' -and
@@ -226,7 +284,7 @@ try{
   }
 
   foreach($name in 'Windows.ps1','Instances.ps1','Session.ps1','Workspace.ps1','Theme.ps1',
-      'scripts\workspace-pipe.mjs','scripts\workspace-session.mjs'){
+      'scripts\workspace-pipe.mjs','scripts\workspace-session.mjs','scripts\workspace-control.mjs'){
     [IO.File]::Copy((Join-Path $source $name),(Join-Path $eng $name))
   }
   $body=[IO.File]::ReadAllText((Join-Path $source 'LeafVein.ps1')).Replace(
@@ -237,7 +295,7 @@ try{
 function Show-LeafWelcome($Action,$WasOn,$Initial){
   $fx.Prompt++;$fx.Initial=$Initial
   if($fx.Mode -eq 'Cancel'){return}
-  [pscustomobject]@{Mode=$fx.Mode;Meter=$fx.Meter;Shortcut=$false}
+  [pscustomobject]@{Mode=$fx.Mode;Meter=$fx.Meter;Shortcut=$false;Preferences=$fx.Preferences;OpenAfterSetup=$fx.OpenAfterSetup}
 }
 '@
   [IO.File]::WriteAllText("$eng\Welcome.ps1",$welcome,[Text.Encoding]::UTF8)
@@ -248,7 +306,8 @@ function Get-AuthenticodeSignature {[pscustomobject]@{Status='Valid';SignerCerti
 function Get-Command([string]$Name) {if($Name -eq 'node.exe'){return [pscustomobject]@{Source=$nodeCmd}};throw 'Unexpected command'}
 function Get-LeafVeinUsageClient {return $null}
 function Initialize-LeafTheme {$fx.Theme++; if($fx.Late){$fx.Client=New-Client ('"'+$clientPath+'"')};'light'}
-function Get-Process($Id,$ErrorAction) {
+function Get-Process($Id,$ErrorAction,$Name) {
+  if($Name -eq 'ChatGPT'){return $fx.Client}
   if($Id -eq $PID){return [pscustomobject]@{SessionId=37}}
   if($Id -ne 333){throw 'unexpected process'}
   $p=[pscustomobject]@{Id=333;HasExited=$false;StartTime=[datetime]'2026-10-01';MainWindowHandle=[intptr]1}
@@ -273,7 +332,8 @@ function Start-DreamSkinCodexDirect($Codex,$Arguments) {
   if($Arguments -notcontains "--user-data-dir=$managed" -or $Arguments -notcontains '--remote-debugging-port=9437'){throw 'isolated args'}
   $fx.Isolated++;throw 'SIMULATED_ISOLATED_LAUNCH'
 }
-function Start-DreamSkinDetachedNodeDaemon($NodePath,$ArgumentList,$StdoutPath,$StderrPath,$EarlyExitMessage) {
+function Start-DreamSkinDetachedNodeDaemon($NodePath,$ArgumentList,$StdoutPath,$StderrPath,$EarlyExitMessage,$FirstRun) {
+  $fx.Forwarded=$FirstRun
   if($EarlyExitMessage -notmatch '工作区助手提前退出'){throw 'missing workspace-only early exit message'}
   if($NodePath -ne $nodeCmd -or $ArgumentList.Count -ne 3 -or $ArgumentList[0] -ne "$eng\scripts\workspace-session.mjs" -or
     $ArgumentList[1] -ne $clientPath -or $ArgumentList[2] -cnotmatch '^[0-9a-f]{32}$'){throw 'bad workspace arguments'}
@@ -304,6 +364,31 @@ function Write-LeafBytes([string]$Path,[byte[]]$Data){
 '@
   [IO.File]::AppendAllText("$eng\Workspace.ps1","`r`n"+$stub,[Text.Encoding]::UTF8)
 
+  # Simulate actual sharing conflicts, including one after the first publish.
+  [void][IO.Directory]::CreateDirectory($box)
+  foreach($busy in $modeFile,$consentFile){
+    foreach($oldConsent in 'Off','On'){
+      [IO.File]::WriteAllText($modeFile,'Workspace')
+      [IO.File]::WriteAllText($consentFile,$oldConsent)
+      $fx.Mode='Isolated'
+      $fx.Meter=if($oldConsent -eq 'Off'){'On'}else{'Off'}
+      $reader=[IO.File]::Open($busy,'Open','Read','Read')
+      try {Denied {& $entry -Action Settings} 'LV-SETTINGS'}
+      finally {$reader.Dispose()}
+      Expect ([IO.File]::ReadAllText($consentFile) -ceq $oldConsent -and
+        [IO.File]::ReadAllText($modeFile) -ceq 'Workspace' -and
+        [IO.Directory]::GetFiles($box).Length -eq 2) 'launch and consent survive a blocked save together'
+    }
+  }
+  [IO.File]::Delete($modeFile)
+  $reader=[IO.File]::Open($consentFile,'Open','Read','Read')
+  try {Denied {& $entry -Action Settings} 'LV-SETTINGS'}
+  finally {$reader.Dispose()}
+  Expect (![IO.File]::Exists($modeFile)) 'roll back the first mode creation on a blocked consent change'
+  [IO.File]::Delete($consentFile)
+  [IO.Directory]::Delete($box)
+  $fx.Prompt=0;$fx.Meter='Off'
+  $fx.Preferences='{"mode":"off","sound":false}'
   $fx.Mode='Cancel'
   & $entry -Action Open
   Expect ($fx.Initial -ceq 'Workspace' -and ![IO.Directory]::Exists($box)) 'cancel creates no files or process'
@@ -320,6 +405,7 @@ function Write-LeafBytes([string]$Path,[byte[]]$Data){
   $fx.Client=$null
   $fx.Late=$false
   & $entry -Action Open
+  Expect ($fx.Forwarded -cmatch '^[a-f0-9]{32}-e:' -and $fx.Forwarded.Substring(35) -ceq $fx.Preferences) 'confirmed preference reaches only the workspace watcher'
   Expect ($fx.Pipe -eq 1 -and !$fx.Isolated -and [IO.File]::ReadAllText($modeFile) -ceq 'Workspace' -and
     ![IO.Directory]::Exists("$box\profile")) 'cold launch uses only a workspace child and persists the confirmed mode'
   $n=$fx.Prompt
@@ -362,9 +448,15 @@ function Write-LeafBytes([string]$Path,[byte[]]$Data){
   & $entry -Action Restore
   Denied {& $entry -Action Check} '没有正在运行'
   Expect ($fx.Pipe -eq 1 -and !$fx.Port) 'absent client and profile override never fall back'
+  $fx.OpenAfterSetup=$true
+  $fx.Preferences='{"mode":"trace"}'
+  & $entry -Action Settings
+  Expect ($fx.Pipe -eq 2 -and $fx.Forwarded -cmatch '^[a-f0-9]{32}-e:' -and $fx.Forwarded.Substring(35) -ceq $fx.Preferences) 'explicit confirm and open from Settings runs with new preferences'
+  $fx.Client=$null
+  $fx.OpenAfterSetup=$false
   $fx.Mode='Isolated'
   & $entry -Action Settings
-  Expect ([IO.File]::ReadAllText($modeFile) -ceq 'Isolated' -and !$fx.Isolated) 'settings persist without launching'
+  Expect ($fx.Pipe -eq 2 -and [IO.File]::ReadAllText($modeFile) -ceq 'Isolated' -and !$fx.Isolated) 'settings persist without launching'
   $fx.Client=New-Client ('"'+$clientPath+'"')
   Denied {& $entry -Action Open} '已有 ChatGPT'
   Denied {& $entry -Action Open -Meter Off -AcknowledgeLocalDebugging} '已有 ChatGPT'
@@ -386,7 +478,36 @@ function Write-LeafBytes([string]$Path,[byte[]]$Data){
   $fx.Client.SessionId=37
   $fx.Client.CommandLine=$argsLine+' --user-data-dir=foreign'
   Denied {& $entry -Action Restore} '端口或窗口归属不符'
-  Expect ($fx.Opened -eq 1 -and $fx.Pipe -eq 1 -and $fx.Isolated -eq 1) 'stale tray, cross-session listeners and duplicate profile arguments cannot become recovery targets'
+  Expect ($fx.Opened -eq 1 -and $fx.Pipe -eq 2 -and $fx.Isolated -eq 1) 'stale tray, cross-session listeners and duplicate profile arguments cannot become recovery targets'
+
+  # A complete exit while waiting for onboarding must not consume the setup.
+  $fx.Client=$null;$fx.Busy=$false;$fx.Mode='Workspace';$fx.Meter='Off'
+  $fx.Preferences='{"appearance":"dark","mode":"off"}'
+  $fx.OpenAfterSetup=$true
+  [IO.File]::AppendAllText("$eng\Workspace.ps1",[Environment]::NewLine+@'
+function Invoke-LeafWorkspace($Action,$Meter,$ImageFile,$Setup,$ThemeChange){
+  $fx.Last=$Setup.Payload
+  $Setup.Launched=$true
+  $Setup.Pending=$fx.Waiting
+}
+'@,[Text.Encoding]::UTF8)
+  $fx.Waiting=$true
+  & $entry -Action Settings
+  $ticket=$fx.Last
+  $pending=Join-Path $box 'setup-pending-v1-Workspace-e.txt'
+  Expect ($ticket -cmatch '^[a-f0-9]{32}-e:' -and $ticket.Substring(35) -ceq $fx.Preferences -and
+    [IO.File]::ReadAllText($pending) -ceq $ticket) 'interrupted login preserves the confirmed fields and receipt id'
+  $fx.Waiting=$false
+  $count=$fx.Prompt
+  [void][IO.Directory]::CreateDirectory("$scratch\studio")
+  [IO.File]::WriteAllText("$scratch\studio\completion-alert.js",'fixture')
+  & $entry -Action Open
+  Expect (!$fx.Last -and [IO.File]::ReadAllText($pending) -ceq $ticket) 'another edition cannot consume a pending selection'
+  [IO.File]::Delete("$scratch\studio\completion-alert.js")
+  & $entry -Action Open
+  Expect ($fx.Prompt -eq $count -and $ticket -ceq $fx.Last -and ![IO.File]::ReadAllText($pending)) 'retry same selection without another consent prompt'
+  & $entry -Action Open
+  Expect (!$fx.Last) 'a subsequent launch does not replay a completed selection'
 } finally {
   foreach($key in $savedEnv.Keys){[Environment]::SetEnvironmentVariable($key,$savedEnv[$key])}
   if([IO.Directory]::Exists($scratch)){

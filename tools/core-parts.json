@@ -1,0 +1,68 @@
+{
+  "studio/layout-model.js": [
+    ".leaf-core/workspace/layout-model.js"
+  ],
+  "studio/layout-png.cjs": [
+    ".leaf-core/workspace/layout-png.cjs"
+  ],
+  "studio/solar.js": [
+    ".leaf-core/workspace/solar.js"
+  ],
+  "studio/cities.js": [
+    ".leaf-core/workspace/cities.js"
+  ],
+  "engine/scripts/preferences.mjs": [
+    ".leaf-core/workspace/preferences.mjs"
+  ],
+  "studio/settings.js": [
+    "studio/startup-options.js",
+    "studio/almanac.js",
+    "studio/greeting-lines.js",
+    "studio/greetings.js",
+    "studio/greeting-editor.js",
+    "studio/home-greeting.js",
+    "studio/workspace-settings.js"
+  ],
+  "editions/Trilingual/studio/settings.js": [
+    "studio/startup-options.js",
+    "studio/almanac.js",
+    "studio/greeting-lines.js",
+    "studio/greetings.js",
+    "studio/greeting-editor.js",
+    "studio/home-greeting.js",
+    "editions/Trilingual/studio/workspace-settings.js"
+  ],
+  "studio/layout-ui.js": [
+    ".leaf-core/workspace/layout-ui.js",
+    "studio/desktop-layout.js",
+    ".leaf-core/workspace/opening-review.js",
+    ".leaf-core/workspace/preference-dialog.js",
+    "studio/preference-store.js",
+    "studio/opening-inbox.js",
+    "studio/opening-copy.js"
+  ],
+  "studio/leaf-usage.js": [
+    ".leaf-core/workspace/estimate.js",
+    "studio/quota-label.js",
+    "studio/quota-dial.js",
+    "studio/workspace-meter.js"
+  ],
+  "studio/appearance.js": [
+    ".leaf-core/workspace/place.js",
+    "studio/workspace-appearance.js"
+  ],
+  "editions/Trilingual/studio/leaf-usage.js": [
+    ".leaf-core/workspace/estimate.js",
+    "studio/quota-label.js",
+    "studio/quota-dial.js",
+    "editions/Trilingual/studio/workspace-meter.js"
+  ],
+  "editions/Trilingual/studio/appearance-mode.js": [
+    ".leaf-core/workspace/place.js",
+    "editions/Trilingual/studio/appearance-reader.js"
+  ],
+  "studio/whispers.js": [
+    ".leaf-core/workspace/whisper-clock.js",
+    "studio/workspace-reminders.js"
+  ]
+}

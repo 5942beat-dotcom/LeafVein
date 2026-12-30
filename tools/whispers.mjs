@@ -5,12 +5,23 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const [target, recordings, option] = process.argv.slice(2);
-const voiced = recordings !== '--captions';
+const [target, recordings, option, ...inputs] = process.argv.slice(2);
 const trilingual = option === '--trilingual';
+const expressions = inputs[0] && !inputs[0].startsWith('--') ? inputs.shift() : null;
+const extra = new Map();
+while (inputs.length) {
+  const [flag,path] = inputs.splice(0,2);
+  if (!trilingual || !['--portrait-ja','--speaking-art'].includes(flag) || extra.has(flag) || !path || path.startsWith('--')) {
+    throw Error('Expected one local Trilingual input directory per flag.');
+  }
+  extra.set(flag,path);
+}
+const portraitJa = extra.get('--portrait-ja'), speaking = extra.get('--speaking-art');
+const voiced = recordings !== '--captions';
 const source = trilingual ? join(root, 'editions/Trilingual') : root;
-if (!target || !recordings || (option && !['--enabled','--trilingual'].includes(option)) || (trilingual && !voiced)) {
-  throw Error('Usage: node tools/whispers.mjs <staged-desktop> <recordings|--captions> [--enabled|--trilingual]');
+if (!target || !recordings || (option && !['--enabled','--trilingual'].includes(option)) || (trilingual && !voiced) ||
+    (!trilingual && expressions) || (speaking && !expressions)) {
+  throw Error('Usage: node tools/whispers.mjs <staged-desktop> <recordings|--captions> [--enabled|--trilingual [expressions [--speaking-art dir]] [--portrait-ja clips]]');
 }
 const template = 'engine/assets/renderer-inject.js';
 const output = join(target, template);
@@ -37,6 +48,17 @@ const lines = [
   ['pause',    '烦恼', '要是有烦心事，', '先放一放吧。', 2250],
   ['break',    '放松', '好好休息哦。']
 ];
+async function readClip(folder,id) {
+  const file = join(folder, id + '.mp3');
+  const stat = await lstat(file);
+  if (!stat.isFile() || stat.size < 1024 || stat.size > 128 * 1024) throw Error('Invalid clip: ' + id);
+  const bytes = await readFile(file);
+  if (bytes.length !== stat.size ||
+      !(bytes.toString('ascii', 0, 3) === 'ID3' || (bytes.readUInt16BE(0) & 0xfffe) === 0xfffa)) {
+    throw Error('Expected MPEG-1 Layer III: ' + id);
+  }
+  return bytes.toString('base64');
+}
 async function makeClips(lang) {
  const clips=[];
  const folder=trilingual?join(recordings,lang):recordings;
@@ -52,15 +74,7 @@ async function makeClips(lang) {
   const caption = {name, first:line.first, second:line.second, cue:line.cue};
   clips.push(caption);
   if (!voiced) continue;
-  const file = join(folder, id + '.mp3');
-  const stat = await lstat(file);
-  if (!stat.isFile() || stat.size < 1024 || stat.size > 128 * 1024) throw Error('Invalid clip: ' + name + ' (' + id + ')');
-  const bytes = await readFile(file);
-  if (bytes.length !== stat.size ||
-      !(bytes.toString('ascii', 0, 3) === 'ID3' || (bytes.readUInt16BE(0) & 0xfffe) === 0xfffa)) {
-    throw Error('Expected MPEG-1 Layer III: ' + id);
-  }
-  caption.mp3 = bytes.toString('base64');
+  caption.mp3 = await readClip(folder,id);
  }
  return clips;
 }
@@ -69,7 +83,40 @@ if(trilingual){
   pack.languages={};
   for(const lang of ['ja','zh','en'])pack.languages[lang]=await makeClips(lang);
 }else pack.clips=await makeClips('ja');
-const module = await readFile(join(source, 'studio/whispers.js'), 'utf8');
+// Only the ten approved tap positions. Never include masters or other takes.
+if (portraitJa) {
+  if (!(await lstat(portraitJa)).isDirectory()) throw Error('Expected a Japanese portrait clips directory.');
+  pack.portraitJa=[];
+  for(let tap=3;tap<=21;tap+=2)pack.portraitJa.push(await readClip(portraitJa,String(tap).padStart(2,'0')));
+}
+// Optional local layers, selected by name. Never include the full art source.
+async function layer(folder,name,body=false) {
+  const src=join(folder,name), stat=await lstat(src);
+  if(!stat.isFile()||stat.size<33||stat.size>(body?1024*1024:65536))throw Error('Invalid portrait layer: '+name);
+  const data=await readFile(src);
+  const w=body?768:128,h=body?2160:112;
+  if(data.length!==stat.size||data.subarray(0,16).toString('hex')!=='89504e470d0a1a0a0000000d49484452'||
+     data.readUInt32BE(16)!==w||data.readUInt32BE(20)!==h||data[25]!==6)
+    throw Error('Expected a '+w+' x '+h+' RGBA portrait layer: '+name);
+  return data.toString('base64');
+}
+if (expressions) {
+  if (!trilingual || !(await lstat(expressions)).isDirectory()) throw Error('Expected Trilingual expression input.');
+  if(speaking) {
+    if(!(await lstat(speaking)).isDirectory())throw Error('Expected a local speaking artwork directory.');
+    pack.speaking={body:await layer(speaking,'portrait.png',true),faces:{}};
+  }
+  pack.expressions={};
+  for(let id=2;id<=11;id++){
+    const pair=pack.expressions[id]={};
+    for(const key of ['day','night'])pair[key]=await layer(expressions,key+'-'+id+'.png');
+    if(speaking)pack.speaking.faces[id]=await layer(speaking,'face-'+id+'.png');
+  }
+}
+const map = JSON.parse(await readFile(join(root,'tools/core-parts.json'),'utf8'));
+// The voice edition controls reminder accrual while quiet hours are active.
+const module = trilingual ? await readFile(join(source,'studio/whispers.js'),'utf8')
+  : (await Promise.all(map['studio/whispers.js'].map(p=>readFile(join(root,p),'utf8')))).join('\n');
 const slot = 'null /* LEAFVEIN_SPEECH */';
 if (module.split(slot).length !== 2) throw Error('Unexpected speech template.');
 const script = module.replace(slot, () => JSON.stringify(pack));

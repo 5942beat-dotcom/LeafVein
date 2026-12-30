@@ -71,7 +71,9 @@ if (path.resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)) {
   process.stderr.on('error',()=>{});
   try {
     await runWorkspace(process,create,undefined,{
-      alias,prepare:()=>confirmStart(process.stdin,process.stdout),confirm:pid=>confirmChild(pid,process.stdin,process.stdout)
+      alias,prepare:()=>confirmStart(process.stdin,process.stdout),
+      relay:()=>exchange('RELAY',0x52,process.stdin,process.stdout,12000,false),
+      confirm:pid=>confirmChild(pid,process.stdin,process.stdout)
     });
   } finally {
     // A pre-spawn refusal has no child confirmation to close this pipe.

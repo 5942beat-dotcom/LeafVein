@@ -10,6 +10,12 @@ $stamp=([datetime]::new(2026,4,5,6,7,8)).AddTicks(123450)
 $script:sample=@()
 $script:sessionNumber=37
 $script:failQuery=$false
+$script:polls=0
+$script:sleeps=0
+function Start-Sleep($Milliseconds){
+  if($Milliseconds -ne 200){throw 'Unexpected retry pause'}
+  $script:sleeps++
+}
 
 function Get-Process($Id,$ErrorAction){
   if($Id -ne $PID -or $ErrorAction -ne 'Stop'){throw 'Unexpected process lookup'}
@@ -22,7 +28,9 @@ function Get-CimInstance($ClassName,$Filter,$Property,$ErrorAction){
     if($Property -notcontains $field){throw 'Incomplete CIM projection'}
   }
   if($script:failQuery){throw 'PRIVATE provider failure C:\PRIVATE\ChatGPT.exe --type=fixture'}
+  $script:polls++
   $script:sample
+  if($script:polls -eq 1 -and $script:nextSnapshot){$script:sample=$script:nextSnapshot}
 }
 function New-InstanceSample($Number,$Line=$program){
   [pscustomobject]@{
@@ -136,6 +144,55 @@ $script:sessionNumber=37
 if(@(Assert-LeafSingleInstance $codex).Count){throw 'A prior failure affected a fresh snapshot'}
 'PASS  session-scoped instance identity, Windows arguments and private refusals'
 
+# Re-read a whole immutable snapshot when a starting helper has no argv.
+# A port mismatch or a persistent unknown must still stop the launch.
+& {
+  . (Join-Path $engine 'Session.ps1')
+  $port=9437;$managed='C:\Test User\LeafVein\profile'
+  $tokens=@($codex.Executable)+(Get-LeafIsolatedArguments)
+  $cmd=ConvertTo-DreamSkinArgumentLine $tokens
+  $listener=[pscustomobject]@{LocalAddress='127.0.0.1';OwningProcess=101}
+  function Get-DreamSkinPortListeners {param($Port) $listener}
+  foreach($tail in @('',' ',"`t `t")){
+    $script:sample=@(New-InstanceSample 101 ($cmd+$tail))
+    if((Get-ProfileOwner).ProcessId -ne 101){throw 'Horizontal separator rejected'}
+  }
+  foreach($bad in @($cmd+"`n",$cmd+"`r`n",$cmd+[char]0,$cmd+' -x',$cmd+' --user-data-dir=elsewhere',
+       (' '+$cmd),($cmd -replace '9437','9438'),($cmd -replace 'profile"','profile "'))){
+    if(Test-LeafLaunchCommand $bad $tokens){throw 'Additional argument, wrong path or control accepted'}
+  }
+  $good=New-InstanceSample 101 ($cmd+' ')
+  $blank=New-InstanceSample 401 $null
+  $child=New-InstanceSample 401 ($program+' --type=renderer')
+  foreach($next in @($child,$null)){
+    $script:sample=@($good,$blank)
+    $script:nextSnapshot=@($good)
+    if($next){$script:nextSnapshot+=$next}
+    $script:polls=$script:sleeps=0
+    $matched=@(Get-ProfileOwner)
+    if($matched.Count -ne 1 -or $matched[0].ProcessId -ne 101 -or $script:polls -ne 2 -or $script:sleeps -ne 1){
+      throw 'A partial result leaked or the recovered snapshot was ignored'
+    }
+  }
+  $script:nextSnapshot=$null
+  $script:sample=@($good,$blank)
+  $script:polls=$script:sleeps=0
+  Assert-Refusal {Get-ProfileOwner} '命令行'
+  if($script:polls -ne 9 -or $script:sleeps -ne 8){throw 'Unbounded retry'}
+  $script:sample=@($good,(New-InstanceSample 402 'PRIVATE malformed'))
+  $script:polls=0
+  Assert-Refusal {Get-ProfileOwner} '命令行'
+  if($script:polls -ne 1){throw 'Malformed input retried'}
+  $script:sample=@($good)
+  foreach($case in @(@('127.0.0.1',202),@('0.0.0.0',101))){
+    $listener.LocalAddress=$case[0];$listener.OwningProcess=$case[1]
+    $message=''
+    try{$null=Get-ProfileOwner}catch{$message=$_.Exception.Message}
+    if($message -notlike '端口或窗口归属不符*'){throw 'Accepted mismatched listener'}
+  }
+  'PASS  trailing separators and bounded blank snapshot retry preserve ownership'
+}
+
 # The legacy recovery command can outlive the client and its listener.
 # Scope the saved Node worker independently before any force operation.
 & {
@@ -197,3 +254,11 @@ if(@(Assert-LeafSingleInstance $codex).Count){throw 'A prior failure affected a 
   }
   'PASS  timed-out forwarding refuses reuse without waiting on a normal cold launch'
 }
+
+. (Join-Path $engine 'Session.ps1')
+$recordTime='2026-12-28T08:16:23.0000123Z'
+$parsed=ConvertFrom-LeafStateRecord (@{injectorStartedAt=$recordTime;meter=$false}|ConvertTo-Json -Compress)
+if($parsed.injectorStartedAt -isnot [string] -or $parsed.injectorStartedAt -cne $recordTime -or $parsed.meter -isnot [bool]){
+  throw 'Round-trip changed the saved watcher identity or its meter flag'
+}
+'PASS exact UTC watcher identity survives JSON on Windows PowerShell and pwsh'

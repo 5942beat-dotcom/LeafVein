@@ -107,7 +107,7 @@ def appearance_modules(studio):
 def install(page, folder):
     studio = folder / "studio"
     css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
-    for name in ["layout-ui.js", "framing.js", "leaf-intro.js", *appearance_modules(studio), "movie.js", "settings.js"]:
+    for name in ["leaf-usage.js", "layout-model.js", "layout-ui.js", "framing.js", "leaf-intro.js", *appearance_modules(studio), "movie.js", "settings.js"]:
         page.add_script_tag(path=studio / name)
     for name in ["leaf-fit.css", "leaf-entry.css"]:
         page.add_style_tag(path=studio / name)
@@ -140,7 +140,7 @@ def cold_launch(page, site, folder):
     for action in ["skip", "timeout", "continue"]:
         page.goto(site.as_uri() + "?" + action)
         page.evaluate("document.querySelector('main').remove()")
-        for name in ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", *appearance_modules(studio), "movie.js", "settings.js"]:
+        for name in ["layout-ui.js", "leaf-usage.js", "layout-model.js", "layout.js", "framing.js", *appearance_modules(studio), "movie.js", "settings.js"]:
             page.add_script_tag(path=studio / name)
         page.evaluate("""style=>{
           window.css=style;
@@ -200,7 +200,7 @@ def landing(page, site, folder):
     """Run the new-page choice before any simulated user gesture."""
     studio = folder / "studio"
     target = site.with_name("landing.html")
-    scripts = ["layout-ui.js", "layout-model.js", "layout.js", "framing.js", *appearance_modules(studio), "movie.js", "settings.js"]
+    scripts = ["layout-ui.js", "leaf-usage.js", "layout-model.js", "layout.js", "framing.js", *appearance_modules(studio), "movie.js", "settings.js"]
     css = "\n".join((studio / name).read_text("utf8") for name in ["layout.css", "settings.css"])
     target.write_text("""<!doctype html><meta charset="utf-8">
         <aside data-ds-part="sidebar"><div data-sidebar-primary-navigation>
@@ -212,9 +212,22 @@ def landing(page, site, folder):
         const which=location.search.slice(1);
         const action=document.querySelector('aside button'), thread=document.querySelector('main div');
         const early=which.startsWith('audio-');
-        const prefs={mode:which==='film'||early?'short':'off',sound:early,volume:45};
+        const interrupted=which==='interrupted';
+        const prefs={mode:which==='film'||early||interrupted?'short':'off',sound:early||interrupted,volume:45};
         if(which!=='legacy')prefs.landing=which==='unknown'?'other':'new';
         localStorage.setItem('leafvein.startup.v1', JSON.stringify(prefs));
+        const journal='leafvein.preferences.receipts.v2.effects.writing';
+        if(interrupted){
+            localStorage.setItem(journal,JSON.stringify({id:'7'.repeat(32),at:Date.now(),
+                rows:[['leafvein.startup.v1',null,JSON.stringify(prefs)]]}));
+            shellCheck();
+        }else localStorage.removeItem(journal);
+        function shellCheck(){
+            const main=document.querySelector('main');
+            main.remove();
+            window.started=leafArrival(css,['short','full']);
+            document.body.append(main);
+        }
         window.lands=0;
         document.querySelector('aside').onclick=()=>{
             lands++;
@@ -274,11 +287,18 @@ def landing(page, site, folder):
         }else attach();
         </script>""", "utf8")
     for case in ["legacy", "unknown", "warm", "draft", "file", "dialog", "ambiguous", "listed",
-                 "other", "manual", "removed", "new", "late", "restoring", "film",
+                 "other", "manual", "removed", "new", "late", "restoring", "film", "interrupted",
                  "audio-key", "audio-mouse", "audio-mute", "audio-auto",
                  "compact", "compact-hidden", "compact-content", "compact-disabled", "compact-draft",
                  "compact-shared", "compact-shared-cached", "compact-shared-inactive", "compact-shared-draft"]:
         page.goto(target.as_uri() + "?" + case)
+        if case == "interrupted":
+            assert page.evaluate("window.started") is False
+            page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            page.wait_for_timeout(320)
+            expect(page.locator("video")).to_have_count(0)
+            assert page.evaluate("localStorage.getItem(journal)") is not None
+            page.evaluate("localStorage.removeItem(journal)")
         audio = case.startswith("audio-")
         if audio:
             sound = page.locator("#lv-toggle-sound")
@@ -348,14 +368,19 @@ def exercise(page, folder):
     expect(video).to_have_count(0)
     ui("trigger").click()
     assert ui("frame-auto").get_attribute("aria-pressed") == "true" and ui("live").is_checked()
+    if ui("tab-tools").count():
+        ui("tab-tools").click()
     ui("shortcuts").evaluate("b=>b.click()")
     assert not page.evaluate("calls.includes('shortcuts')")
     ui("shortcuts").click()
     assert page.evaluate("calls.at(-1)==='shortcuts' && opening.takeShortcut() && !opening.takeShortcut()")
     page.evaluate("opening.shortcutDone(false)")
-    expect(ui("settings").locator(".shortcut-info")).to_contain_text("Shortcut.cmd")
-    if ui("tab-alerts").count():
-        ui("tab-alerts").click()
+    # The independent diagnostic action has its own (hidden) status region.
+    status = ui("settings").locator(".shortcut-info:visible")
+    expect(status).to_have_count(1)
+    expect(status).to_contain_text("Shortcut.cmd")
+    if ui("tab-opening").count():
+        ui("tab-opening").click()
     ui("mode-full").click()
     ui("frame-contain").click()
     ui("sound").check()
@@ -451,7 +476,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
         site = Path(tmp) / "local.html"
         site.write_text('<main><button onclick="document.body.dataset.clicked=\'yes\'">Input</button></main><section></section>', "utf8")
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=["--mute-audio"])
         page = browser.new_page(viewport=dict(width=1920, height=1032), reduced_motion="no-preference")
         page.context.set_offline(True)
         errors = []

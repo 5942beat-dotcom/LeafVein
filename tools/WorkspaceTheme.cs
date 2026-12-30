@@ -2,6 +2,8 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace LeafVein {
@@ -47,25 +49,107 @@ namespace LeafVein {
             return bytes;
         }
 
-        static void WriteAtomic(string path, byte[] bytes, bool replace) {
+        static bool SameBytes(string path, byte[] bytes) {
             Launcher.CheckPath(path);
-            var temp = Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName());
-            Launcher.CheckPath(temp);
-            bool pending = false;
-            try {
-                using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                    pending = true;
-                    output.Write(bytes, 0, bytes.Length);
-                }
-                Launcher.CheckPath(temp);
+            if (!File.Exists(path)) return false;
+            using (var reader = new BinaryReader(File.OpenRead(path))) {
+                return reader.BaseStream.Length == bytes.Length && reader.ReadBytes(bytes.Length).SequenceEqual(bytes);
+            }
+        }
+
+        internal sealed class ThemeFile {
+            internal readonly string Target;
+            internal readonly FileInfo Before;
+            internal byte[] Data;
+            string temp, backup;
+            bool published;
+
+            internal ThemeFile(string path) {
                 Launcher.CheckPath(path);
-                if (replace && File.Exists(path)) File.Replace(temp, path, null);
-                else File.Move(temp, path);
-                pending = false;
+                if (Directory.Exists(path)) throw new IOException("主题文件路径已被文件夹占用：" + path);
+                Target = path;
+                var info = new FileInfo(path);
+                if (info.Exists) Before = info;
+            }
+
+            string Sibling() {
+                var path = Path.Combine(Path.GetDirectoryName(Target), Path.GetRandomFileName());
+                Launcher.CheckPath(path);
+                if (File.Exists(path) || Directory.Exists(path)) throw new IOException("主题临时路径已被占用。");
+                return path;
+            }
+
+            internal void Stage() {
+                var path = Sibling();
+                using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                    temp = path;
+                    output.Write(Data, 0, Data.Length);
+                }
+            }
+
+            internal void Publish() {
+                Launcher.CheckPath(temp);
+                Launcher.CheckPath(Target);
+                if (Before == null) {
+                    // Absence was recorded before preparing the images and templates.
+                    File.Move(temp, Target);
+                } else {
+                    var current = new FileInfo(Target);
+                    if (!current.Exists || current.Length != Before.Length || current.LastWriteTimeUtc != Before.LastWriteTimeUtc)
+                        throw new IOException("主题文件已被其他程序更改：" + Target);
+                    backup = Sibling();
+                    File.Replace(temp, Target, backup);
+                }
+                published = true;
+                temp = null;
+            }
+
+            internal void Undo() {
+                if (!published && backup == null) return;
+                if (backup != null) {
+                    Launcher.CheckPath(backup);
+                    if (!published && !File.Exists(backup)) return;
+                }
+                Launcher.CheckPath(Target);
+                // ReplaceFile can fail after moving the original to its backup.
+                if (!File.Exists(Target)) {
+                    if (backup != null) File.Move(backup, Target);
+                    return;
+                }
+                if (!published || !SameBytes(Target, Data))
+                    throw new IOException("主题文件已被其他程序更改，未覆盖：" + Target + " 备份：" + backup);
+                if (backup != null) File.Replace(backup, Target, null);
+                else File.Delete(Target);
+            }
+
+            internal void Cleanup(bool complete) {
+                // A failed restore must leave its original backup available.
+                var remove = complete ? backup : temp;
+                if (remove == null) return;
+                Launcher.CheckPath(remove);
+                File.Delete(remove);
+            }
+        }
+
+        internal static void PublishAll(ThemeFile[] files) {
+            Exception failure = null;
+            try {
+                foreach (var file in files) file.Stage();
+                foreach (var file in files) file.Publish();
+            } catch (Exception error) {
+                failure = error;
+                throw;
             } finally {
-                if (pending) {
-                    Launcher.CheckPath(temp);
-                    File.Delete(temp);
+                var issues = new List<Exception>();
+                for (int i = files.Length - 1; i >= 0; --i) {
+                    if (failure != null) {
+                        try { files[i].Undo(); } catch (Exception error) { issues.Add(error); }
+                    }
+                    try { files[i].Cleanup(failure == null); } catch (Exception error) { issues.Add(error); }
+                }
+                if (issues.Count != 0) {
+                    if (failure != null) issues.Insert(0, failure);
+                    throw new AggregateException("主题文件恢复或清理失败。", issues);
                 }
             }
         }
@@ -73,27 +157,30 @@ namespace LeafVein {
         internal static void Prepare(string package, string home) {
             var templates = Path.Combine(package, "themes");
             var active = Path.Combine(home, "active");
-            var art = Path.Combine(active, "background.png");
-            var cssPath = Path.Combine(active, "theme.css");
-            var jsonPath = Path.Combine(active, "theme.json");
             Launcher.CheckPath(active);
-            foreach (var path in new[] { art, cssPath, jsonPath }) {
-                Launcher.CheckPath(path);
-                if (Directory.Exists(path)) throw new IOException("主题文件路径已被文件夹占用：" + path);
+            var art = new ThemeFile(Path.Combine(active, "background.png"));
+            var css = new ThemeFile(Path.Combine(active, "theme.css"));
+            var json = new ThemeFile(Path.Combine(active, "theme.json"));
+            var day = Path.Combine(templates, "background.png");
+            bool install = art.Before == null;
+            Launcher.CheckPath(art.Target);
+            using (var held = install ? null : File.OpenRead(art.Target)) {
+                string tone;
+                art.Data = ReadBackground(install ? day : art.Target, out tone);
+                // The renderer also follows appearance for a cached copy of the day print.
+                if (install || SameBytes(day, art.Data)) {
+                    var night = Path.Combine(templates, "dark", "background.png");
+                    Launcher.CheckPath(night);
+                    if (!File.Exists(night)) throw new InvalidDataException("未找到内置夜间壁纸。");
+                    string nightTone;
+                    ReadBackground(night, out nightTone);
+                }
+                css.Data = ReadTemplate(Path.Combine(templates, tone, "theme.css"));
+                json.Data = ReadTemplate(Path.Combine(templates, "theme.json"));
+                Launcher.CheckPath(active);
+                Directory.CreateDirectory(active);
+                PublishAll(install ? new[] { art, css, json } : new[] { css, json });
             }
-
-            bool install = !File.Exists(art);
-            string tone;
-            var image = ReadBackground(install ? Path.Combine(templates, "background.png") : art, out tone);
-            var json = ReadTemplate(Path.Combine(templates, "theme.json"));
-            var css = ReadTemplate(Path.Combine(templates, tone, "theme.css"));
-
-            Launcher.CheckPath(active);
-            Directory.CreateDirectory(active);
-            // Never replace a user background, even if it appeared during preparation.
-            if (install) WriteAtomic(art, image, false);
-            WriteAtomic(cssPath, css, true);
-            WriteAtomic(jsonPath, json, true);
         }
     }
 }

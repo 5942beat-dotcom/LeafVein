@@ -71,6 +71,10 @@ def run(p,fixture,payload,allow):
     js("say('turn/started');word('not counted');usage(123)")
     go()
     if allow:
+        bounds=js("""const t=Math.floor(Date.now()/1000);
+          meterState().paint({status:'ready',at:Date.now(),five:{remaining:100-99.96,reset:t+8000},week:{remaining:0,reset:t+241200}});
+          return Array.from(document.querySelectorAll('.rl09-quota .rl09-number'),node=>node.textContent);""")
+        assert bounds==['<0.1%','0%'],bounds
         js("""const t=Math.floor(Date.now()/1000);
           meterState().paint({status:'ready',at:Date.now(),five:{remaining:72,reset:t+8000},week:{remaining:36,reset:t+241200}});
           document.querySelector('.rl09-time').textContent='示例数据';""")

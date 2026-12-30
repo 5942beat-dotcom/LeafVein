@@ -22,13 +22,13 @@ if ($Exe) {
     $params.GenerateInMemory = $true
     $params.GenerateExecutable = $false
     $wpf = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'WPF'
-    foreach ($ref in @('System.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll',
+    foreach ($ref in @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Xaml.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll',
         "$wpf\WindowsBase.dll","$wpf\PresentationCore.dll","$wpf\PresentationFramework.dll","$wpf\UIAutomationTypes.dll")) {
       [void]$params.ReferencedAssemblies.Add($ref)
     }
     # The source-only diagnostic test never calls the workspace launcher.
     # The -Exe suite below uses the full compiled Windows SDK implementation.
-    $stub = 'namespace LeafVein { static class WorkspaceEntry { internal static void OpenLimited(string dir, string local) { throw new System.NotSupportedException(); } } }'
+    $stub = 'namespace LeafVein { static class DesktopHost { internal static int Run(string local, string[] args) { throw new System.NotSupportedException(); } } }'
     $compiled = $provider.CompileAssemblyFromSource($params, @($launcherSource,$stub))
     if ($compiled.Errors.HasErrors) {
       throw ($compiled.Errors | Out-String)
@@ -185,6 +185,9 @@ foreach ($mode in @('Open', 'Settings')) {
       $form.ShowInTaskbar = $false
       $form.Add_ContentRendered({
         $this.Tag = $this.FindName($selection).IsKeyboardFocused
+        if($mode -eq 'Open'){
+          $this.FindName('Primary').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+        }
         $this.FindName('Primary').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
       })
       $null = $form.ShowDialog()

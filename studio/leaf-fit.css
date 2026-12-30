@@ -34,6 +34,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print >
   pointer-events: none;
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::before,
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .lv-speaking,
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::after{
   content:"";
   position: absolute;
@@ -74,6 +75,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:n
                    black min(51%, calc(17.65% + 156px)), transparent min(91%, calc(32% + 180px))),
                  linear-gradient(to right, transparent, black 11%, black 77%, transparent);
 }
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .lv-speaking,
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print::after{
   right: 15px;
   transform:translateY(-50%) translate(var(--lv-portrait-x,0px),var(--lv-portrait-y,0px)) scale(var(--lv-portrait-s,1));
@@ -95,6 +97,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   --lv-trace-size:384% auto;
   --lv-trace-origin:13.2% 2.47%;
 }
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact] > .lv-speaking,
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-compact]::after{
   right: 8px;
   width: clamp(0px, calc(50% - 386px), 44vh);
@@ -102,4 +105,123 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
   background-position: 100% 51.78%;
   mask-image: linear-gradient(to bottom, transparent, black 7%, black 92%, transparent),
               linear-gradient(to right, transparent, black 3%, black 96%, transparent);
+}
+
+/* The optional expression matches a 64 x 56 area at (1694,355) of the
+   1920 x 1080 stock print. Both backgrounds share one transform and alpha. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-expression]::after{
+  --lv-expression:var(--lv-expression-day);
+  background-image:var(--lv-expression),var(--dream-skin-art);
+  background-size:calc(100% * 64 / 384) auto,500% auto;
+  background-position:calc(100% * 158 / 320) calc(100% * 247 / 808),100% center;
+}
+html[data-dream-skin="active"][data-dream-shell="dark"] #leafvein-print[data-lv-expression]::after{
+  --lv-expression:var(--lv-expression-night);
+}
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-expression][data-lv-compact]::after{
+  background-position:calc(100% * 158 / 320) calc(100% * (355 - 506 * .5178) / 518),100% 51.78%;
+}
+
+/* The wallpaper has already been printed at 42% opacity. Only the transparent
+   character layer sits above the paper while a voice is actually playing. */
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print > .lv-speaking{
+  z-index:0;
+  opacity:1;
+  background-size:100% auto;
+}
+#leafvein-print > .lv-speaking::after{
+  content:"";position:absolute;inset:0;
+  background:var(--lv-speaking-face,none) no-repeat;
+  background-size:calc(100% * 64 / 384) auto;
+  background-position:calc(100% * 158 / 320) calc(100% * 247 / 808);
+}
+#leafvein-print[data-lv-compact] > .lv-speaking::after{
+  background-position:calc(100% * 158 / 320) calc(100% * (355 - 506 * .5178) / 518);
+}
+
+/* New conversations only. The project element keeps its own DOM, handlers,
+   accessible label and hit box. Clear our attributes to restore the app. */
+html[data-dream-skin="active"] [data-lv-home-icon]{display:none!important}
+html[data-dream-skin="active"] [data-lv-greeting]{
+  flex-direction:column!important;align-items:center!important;
+  width:min(100%,736px);min-width:0;overflow-wrap:anywhere
+}
+[data-lv-greeting]>[class~="group/title"]:not(:has(*)){display:none!important}
+[data-lv-greeting]>[class~="group/title"]{
+  font-size:0!important;line-height:0!important;letter-spacing:0!important
+}
+[data-lv-greeting]>[class~="group/title"] :is(button,[role=button],a,span){
+  font-size:14px;line-height:1.6
+}
+[data-lv-greeting]>.lv-home-line{
+  all:unset;display:block;box-sizing:border-box;max-width:100%;margin:0;
+  color:inherit;font:inherit;font-weight:500;font-size:clamp(19px,1.58vw,28px);line-height:1.5;
+  text-align:center;white-space:pre-line;text-wrap:balance;overflow-wrap:anywhere;
+  cursor:pointer;-webkit-app-region:no-drag;border-radius:4px
+}
+[data-lv-greeting]>.lv-home-line:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+[data-lv-greeting]>.lv-home-line:hover{text-decoration:underline;text-decoration-thickness:1px;
+  text-decoration-color:color-mix(in srgb,currentColor 25%,transparent);text-underline-offset:.24em}
+@media(max-height:610px),(max-width:880px){[data-lv-greeting]>.lv-home-line{font-size:18px;line-height:1.35}}
+
+/* Reuse the live quota rows in all three modes. If the gutter becomes too
+   small, preserve the compact, labelled bars without changing the preference. */
+#leafvein-print .rl09-dial{display:none}
+#leafvein-print [data-gauge]{
+  --lv-ring-text:#272923;--lv-ring-muted:#65685e;--lv-ring-accent:#ec7628;
+  --lv-ring-warn:#ad4914;--lv-ring-paper:#fefdf9;--lv-ring-normal:#879e40;--lv-ring-cell:#82ab29
+}
+html[data-dream-shell="dark"] #leafvein-print [data-gauge]{
+  --lv-ring-text:#f1f0ec;--lv-ring-muted:#bdbeb6;--lv-ring-accent:#ff9a52;
+  --lv-ring-warn:#ffab75;--lv-ring-paper:#1d201d;--lv-ring-normal:#b6cf75;--lv-ring-cell:#a7c863
+}
+@container rhine-meter (width >= 148px){
+  #leafvein-print [data-gauge] .rl09-stats{min-width:124px}
+  #leafvein-print [data-gauge] .rl09-quota{padding-top:32px}
+}
+@media(min-height:460px){
+  @container rhine-meter (width >= 130px){
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-dial{
+      display:block;overflow:visible;width:min(100%,19vh,170px);height:auto;
+      margin:0 auto 5px;color:var(--lv-ring-muted)
+    }
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-track{display:none}
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-row+.rl09-row{margin-top:9px}
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-row .rl09-reset{margin:2px 0 0 11px}
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-row .rl09-caption{letter-spacing:0}
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-row :is(.rl09-caption,.rl09-abbr)::before{
+      content:"";display:inline-block;width:6px;height:6px;margin:0 5px 2px 0;background:var(--lv-readout);border-radius:50%
+    }
+    #leafvein-print [data-gauge]:not([data-gauge="bar"]) .rl09-row .rl09-number{font-size:clamp(13px,3.5cqw,17px)}
+  }
+}
+#leafvein-print [data-gauge] :is(.rl09-row,.rl09-dial .band){--lv-readout:var(--lv-ring-normal)}
+#leafvein-print [data-gauge="cells"] :is(.rl09-row,.rl09-dial .band){--lv-readout:var(--lv-ring-cell)}
+#leafvein-print [data-gauge] :is(.rl09-row+.rl09-row,.rl09-dial .week){--lv-readout:var(--lv-ring-text)}
+#leafvein-print [data-gauge] :is(.rl09-row,.rl09-dial .band)[data-tone="low"]{--lv-readout:var(--lv-ring-accent)}
+#leafvein-print [data-gauge] :is(.rl09-row,.rl09-dial .band)[data-tone="none"]{--lv-readout:var(--lv-ring-muted)}
+#leafvein-print .rl09-dial :is(.ink,.track){fill:none;stroke-width:8;stroke-linecap:butt}
+#leafvein-print .rl09-dial .track{stroke:color-mix(in srgb,currentColor 16%,transparent)}
+#leafvein-print .rl09-dial .week :is(.ink,.track){stroke-width:5}
+#leafvein-print .rl09-dial .reading{fill:var(--lv-ring-text);font:600 24px Consolas,monospace;letter-spacing:-.05em;text-anchor:middle}
+#leafvein-print .rl09-dial .period{fill:currentColor;font:600 10px "Segoe UI","Microsoft YaHei UI",sans-serif;text-anchor:middle}
+#leafvein-print .rl09-dial[data-tone="low"] text{fill:var(--lv-ring-warn)}
+#leafvein-print .rl09-dial .ticks{stroke:currentColor;stroke-width:.9;opacity:.42}
+#leafvein-print .rl09-dial .target{fill:var(--lv-ring-paper);stroke-width:2.5}
+#leafvein-print .rl09-dial :is(.ink,.target){stroke:var(--lv-readout)}
+#leafvein-print [data-gauge="cells"] .rl09-dial :is(.ink,.track){stroke-width:9.2}
+#leafvein-print [data-gauge="cells"] .rl09-dial .week :is(.ink,.track){stroke-width:6.4}
+#leafvein-print [data-gauge="cells"] .rl09-dial .target{stroke-width:1.5;fill:var(--lv-ring-accent)}
+#leafvein-print [data-gauge="cells"] .rl09-dial .ticks{opacity:.28}
+#leafvein-print .rl09-dial mask path{forced-color-adjust:none;stroke:white}
+#leafvein-print .rl09-dial .band[data-tone="none"] .track{stroke:currentColor;stroke-width:1.4!important;stroke-dasharray:3 4}
+#leafvein-print .rl09-dial [data-tone="none"] :is(.ink,.target){display:none}
+@media(forced-colors:active){
+  #leafvein-print .rl09-dial{forced-color-adjust:none;color:CanvasText}
+  #leafvein-print [data-gauge] .rl09-dial[data-tone] :is(.reading,.period){fill:CanvasText}
+  #leafvein-print .rl09-dial .track{stroke:GrayText}
+  #leafvein-print .rl09-dial :is(.ink,.target){stroke:Highlight}
+  #leafvein-print .rl09-dial .week :is(.ink,.target){stroke:CanvasText}
+  #leafvein-print [data-gauge] .rl09-track{background:GrayText!important;forced-color-adjust:none}
+  #leafvein-print [data-gauge] .rl09-fill{background:Highlight!important;forced-color-adjust:none}
 }

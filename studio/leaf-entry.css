@@ -1,6 +1,21 @@
 /* Keep native form controls in the same scheme as the selected Codex tokens. */
 html[data-dream-skin="active"][data-dream-appearance="light"] { color-scheme:light !important }
 html[data-dream-skin="active"][data-dream-appearance="dark"] { color-scheme:dark !important }
+/* The opening host can remain under html after adoption. Follow the open
+   viewer, not its changing image. Fixed viewers can also be non-modal. */
+html[data-dream-skin="active"]:has(
+  .codex-dialog[role="dialog"][data-state="open"]:is(.fixed, :not([aria-modal="false"]))
+  :is([data-testid="image-preview-dismiss-area"], [data-image-viewer-canvas], [data-image-preview-toolbar]):not(
+    [hidden], [inert], [aria-hidden="true"], [data-state="closed"],
+    :is([hidden], [inert], [aria-hidden="true"], [data-state="closed"], [data-state="inactive"],
+        [data-app-shell-active-page="false"], [data-viewer-placement="panel"],
+        [data-browser-sidebar-browser-tab-id], [data-ds-part="sidebar"], aside) *,
+    .codex-dialog:is([style*="display:none" i], [style*="display: none" i],
+                     [style*="visibility:hidden" i], [style*="visibility: hidden" i]) *
+  )
+) #leafvein-layout {
+  --lv-image-preview: open;
+}
 /* Keep the reading area aligned with the app's surface, including custom dark themes. */
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafvein-print) {
   background-color: #fff !important;
@@ -9,6 +24,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] body:has(> #leafv
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-shell="dark"] body:has(> #leafvein-print) {
   background-color:var(--lv-surface,#181818) !important;
 }
+html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact]) > .lv-speaking,
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print:not([data-lv-compact])::after {
   mask-image:none;
 }

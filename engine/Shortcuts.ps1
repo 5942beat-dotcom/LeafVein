@@ -96,7 +96,7 @@ function Test-LeafStoreLinkId([string]$Value,[string]$Prefix='',[string]$Suffix=
     [string]::Equals($Value.Substring($Prefix.Length,$family.Length),$family,[StringComparison]::OrdinalIgnoreCase))
 }
 
-function Get-LeafLinkType($Context,$Path){
+function Get-LeafLinkType($Context,$Path,[string]$ManagedPath){
   $isOriginal=Test-LeafOriginalContext $Context
   $link=(New-Object -ComObject WScript.Shell).CreateShortcut($Path)
   $target=[string]$link.TargetPath
@@ -126,6 +126,12 @@ function Get-LeafLinkType($Context,$Path){
     return 'AppsFolder'
   } elseif($Context.Executable -and $target -ieq $Context.Executable -and !$arg){
     return 'Store'
+  } elseif($ManagedPath -and !$arg -and $target -match '\A[A-Za-z]:\\(?:[^\\/:]+\\)*app\\ChatGPT\.exe\z'){
+    # A v1 managed link uses the verified executable at replacement time as
+    # its icon. Only the digest-checked owner's link can corroborate an old
+    # direct target. This classification never authorizes restoring its bytes.
+    $icon=[string]((New-Object -ComObject WScript.Shell).CreateShortcut($ManagedPath)).IconLocation
+    if($icon -match ('\A'+[regex]::Escape($target)+',\s*0\z')){return 'PreviousStore'}
   }
 }
 
@@ -225,12 +231,23 @@ function Get-LeafShortcuts($Context){
   }
 }
 
-function Invoke-LeafShortcut($Context,$Selection){
+function Assert-LeafShortcutRecordDigest($Row,[string]$Path){
+  if((Get-LeafLinkDigest (Read-LeafLinkFile $Path 2097152)) -cne $Row.RecordDigest){
+    throw '操作期间管理记录已改变，已保留该记录。'
+  }
+}
+
+function Invoke-LeafShortcut($Context,$Selection,[switch]$OfferStoreRecovery,[string]$ConfirmedStoreExecutable){
   # Re-read the fixed slot after confirmation, even if the dialog has stayed open.
   $row=Get-LeafShortcut $Context $Selection.Key
   if(!$row -or $row.Action -notin 'Create','Replace','Remove','Restore' -or $row.Action -cne $Selection.Action -or
      $row.Path -ine $Selection.Path -or $row.Digest -cne $Selection.Digest -or $row.RecordDigest -cne $Selection.RecordDigest){
     throw '入口或备份已改变。请重新打开快捷方式设置。'
+  }
+  $recover=$PSBoundParameters.ContainsKey('ConfirmedStoreExecutable')
+  if($recover -and ($row.Action -cne 'Restore' -or !$ConfirmedStoreExecutable -or
+      $Context.Executable -ine $ConfirmedStoreExecutable)){
+    throw '商店安装或所选入口已改变，请重新核对后确认。'
   }
   $install=$row.Action -in 'Create','Replace'
   $temp=Join-Path ([IO.Path]::GetDirectoryName($row.Path)) ("LeafVein-"+[Guid]::NewGuid().ToString('N')+".lnk")
@@ -260,7 +277,32 @@ function Invoke-LeafShortcut($Context,$Selection){
       try {$stream.Write($bytes,0,$bytes.Length); $stream.Flush($true)} finally {$stream.Dispose()}
     } elseif($row.Action -eq 'Restore'){
       [IO.File]::WriteAllBytes($temp,$row.Original)
-      if((Get-LeafLinkType $Context $temp) -notin 'Store','AppsFolder'){throw '无法核实备份中的原入口，已停止还原。'}
+      $type=Get-LeafLinkType $Context $temp -ManagedPath $row.Path
+      if($type -in 'Store','PreviousStore' -and (!$Context.Executable -or ![IO.File]::Exists($Context.Executable))){
+        throw '无法验证当前商店版 ChatGPT 的安装与签名，已保留原入口和备份。'
+      }
+      if($type -ceq 'PreviousStore'){
+        # Get-LeafShortcutContext only supplies Executable after checking this
+        # exact application ID, the registered Store package and its signature.
+        $entry='shell:AppsFolder\OpenAI.Codex_2p2nqsd0c76g0!App'
+        if(!$recover){
+          if(!$OfferStoreRecovery){throw '备份指向旧版 ChatGPT.exe，需要另行确认恢复商店入口。'}
+          return [pscustomobject]@{Entry=$entry;Executable=$Context.Executable}
+        }
+        # Discard the inspection copy. Never carry forward the old target,
+        # working directory, arguments or other properties of the backup.
+        [IO.File]::Delete($temp)
+        $link=(New-Object -ComObject WScript.Shell).CreateShortcut($temp)
+        $link.TargetPath=Join-Path ([Environment]::GetFolderPath('Windows')) 'explorer.exe'
+        $link.Arguments=$entry
+        $link.IconLocation="$($Context.Executable),0"
+        $link.Description='ChatGPT'
+        $link.Save()
+        $newDigest=Get-LeafLinkDigest (Read-LeafLinkFile $temp)
+        if((Get-LeafLinkType $Context $temp) -cne 'AppsFolder'){throw '无法校验新的商店入口，已停止还原。'}
+      } elseif($recover -or $type -notin 'Store','AppsFolder'){
+        throw '无法核实备份中的原入口，已停止还原。'
+      }
     }
     if($row.Action -ne 'Create'){
       # Stage on the same volume. Never overwrite a file that appeared after confirmation.
@@ -268,13 +310,28 @@ function Invoke-LeafShortcut($Context,$Selection){
       $staged=$true
       if((Get-LeafLinkDigest (Read-LeafLinkFile $hold)) -cne $row.Digest){throw '操作期间快捷方式已改变，已停止操作。'}
     }
-    if($row.Action -ne 'Remove'){[IO.File]::Move($temp,$row.Path)}
+    if($recover){
+      # Keep the complete v1 record byte-for-byte, outside the fixed active
+      # slot. A failed publication must put both the record and link back.
+      $archive=Join-Path $Context.Store ($row.Key+'.original-'+[Guid]::NewGuid().ToString('N')+'.json')
+      Assert-DreamSkinNoReparseComponents $archive
+      Assert-LeafShortcutRecordDigest $row $row.Record
+      [IO.File]::Move($row.Record,$archive)
+      try {
+        Assert-LeafShortcutRecordDigest $row $archive
+        if((Get-LeafLinkDigest (Read-LeafLinkFile $temp)) -cne $newDigest){throw '新的商店入口已改变，已停止还原。'}
+        [IO.File]::Move($temp,$row.Path)
+      } catch {
+        try {[IO.File]::Move($archive,$row.Record)}
+        catch {throw "无法放回管理记录，原备份保留在 $archive"}
+        throw
+      }
+    } elseif($row.Action -ne 'Remove'){[IO.File]::Move($temp,$row.Path)}
     $committed=$true
     if($staged){[IO.File]::Delete($hold)}
+    if($recover){return $archive}
     if(!$install){
-      if((Get-LeafLinkDigest (Read-LeafLinkFile $row.Record 2097152)) -cne $row.RecordDigest){
-        throw '操作期间管理记录已改变，已保留该记录。'
-      }
+      Assert-LeafShortcutRecordDigest $row $row.Record
       [IO.File]::Delete($row.Record)
     }
   } finally {

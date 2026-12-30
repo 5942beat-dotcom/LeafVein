@@ -11,11 +11,20 @@ param(
   [string]$Whispers,
   [string]$CompletionAudio,
   [switch]$OneClick,
-  [string]$Version='0.4.3'
+  [string]$UpdatePublicKey,
+  [string]$Version='0.5.0',
+  [string]$PortraitExpressions,
+  [string]$PortraitJapanese,
+  [string]$PortraitSpeaking,
+  [switch]$VerifyOnly,
+  [switch]$Keep
 )
 $ErrorActionPreference='Stop'
+if($Keep -and !$VerifyOnly){throw '-Keep requires -VerifyOnly'}
 $env:NODE_OPTIONS=''
 $root=Split-Path -Parent $PSScriptRoot
+$coreFiles=& "$PSScriptRoot\use-core.ps1"
+$coreLock=Get-Content -LiteralPath (Join-Path $root 'core.lock') -Raw|ConvertFrom-Json
 $node=(Get-Item -LiteralPath $NodeExe).FullName
 $signature=Get-AuthenticodeSignature -LiteralPath $node
 if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e' -or
@@ -23,14 +32,38 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
   throw 'Use the unmodified Node.js v24.24.0 Windows x64 executable.'
 }
 if($Whispers -and $Edition -eq 'Effects'){throw 'The effects edition cannot contain speech.'}
+if($PortraitExpressions -and $Edition -ne 'Trilingual'){throw 'Portrait expressions require Trilingual.'}
+if($PortraitJapanese -and $Edition -ne 'Trilingual'){throw 'Japanese portrait replies require Trilingual.'}
+if($PortraitSpeaking -and !$PortraitExpressions){throw 'Speaking artwork needs the matching Trilingual portrait expressions.'}
 if($Edition -ne 'Trilingual' -and $CompletionAudio){throw 'Only Trilingual accepts task notifications.'}
 if($Edition -eq 'Trilingual' -and (!$Whispers -or !$Cinema -or !$CompletionAudio)){throw 'Trilingual requires -Cinema, -Whispers and -CompletionAudio.'}
 if($Edition -eq 'Japanese' -and !$Cinema){throw 'The Japanese edition needs both films in -Cinema.'}
 $parsedVersion=$Version -as [semver]
 if(!$parsedVersion -or $parsedVersion.ToString() -cne $Version){throw 'Invalid semantic version.'}
+# Only the two maintained, stable Codex editions use the official update feed.
+# An explicit empty string keeps a local build offline. Tests supply their own pin.
+if (!$PSBoundParameters.ContainsKey('UpdatePublicKey') -and $Edition -ne 'Japanese' -and
+    $Version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+  $UpdatePublicKey=(Get-Item -LiteralPath "$PSScriptRoot\LeafVein.UpdateKey.xml").FullName
+}
 $editionName=@{Effects='';Japanese='-JP';Trilingual='-Voice'}[$Edition]
 $buildName="LeafVein-${Version}${editionName}-win-x64"
+if($VerifyOnly -and !$PSBoundParameters.ContainsKey('Output')){
+  $Output=Join-Path $root 'build\checks'
+}
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
+# Keep a local audition out of the normal four-file distribution directory.
+# The filenames inside the private directory still match the launcher format.
+if ($PortraitJapanese) {
+  $target=Join-Path $target 'LocalPreview'
+  Write-Warning '仅供本机试听的日配已启用。输出到 LocalPreview，不可用于发行清单。'
+}
+if($VerifyOnly){
+  . "$PSScriptRoot\verify-build.ps1"
+  $verification=New-LeafVerification $target
+  $target=$verification.Folder
+  Write-Host "Verification directory: $target"
+}
 $dir=Join-Path $target $buildName
 $zip=$dir+'.zip'
 $exe=$dir+'.exe'
@@ -112,7 +145,7 @@ $manifest=@(
   'engine/assets/safe-css-policy.json','engine/assets/safe-css-validator.mjs',
   'engine/assets/selectors.json','engine/assets/theme-package-validator.mjs','engine/assets/theme-preferences.mjs',
   'engine/scripts/image-metadata.mjs','engine/scripts/injector.mjs','engine/scripts/print.mjs','engine/scripts/rl09-limits.mjs',
-  'engine/scripts/opening.mjs','engine/scripts/shortcuts.mjs',
+  'engine/scripts/opening.mjs','engine/scripts/desktop-actions.mjs','engine/scripts/first-run.mjs','engine/scripts/shortcuts.mjs',
   'engine/LocationDialog.ps1','engine/scripts/location.mjs',
   'studio/leaf-fit.css','studio/leaf-entry.css','studio/leaf-usage.css','studio/leaf-intro.js','studio/leaf-usage.js',
   'studio/layout-ui.js','studio/layout-model.js','studio/layout-png.cjs','studio/layout.js','studio/layout.css',
@@ -121,12 +154,15 @@ $manifest=@(
   'themes/theme.json','themes/light/theme.css','themes/light/codex-theme.txt',
   'themes/dark/theme.css','themes/dark/codex-theme.txt'
 )
-$manifest+='engine/scripts/workspace-entry.mjs'
+$manifest+=@('engine/scripts/preference-transfer.mjs','engine/scripts/desktop-pipe.mjs','engine/scripts/preference-watch.mjs','engine/scripts/opening-exchange.mjs',
+  'engine/scripts/workspace-entry.mjs','engine/scripts/preferences.mjs',
+  'engine/scripts/watch-bootstrap.cjs','engine/scripts/workspace-control.mjs','engine/scripts/workspace-surface.mjs')
 $editionDocs=@('README.md','SECURITY.md','THIRD_PARTY_NOTICES.md','快速开始.txt','docs/guide.md')
 $overlay=@()
 if($Edition -ne 'Japanese'){
   $overlay+=$editionDocs
-  $manifest+=@('docs/welcome-light.png','docs/welcome-dark.png')
+  $manifest+=@('docs/welcome-light.png','docs/welcome-dark.png','docs/welcome-preferences.png')
+  if($Edition -eq 'Effects'){$overlay+='docs/welcome-preferences.png'}
   $manifest+=if($Edition -eq 'Trilingual'){'docs/first-voice.png'}else{'docs/first-effects.png'}
 }
 if($Edition -eq 'Trilingual'){
@@ -152,9 +188,18 @@ function Copy-LeafFile([string]$Source,[string]$Relative) {
 }
 foreach($file in $manifest){
   $base=if($file -in $overlay){Join-Path $root "editions/$Edition"}else{$root}
-  if($file -eq 'Start.cmd'){$base=$PSScriptRoot}
-  Copy-LeafFile (Join-Path $base $file) $file
+  if($file -in 'Start.cmd','Settings.cmd','Apply.cmd','Default.cmd','Restore.cmd','Check.cmd','Shortcut.cmd'){$base=$PSScriptRoot}
+  $key=if($file -in $overlay){"editions/$Edition/$file"}else{$file}
+  if($coreFiles.Contains($key)){
+    $path=Join-Path $dir $file
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+    [IO.File]::WriteAllBytes($path,$coreFiles[$key])
+  }else{Copy-LeafFile (Join-Path $base $file) $file}
 }
+$metadata=[ordered]@{schema=1;host='codex';version=$Version;edition=$(if($Edition -eq 'Trilingual'){'voice'}elseif($Edition -eq 'Japanese'){'japanese'}else{'effects'});architecture='x64';
+  core=$coreLock;cinema=($films.Count -gt 0);taskAudio=[bool]$CompletionAudio;localOnly=[bool]$PortraitJapanese}
+[IO.File]::WriteAllText((Join-Path $dir 'LeafVein.build.json'),($metadata|ConvertTo-Json -Depth 5 -Compress),[Text.UTF8Encoding]::new($false))
+$manifest+='LeafVein.build.json'
 foreach($file in ($alerts.Keys | Sort-Object)){
   Copy-LeafFile $alerts[$file] $file
   $manifest+=$file
@@ -166,6 +211,9 @@ $manifest+='engine/LeafVein.Tray.exe'
 $takes=if($Whispers){(Get-Item -LiteralPath $Whispers).FullName}else{'--captions'}
 $options=@()
 if($Edition -eq 'Trilingual'){$options+='--trilingual'}
+if($PortraitExpressions){$options+=(Get-Item -LiteralPath $PortraitExpressions).FullName}
+if($PortraitJapanese){$options+=@('--portrait-ja',(Get-Item -LiteralPath $PortraitJapanese).FullName)}
+if($PortraitSpeaking){$options+=@('--speaking-art',(Get-Item -LiteralPath $PortraitSpeaking).FullName)}
 & $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes @options
 if($LASTEXITCODE){throw 'Could not package the in-app reminders.'}
 if($films.Count){
@@ -187,13 +235,17 @@ if($LASTEXITCODE){throw 'Studio build failed.'}
 $index=Join-Path $target 'Studio.html'
 [IO.File]::Copy((Join-Path $dir 'Studio.html'),$index,$false)
 $manifest+=@('runtime/node.exe','themes/background.png','themes/dark/background.png','Studio.html')
-& (Join-Path $PSScriptRoot 'build-launcher.ps1') -Version $parsedVersion -Folder $dir -Files $manifest
+& (Join-Path $PSScriptRoot 'build-launcher.ps1') -Version $parsedVersion -UpdatePublicKey $UpdatePublicKey -Folder $dir -Files $manifest
 $manifest+='LeafVein.exe'
 # Write one directory, forward-slash paths and a fixed timestamp on every host.
 $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
 try {
   foreach($entry in $manifest){
-    $item=$archive.CreateEntry("$buildName/$entry",[IO.Compression.CompressionLevel]::Optimal)
+    # The published films are already compressed. Store them verbatim so
+    # the first launch need not inflate them before verifying the files.
+    $level=if($entry -like 'cinema/*.mp4'){[IO.Compression.CompressionLevel]::NoCompression}
+           else{[IO.Compression.CompressionLevel]::Optimal}
+    $item=$archive.CreateEntry("$buildName/$entry",$level)
     $item.LastWriteTime=[DateTimeOffset]::new(2026,12,24,0,0,0,[TimeSpan]::Zero)
     $sourceStream=[IO.File]::OpenRead((Join-Path $dir $entry))
     try {
@@ -204,7 +256,7 @@ try {
 } finally { $archive.Dispose() }
 $artifacts=@($zip,$index)
 if($OneClick){
-  & (Join-Path $PSScriptRoot 'build-launcher.ps1') -Version $parsedVersion -Zip $zip
+  & (Join-Path $PSScriptRoot 'build-launcher.ps1') -Version $parsedVersion -UpdatePublicKey $UpdatePublicKey -Zip $zip
   $artifacts+=$exe
 }
 $hashes=foreach($file in $artifacts){
@@ -213,4 +265,8 @@ $hashes=foreach($file in $artifacts){
   (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+[IO.Path]::GetFileName($file)
 }
 [IO.File]::WriteAllText((Join-Path $target 'SHA256SUMS'),($hashes -join [char]10)+[char]10)
-$hashes
+if($VerifyOnly){
+  Complete-LeafVerification -Run $verification -Name $buildName -Manifest $manifest -Checksums $hashes -OneClick:$OneClick -Keep:$Keep
+}else{
+  $hashes
+}

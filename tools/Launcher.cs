@@ -1,11 +1,14 @@
 // Windows x64 portable package verification and WPF dialogs. The standard
 // path uses Desktop.ps1. A blocked script can offer native workspace mode.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -52,7 +55,7 @@ namespace LeafVein {
         static void Verify(string folder, Dictionary<string,string> files) {
             var dirs = new Stack<string>();
             dirs.Push(folder);
-            int seen = 0;
+            var paths = new List<string>(files.Count);
             while (dirs.Count > 0) {
                 foreach (var file in Directory.EnumerateFileSystemEntries(dirs.Pop())) {
                     if (file.Length > 245) throw new IOException("程序目录过长。\n" + ZipHelp);
@@ -64,17 +67,36 @@ namespace LeafVein {
                     // The outer EXE still verifies it against the embedded ZIP index.
                     if (Portable && String.Equals(file, Self.Location, StringComparison.OrdinalIgnoreCase)) continue;
                     var name = file.Substring(folder.Length + 1).Replace('\\', '/');
-                    string expected;
-                    if (!files.TryGetValue(name, out expected))
+                    if (!files.ContainsKey(name))
                         throw new InvalidDataException("发现额外文件：" + name);
-                    using (var input = File.OpenRead(file)) {
-                        if (Digest(input) != expected)
-                            throw new InvalidDataException("文件已更改：" + name);
-                    }
-                    ++seen;
+                    paths.Add(file);
                 }
             }
-            if (seen != files.Count) throw new InvalidDataException("本地文件不完整。");
+            if (paths.Count != files.Count) throw new InvalidDataException("本地文件不完整。");
+
+            // Length orders work only. Reopen and hash every file on every
+            // launch. A dynamic queue keeps large films on separate workers.
+            var queue = paths.Select((file,index) => new { File=file, Index=index })
+                .OrderByDescending(item => new FileInfo(item.File).Length).ToArray();
+            var errors = new Exception[queue.Length];
+            var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Environment.ProcessorCount) };
+            Parallel.ForEach(Partitioner.Create(queue, true), options, item => {
+                try {
+                    // The tree could have changed since enumeration.
+                    CheckPath(item.File);
+                    var name = item.File.Substring(folder.Length + 1).Replace('\\', '/');
+                    using (var input = File.OpenRead(item.File)) {
+                        if (Digest(input) != files[name])
+                            throw new InvalidDataException("文件已更改：" + name);
+                    }
+                } catch (Exception error) {
+                    errors[item.Index] = error;
+                }
+            });
+            // Preserve the original exception and a stable, path-specific
+            // diagnosis even when multiple files failed in different workers.
+            foreach (var error in errors)
+                if (error != null) ExceptionDispatchInfo.Capture(error).Throw();
         }
 
         // The local root is passed by the caller, never read from a command
@@ -104,7 +126,14 @@ namespace LeafVein {
                 return folder;
             }
             var parent = Path.Combine(local, "LeafVein", "packages");
-            var destination = Path.Combine(parent, package);
+            // One desktop entry owns one update chain. Two identical downloads in
+            // different locations must not compete for the same inner launcher.
+            // Keep the existing path budget; this selects a cache, not trust.
+            // Verify() still checks every file against the embedded manifest.
+            string cache;
+            using (var identity = new MemoryStream(Encoding.UTF8.GetBytes(package + "\n" + Self.Location.ToUpperInvariant())))
+                cache = package.Substring(0, package.Length - 12) + Digest(identity).Substring(0, 12);
+            var destination = Path.Combine(parent, cache);
             CheckPath(destination);
             if (Directory.Exists(destination)) {
                 try { Verify(destination, files); }
@@ -159,15 +188,22 @@ namespace LeafVein {
             }
         }
 
-        internal static ProcessStartInfo StartInfo(string folder) {
-            var ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            var info = new ProcessStartInfo(ps, "-NoLogo -NoProfile -STA -File \"" + Path.Combine(folder, @"engine\Desktop.ps1") + "\"");
-            info.UseShellExecute = false;
-            info.CreateNoWindow = true;
-            info.WorkingDirectory = folder;
-            info.EnvironmentVariables.Remove("PSModulePath");
-            info.EnvironmentVariables.Remove("NODE_OPTIONS");
-            return info;
+        internal static string Command(string[] args) {
+            if (args.Length==0) return "Open";
+            if (args.Length==1 && args[0]=="--settings") return "Settings";
+            if (args.Length==1 && args[0]=="--diagnostics") return "Diagnostics";
+            if (args.Length==1 && args[0]=="--updates") return "Updates";
+            if (args.Length==1 && args[0]=="--check") return "Check";
+            if (args.Length==1 && args[0]=="--restore") return "Pause";
+            if (args.Length==1 && args[0]=="--apply") return "Apply";
+            if (args.Length==1 && args[0]=="--default") return "Default";
+            if (args.Length==1 && args[0]=="--shortcuts") return "Shortcuts";
+            if (args.Length==1 && args[0]=="--migration") return "Migration";
+            if (args.Length==2 && System.Text.RegularExpressions.Regex.IsMatch(args[1],@"\A[1-9][0-9]{0,9}-[1-9][0-9]{0,18}\z")) {
+                if (args[0]=="--wake-owner") return "Wake";
+                if (args[0]=="--restore-owner") return "Restore";
+            }
+            throw new InvalidDataException("不支持的叶脉启动参数。请使用原来的入口。");
         }
 
         static string NormalizeForPolicyCheck(string stderr) {
@@ -287,7 +323,7 @@ namespace LeafVein {
         }
 
         // Before verification, even the dialog template must come from the EXE.
-        static Window NewWindow(string heading, bool preparing, bool dark) {
+        internal static Window NewWindow(string heading, bool preparing, bool dark) {
             Window window;
             using (var stream = Self.GetManifestResourceStream("LeafVein.Rhine.xaml")) {
                 window = (Window)XamlReader.Load(stream);
@@ -387,73 +423,40 @@ namespace LeafVein {
             finally { timer.Stop(); }
         }
 
-        internal static string PrepareWithProgress(string local) {
+        internal static string PrepareWithProgress(string local, Action<string> cancelled=null) {
             int progress = -1;
             var task = Task.Run(() => Prepare(local, n => Interlocked.Exchange(ref progress, n)));
             bool open = ((IAsyncResult)task).AsyncWaitHandle.WaitOne(350) ||
                 WaitForPreparation(Preparation(false), task, () => Volatile.Read(ref progress));
             // Even on cancellation, finish atomic extraction before releasing the gate.
             var result = task.GetAwaiter().GetResult();
+            if (!open && cancelled!=null) cancelled(result);
             return open ? result : null;
         }
 
         [STAThread]
-        static int Main() {
-            return Run(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        static int Main(string[] args) {
+            return DesktopHost.Run(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),args);
         }
 
-        internal static int Run(string local) {
-            bool owner;
-            using (var gate = new Mutex(true, @"Local\LeafVein.Package.Open", out owner)) {
-                if (!owner) {
-                    Notice("叶脉正在打开", "请稍等，无需再次双击。\n按 Alt + Tab 可切回启动提示或 ChatGPT 窗口。", false).ShowDialog();
-                    return 1;
-                }
-                try {
-                    var dir = PrepareWithProgress(local);
-                    if (dir == null) return 0;
-                    var info = StartInfo(dir);
-                    info.RedirectStandardError = true;
-                    var errLock = new object();
-                    var errStream = new MemoryStream(1024);
-                    using (var proc = new Process { StartInfo = info }) {
-                        proc.Start();
-                        var source = proc.StandardError.BaseStream;
-                        var errTask = Task.Run(() => {
-                            try {
-                                var buffer = new byte[512];
-                                int read;
-                                while ((read = source.Read(buffer, 0, buffer.Length)) > 0) {
-                                    lock (errLock) {
-                                        int room = 8192 - (int)errStream.Length;
-                                        if (room > 0) errStream.Write(buffer, 0, Math.Min(read, room));
-                                    }
-                                }
-                            } catch (IOException) {
-                            } catch (ObjectDisposedException) {}
-                        });
-                        proc.WaitForExit();
-                        if (proc.ExitCode == 0) return 0;
-                        if (proc.ExitCode == 2) return 1; // Desktop.ps1 already displayed a diagnosis
-                        errTask.Wait(1500);
-                        byte[] errBytes;
-                        lock (errLock) { errBytes = errStream.ToArray(); }
-                        var details = DecodeStderr(errBytes);
-                        if (IsScriptPolicyFailure(details)) {
-                            try {
-                                WorkspaceEntry.OpenLimited(dir, local);
-                            } catch (Exception failure) {
-                                throw new IOException("Windows 已限制启动脚本，兼容启动未完成。\n\n" + failure.Message);
-                            }
-                            return 0;
-                        }
-                        throw new IOException(DiagnoseLaunchFailure(proc.ExitCode, details, dir));
+        internal static int RunWithGate(string name, Action<string,string> notify, Func<int> launch) {
+            try {
+                using (var gate = new Mutex(false, name)) {
+                    // Other handles can outlive the launch that owned the mutex.
+                    bool acquired;
+                    try { acquired = gate.WaitOne(0); }
+                    catch (AbandonedMutexException) { acquired = true; }
+                    if (acquired) {
+                        try { return launch(); }
+                        finally { gate.ReleaseMutex(); }
                     }
-                } catch (Exception ex) {
-                    Notice("叶脉启动未完成", ex.Message, false).ShowDialog();
-                    return 1;
                 }
+            } catch (Exception ex) {
+                notify("叶脉启动未完成", ex.Message);
+                return 1;
             }
+            notify("叶脉正在打开", "请稍等，无需再次双击。\n按 Alt + Tab 可切回启动提示或 ChatGPT 窗口。");
+            return 1;
         }
     }
 }

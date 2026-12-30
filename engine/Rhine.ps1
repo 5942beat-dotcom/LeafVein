@@ -66,6 +66,7 @@ function New-LeafDialog {
     if($_.LeftButton -eq 'Pressed'){[Windows.Window]::GetWindow($this).DragMove()}
   })
   $form.Add_PreviewKeyDown({
+    if([Windows.Input.Keyboard]::FocusedElement -is [Windows.Controls.Slider] -and $_.Key -in @([Windows.Input.Key]::PageUp,[Windows.Input.Key]::PageDown)){return}
     if($_.Key -eq 'Escape'){$_.Handled=$true;$this.Close()}
     elseif($_.Key -eq 'PageDown'){$this.FindName('Scroller').PageDown();$_.Handled=$true}
     elseif($_.Key -eq 'PageUp'){$this.FindName('Scroller').PageUp();$_.Handled=$true}

@@ -110,7 +110,13 @@ foreach($test in 'Open','Isolated','Cancel','Escape','Close','Both','Meter','Sho
         'Cancel' {Invoke-Click $this.FindName('Secondary')}
         'Escape' {Send-Escape $this}
         'Close'  {Invoke-Click $this.FindName('CloseButton')}
-        default  {Invoke-Click $this.FindName('Primary')}
+        default  {
+          if($action -eq 'Open'){
+            $this.FindName('Primary').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+            Assert-Welcome ($this.FindName('Preferences').IsVisible -and $null -eq (Read-LeafWelcomeChoice $this)) 'first page never commits'
+          }
+          Invoke-Click $this.FindName('Primary')
+        }
       }
     }catch{$this.Tag=$_.Exception.Message;$this.Close()}
   })

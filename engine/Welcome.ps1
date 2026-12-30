@@ -1,5 +1,27 @@
 ﻿. (Join-Path $PSScriptRoot 'Rhine.ps1')
 
+function Get-LeafFirstRunType {
+  $root=Split-Path -Parent $PSScriptRoot
+  $exe=Join-Path $root 'LeafVein.exe'
+  if([IO.File]::Exists($exe)){
+    Assert-DreamSkinNoReparseComponents $exe
+    return [Reflection.Assembly]::LoadFile($exe).GetType('LeafVein.FirstRun',$true)
+  }
+  # A source checkout has neither the bundled launcher nor the cinema assets.
+  $source=Join-Path $root 'tools\FirstRun.cs'
+  if(![IO.File]::Exists($source) -or [IO.File]::Exists((Join-Path $root 'runtime\node.exe'))){
+    throw '未找到叶脉启动器，请重新解压完整包。'
+  }
+  if(!('LeafVein.FirstRun' -as [type])){
+    Add-Type -AssemblyName UIAutomationTypes
+    $refs=@('System.dll','System.Core.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Windows.Forms.dll','System.Drawing.dll',
+      [Windows.Window].Assembly.Location,[Windows.Media.Brush].Assembly.Location,[Windows.Rect].Assembly.Location,
+      [Windows.Automation.AutomationElementIdentifiers].Assembly.Location)
+    Add-Type -TypeDefinition ([IO.File]::ReadAllText($source)) -ReferencedAssemblies $refs
+  }
+  return [LeafVein.FirstRun]
+}
+
 function New-LeafWelcomeForm {
   param([string]$Action,[bool]$MeterEnabled,[ValidateSet('Workspace','Isolated')][string]$Mode='Workspace',[bool]$Dark)
   $settings=$Action -eq 'Settings'
@@ -97,7 +119,12 @@ function New-LeafWelcomeForm {
   if($settings){$hint.Text='保存后，下次启动叶脉时生效。'}else{Enable-LeafLaunchHelp $form}
   $accept=$form.FindName('Primary')
   $accept.IsDefault=$true
-  $accept.Add_Click({[Windows.Window]::GetWindow($this).DialogResult=$true})
+  if($Action -in 'Open','Settings'){
+    $wizard=Get-LeafFirstRunType
+    $wizard::Attach($form,$Action)
+  }else{
+    $accept.Add_Click({[Windows.Window]::GetWindow($this).DialogResult=$true})
+  }
   [Windows.Input.FocusManager]::SetFocusedElement($form,$form.FindName($Mode))
   return $form
 }
@@ -111,6 +138,8 @@ function Read-LeafWelcomeChoice($Form){
     Mode=if($workspace){'Workspace'}else{'Isolated'}
     Meter=if($Form.FindName('Meter').IsChecked){'On'}else{'Off'}
     Shortcut=[bool]($shortcut -and $shortcut.IsChecked)
+    Preferences=$Form.FindName('FirstRun').Selection
+    OpenAfterSetup=[bool]$Form.FindName('FirstRun').OpenAfterSetup
   }
 }
 

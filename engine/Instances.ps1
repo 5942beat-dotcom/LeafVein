@@ -7,7 +7,7 @@ function Test-LeafLaunchCommand([string]$CommandLine,[string[]]$Tokens){
     $escaped=[regex]::Escape($value)
     if($value -match '\s'){'"'+$escaped+'"'}else{'(?:"'+$escaped+'"|'+$escaped+')'}
   }
-  return $CommandLine -imatch ('\A'+($pattern -join '[ \t]+')+'\z')
+  return $CommandLine -imatch ('\A'+($pattern -join '[ \t]+')+'[ \t]*\z')
 }
 
 function Get-LeafAppRole([string]$CommandLine){
@@ -65,27 +65,41 @@ function Get-LeafAppRoots($Codex){
     if($null -eq $sessionId -or $sessionId -lt 0){throw 'Session unavailable'}
     $filter="Name = 'ChatGPT.exe' AND SessionId = $sessionId"
     $fields='ProcessId','CreationDate','ExecutablePath','CommandLine','ParentProcessId','SessionId'
-    $rows=@(Get-CimInstance -ClassName Win32_Process -Filter $filter -Property $fields -ErrorAction Stop)
   }catch{
     throw "无法读取当前会话中的 ChatGPT 进程。$hint"
   }
 
-  # Validate the entire snapshot before exposing any original CIM objects.
-  # Never fall back to a second lookup by a potentially recycled PID.
-  $roots=@(foreach($row in $rows){
-    $role=Get-LeafAppRole $row.CommandLine
-    if($role -eq 'Child'){continue}
-    if($role -ne 'Root'){throw "无法识别 ChatGPT 进程的命令行。$hint"}
-    if([string]::IsNullOrWhiteSpace($row.ExecutablePath) -or $row.ProcessId -le 0 -or
-       $row.CreationDate -isnot [datetime] -or $null -eq $row.ParentProcessId -or $row.SessionId -ne $sessionId){
-      throw "无法读取 ChatGPT 主实例的完整身份。$hint"
+  # WMI can briefly see an initializing or exiting Electron process without
+  # its command line. Discard that entire snapshot, never skip the unknown
+  # process or infer its identity from a parent PID. Invalid nonblank rows
+  # and provider failures still refuse immediately.
+  for($attempt=0; ;$attempt++){
+    try {
+      $rows=@(Get-CimInstance -ClassName Win32_Process -Filter $filter -Property $fields -ErrorAction Stop)
+    }catch{
+      throw "无法读取当前会话中的 ChatGPT 进程。$hint"
     }
-    if(!(Test-DreamSkinPathEqual -Left $row.ExecutablePath -Right $Codex.Executable)){
-      throw "ChatGPT 主实例与已核验的商店路径不符。$hint"
-    }
-    $row
-  })
-  $roots
+    $pending=$false
+    # Validate the entire snapshot before exposing any original CIM objects.
+    # Never fall back to a second lookup by a potentially recycled PID.
+    $roots=@(foreach($row in $rows){
+      if([string]::IsNullOrWhiteSpace($row.CommandLine)){$pending=$true;continue}
+      $role=Get-LeafAppRole $row.CommandLine
+      if($role -eq 'Child'){continue}
+      if($role -ne 'Root'){throw "无法识别 ChatGPT 进程的命令行。$hint"}
+      if([string]::IsNullOrWhiteSpace($row.ExecutablePath) -or $row.ProcessId -le 0 -or
+         $row.CreationDate -isnot [datetime] -or $null -eq $row.ParentProcessId -or $row.SessionId -ne $sessionId){
+        throw "无法读取 ChatGPT 主实例的完整身份。$hint"
+      }
+      if(!(Test-DreamSkinPathEqual -Left $row.ExecutablePath -Right $Codex.Executable)){
+        throw "ChatGPT 主实例与已核验的商店路径不符。$hint"
+      }
+      $row
+    })
+    if(!$pending){return $roots}
+    if($attempt -ge 8){throw "无法识别 ChatGPT 进程的命令行。$hint"}
+    Start-Sleep -Milliseconds 200
+  }
 }
 
 function Assert-LeafSingleInstance($Codex,$Expected=$null){

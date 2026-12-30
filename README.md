@@ -1,119 +1,104 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/5942beat-dotcom/LeafVein/v0.4.3/docs/cover-light.png" width="100%" alt="叶脉 LeafVein · 缪尔赛思与莱茵生命，Windows 版 Codex 桌面主题">
+  <img src="docs/cover-light.png" width="100%" alt="叶脉 LeafVein · 缪尔赛思与莱茵生命，Windows 版 Codex 桌面主题">
 </p>
 
 <p align="center">
-  <strong>叶脉 · Codex · 0.4.3</strong><br>
-  修复问题卡透字、商店版识别异常和额度查询导致的启动中断。<br>
-  三语版支持中文、日语和英语，默认日配。纯音效版保留环境声、提示音和字幕。
+  <strong>叶脉 · Codex · 0.5.0</strong><br>
+  分场景配音、随机问候、快捷方式唤回与应用内更新<br>
+  Windows x64　·　需要支持 Codex 的微软商店版 ChatGPT
 </p>
 
 <p align="center">
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3-Voice-win-x64.exe"><img src="docs/voice.svg" width="154" alt="下载三语版 EXE"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3-win-x64.exe"><img src="docs/download.svg" width="154" alt="下载纯音效版 EXE"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/Studio.html"><img src="docs/workbench.svg" width="134" alt="下载离线工坊 Studio.html"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-Voice-win-x64.exe"><img src="docs/voice.svg" width="154" alt="下载三语版 EXE"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-win-x64.exe"><img src="docs/download.svg" width="154" alt="下载纯音效版 EXE"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/Studio.html"><img src="docs/workbench.svg" width="134" alt="下载离线工坊 Studio.html"></a>
 </p>
 
 <p align="center">
-  <strong>Windows x64</strong>　<a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.3">版本说明</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/SHA256SUMS">校验值</a><br>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3-Voice-win-x64.zip">三语版 ZIP</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3-win-x64.zip">纯音效版 ZIP</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#从旧版升级或切换版本">旧版升级</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#核对下载文件">文件校验</a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.0">版本说明</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/SHA256SUMS">SHA-256 校验值</a> · <a href="docs/guide.md#核对下载文件">怎么核对</a><br>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-Voice-win-x64.zip">三语版 ZIP</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-win-x64.zip">纯音效版 ZIP</a> · <a href="docs/guide.md#从旧版升级或切换版本">旧版升级与恢复</a>
 </p>
 
-**更新到 0.4.3**　问题、审批和连接卡片现在能遮住后面的对话。商店版 ChatGPT 主包身份验证失败时会提示具体检查项。额度查询组件无法读取或未通过验证时，本次跳过查询，继续打开工作区。请用新 EXE 或解压后的 `Start.cmd` 启动，旧快捷方式仍会打开旧版。
+**叶脉 LeafVein** 是给 Windows 版 Codex 做的《明日方舟》莱茵生命同人主题。左边放额度和计时，右边是缪尔赛思的档案。中间嘛，当然要留给博士写代码啦。
 
-[许可范围](#许可与致谢) · [第三方及素材声明](THIRD_PARTY_NOTICES.md)
+[第二期正片](https://www.bilibili.com/video/BV19oSEzSEVA/) · [第一期](https://www.bilibili.com/video/BV1SsS8z3E7o/) · [使用指南](docs/guide.md) · [反馈问题](https://github.com/5942beat-dotcom/LeafVein/issues) · [许可范围](#许可与致谢)
 
-**叶脉 LeafVein** 是为 Windows 版 Codex 制作的《明日方舟》莱茵生命同人主题。左边是双环、额度和计时，右边是缪尔赛思的档案。中间嘛，当然要留给博士写代码啦。
+## 从 0.4.3 升到 0.5.0
 
-[第二期正片](https://www.bilibili.com/video/BV19oSEzSEVA/) · [第一期](https://www.bilibili.com/video/BV1SsS8z3E7o/) · [使用指南](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md) · [反馈问题](https://github.com/5942beat-dotcom/LeafVein/issues)
+1. **保留旧版，下载新版。** 选与原来相同的版型。三语版的文件名带 `-Voice-`。保留旧 EXE、程序目录和个人资料，ZIP 请在新目录完整解压。
+2. **保存工作，从托盘退出 ChatGPT。** 点窗口的 × 可能只会把窗口收起来。
+3. **第一次直接打开新文件。** 双击 0.5.0 的 EXE，或运行新目录中的 `Start.cmd`。需要选择时，沿用之前的「原版工作区」或「独立窗口」。
+4. **核对快捷方式。** 看到「迁移旧版入口」后，勾选要沿用的项目，核对新目标，再点「确认迁移」。叶脉会先备份。没有列出的自建或改动过的入口，请先用新文件启动。
 
-## 先挑一个版本
+**这次需要手动下载。** 从 0.5.0 起，后续有新版时可以在应用内确认下载。默认下次启动生效，也可先保存工作再选「立即重启」。不需要自己配置密钥。
 
-- **[下载三语版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3-Voice-win-x64.exe)**　中文、日语、英语随时切换。开屏有两句问候，休息时有八段邀约，还能在任务完成或等你审批时叫你一声。
-- **[下载纯音效版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3-win-x64.exe)**　开屏保留水滴、玻璃泛音和环境声，休息时安静地显示字幕，没有人声。
-- **[只用离线工坊](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/Studio.html)**　用 Edge 或 Chrome 打开，试排版、换立绘、导出壁纸。两份 Windows 包里也都有工坊。
+| 右下角双环 | 更新旧版快捷方式 | 检查后续更新 |
+| --- | --- | --- |
+| 三语版 | 工具 → 更新旧版快捷方式 | 工具 → 检查更新 |
+| 纯音效版 | 向下滚动 → 更新旧版快捷方式 | 向下滚动 → 检查更新 |
 
-**只下载一份就好。** 三语版文件名带 `-Voice-`。同版 EXE 和 ZIP 内容相同，都有 6 秒与 14 秒的 4K 开屏、暖白和石墨壁纸。首次默认浅色，已有外观选择会保留。
+![叶脉 0.5.0 暖白工作区。左侧是示例额度，首屏问候在上，输入框在底部。](docs/workspace.png)
 
-## 怎么把我带回桌面？
+<p align="center"><sub>三语版隔离演示 · 会话、项目与额度均为示例 · <a href="docs/workspace-dark.png">石墨色工作区</a></sub></p>
 
-1. 装好[支持 Codex 的微软商店版 ChatGPT](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#开始之前)。等任务完成，保存工作，在任务栏右下角右键 ChatGPT 图标，选 **退出**。点窗口的 × 可能只会收起窗口。
-2. 双击刚下载的 **EXE**。如果下载的是 ZIP，先右键 **全部解压**，再双击文件夹里的 `Start.cmd`。
-3. 首次启动保留 **原版工作区（推荐）**，点 **确定并打开**。选过模式的电脑可能会直接进入工作区。看见对话栏右下角的双环，叶脉就打开了。
+## 第一次用，选哪一份？
 
-从旧版升级，请使用新 EXE 或把 ZIP 解压到新文件夹。旧快捷方式仍指向旧版，首次验证请直接打开新版。
+- **[三语版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-Voice-win-x64.exe)**　中、日、英三种配音。开屏、点击立绘、休息、任务完成和等待审批可以分别选语言，初次默认日配。
+- **[纯音效版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-win-x64.exe)**　短片有水滴、玻璃泛音与环境声，休息提醒只显示字幕，没有角色语音。
+- **[离线工坊](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/Studio.html)**　只想做壁纸，可以单独下载，用 Edge 或 Chrome 打开。两份 Windows 包里也有工坊。
+
+同一版的 EXE 和 ZIP 选一个就够了。想把更新后的程序随文件夹带走，选 ZIP。两版都带 6 秒与 14 秒的 4K 开屏、暖白和石墨壁纸，初次使用默认浅色。
+
+装好[兼容的商店版 ChatGPT](docs/guide.md#开始之前)，保存工作，从系统托盘完整退出 ChatGPT。双击下载的 EXE，或把 ZIP 全部解压后打开 `Start.cmd`。新用户可以保留 **原版工作区（推荐）**，点 **下一步** 选开屏和偏好，再点 **确定并打开**。已选过启动方式时可能直接进入工作区。
+
+<p align="center"><img src="docs/welcome-light.png" width="465" alt="欢迎窗，查询额度和新建桌面快捷方式都可不选"></p>
+
+**两个勾都可以留空。**「查询剩余额度」读取本机 Codex CLI 当前账号，可能与窗口账号不同。「新建桌面快捷方式」会另建「ChatGPT · 叶脉」。要重新选择启动方式，完整退出后打开[程序目录](docs/guide.md#找到程序文件)里的 `Settings.cmd`。
+
+> 只在可信的个人电脑使用。原版工作区沿用官方客户端资料与托盘。独立窗口有独立资料，可能需要重新登录。本机其他程序可能通过 `127.0.0.1:9437` 操作独立窗口，请勿转发该端口。[启动方式](docs/guide.md#选择启动模式) · [安全与隐私](SECURITY.md)
+
+## 这次重构，打开后能看到什么？
+
+**把窗口关了，刚才那句话还没写完。** 如果 ChatGPT 仍在托盘，双击原来的叶脉快捷方式可以唤回原窗口。原版工作区的托盘唤回目前适配 Codex Desktop `26.1218.102019`。若客户端版本不同或无法确定原窗口，请从 ChatGPT 托盘打开。[托盘与退出](docs/guide.md#任务栏和系统托盘)
+
+**开屏用日语，任务完成用中文，审批用英语。** 在三语版点 **双环 → 声音**，分别选开屏和日常配音。展开 **按场景设置**，点小三角可以试听。选语言不会自动打开声音。任务与审批提醒默认关闭，启用后，完成提醒默认要求在后台且任务满 15 秒。[分场景配音](docs/guide.md#切换配音) · [开屏动效](docs/guide.md#选择开屏动效) · [任务与审批](docs/guide.md#任务完成和审批提醒)
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/5942beat-dotcom/LeafVein/v0.4.3/docs/welcome-light.png" width="480" alt="首次打开叶脉，原版工作区已选中，两项可选功能均未勾选">
+  <img src="docs/first-voice.png" width="340" alt="三语版声音页，开屏拨到日配，完成用中配，审批用英配">
+  <img src="docs/tools-050.png" width="340" alt="三语版工具页，有快捷方式、偏好复制、检查更新和诊断">
 </p>
 
-**欢迎窗的两个勾都可以留空。** 「查询剩余额度」使用本机 Codex CLI 当前账号，可能与窗口账号不同。「新建桌面快捷方式」会另建「ChatGPT · 叶脉」，保留原来的入口。要改选项，完整退出后打开[程序目录](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#找到程序文件)里的 `Settings.cmd`。
+**点一下缪缪。** 三语版使用内置壁纸时，单击右侧的立绘可以听一句悄悄话。10 秒内点中三次会触发彩蛋。之后慢慢看，每两下换一句。公开版的连点彩蛋只显示字幕。[立绘互动](docs/guide.md#轻点缪缪) · [休息提醒](docs/guide.md#缪缪的悄悄话)
 
-> 只在可信的个人电脑上使用。原版工作区沿用官方客户端资料与托盘。另选 **独立窗口** 时可能需要重新登录，旧工作区也未必可用。本机其他程序可能通过 `127.0.0.1:9437` 操作独立窗口，请勿转发该端口。[启动方式](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#选择启动模式) · [安全与隐私](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/SECURITY.md)
+**见面时换一句问候。** 点新聊天页的问候文字，可按时段、节日或节气随机，也能自己写、固定一句或隐藏。输入框仍在下方。[首屏问候](docs/guide.md#首屏问候)
 
-![叶脉浅色工作区，左侧为示例数据，右侧是缪尔赛思与折伞。](docs/workspace.png)
+**左上角的额度有三种样式。** 允许查询后，把鼠标移到额度上，就能切换分格环、连续环或原版条形。也可以在双环里选。环心优先显示 5 小时剩余，缺少该周期时显示每周剩余。两项都没拿到时显示「—」。[查看额度](docs/guide.md#查看额度) · [输出速度](docs/guide.md#查看输出速度)
 
-<p align="center"><sub>暖白工作区 · 演示数据 · <a href="docs/workspace-dark.png">看看关灯以后的温室</a></sub></p>
+**叶脉和晨露共用一套核心，各自保存设置。** 两端都支持偏好复制时，打开「向晨露复制偏好」，选好目标和要带过去的设置。接收端确认后才会生效，没开时留到下次打开。账号、对话、位置、文件和查询授权各自保留。使用叶脉不需要安装晨露。
 
-## 博士，先听哪一声？
-
-三语版点 **右下角双环 → 提醒开屏 → 配音语言**，选 **中配、日配或英配**。初次默认日配。点「缪缪的悄悄话」旁的 **试听**，现在就能听到，不用等五十分钟。
-
-**开屏声音、休息提醒和任务完成提醒初次都关着。** 选好语言后，想用哪项就打开哪项。
-
-- **开屏问候**　选 6 秒或 14 秒《晨露》，打开「播放声音」。下次完整启动时播放，按 <kbd>Esc</kbd> 可以跳过。纯音效版从 **双环 → 开屏动效** 进入。[试播开屏](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#选择开屏动效)
-- **休息邀约**　打开「缪缪的悄悄话」，默认每 50 分钟一次。想知道还要等多久，可以单独打开「显示前台计时」。忙的时候设免打扰时段，或延后 15 分钟。[计时和休息字幕](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#缪缪的悄悄话)
-- **任务完成与审批**　打开「任务完成提醒」。完成语音默认只在后台且任务用时达到 15 秒时播放，最小耗时可调。审批另有语音，操作仍由你决定。ChatGPT 原有通知设置不变。[设置任务提醒](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#任务完成和审批提醒)
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/5942beat-dotcom/LeafVein/v0.4.3/docs/first-voice.png" width="358" alt="三语版提醒开屏面板，配音语言、休息邀约、任务完成和开屏声音可分别设置">
-</p>
-
-## 博士，想知道额度还剩多少？看这里就好啦
-
-允许查询后，左上角会显示 **5 小时剩余** 和 **每周剩余**。「—」表示暂时没拿到数据。[怎样开关额度](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#查看额度)
-
-在 **右下角双环 → 工作区** 打开 **输出速度**，就能看 Codex 写得有多快。带 **≈** 的数字是根据最近 3 秒新增的可见文字在本机估算的。测速默认关闭，可以和额度分开用。[分段均速怎么看](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#查看输出速度)
-
-![桌面布局编辑器把数据图层调到 90%，左侧有示例额度、输出速度和前台计时。](docs/layout.png)
-
-想把我的档案挪近一点？点 **双环 → 工作区 → 窗口布局**，拖到喜欢的位置，点 **保存布局**。记得给伞尖留点空哦。[调整大小、透明度和数据位置](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#调整窗口布局)
+**遇到问题。** 在「诊断与反馈」里一键复制摘要，或导出脱敏诊断包。请先自行检查，再按需附在 [Issue](https://github.com/5942beat-dotcom/LeafVein/issues) 中。Windows 10 22H2 仍待真机完整验证。[常见问题](docs/guide.md#常见问题)
 
 <details>
-<summary>想换成自己的立绘？打开离线工坊</summary>
+<summary>工作区布局、配色和离线工坊</summary>
 
-在当前叶脉目录中用 Edge 或 Chrome 打开 `Studio.html`。
+用「窗口布局」调整位置、缩放和透明度，再点「保存布局」。[布局说明](docs/guide.md#调整窗口布局)
 
-![叶脉离线工坊，左侧预览窗口，右侧编辑立绘和点阵](docs/studio.png)
+![示例工作区中的布局调整](docs/layout.png)
 
-拖进自己的立绘，调整颜色、位置和衣摆点阵。点 **保存工程** 留一份可编辑文件。导出 4K PNG 后运行 `Apply.cmd` 就能带到桌面，想换回内置明暗双壁纸就运行 `Default.cmd`。[制作自己的主题](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#制作自己的主题)
+可选浅色、深色、跟随 Codex 或日出日落。手动选城市就能按当地晨昏切换。三语版的「同步 Codex 外观」默认关闭，启用后可能影响其他窗口。[外观与位置](docs/guide.md#选择外观)
+
+![离线工坊](docs/studio.png)
+
+用 Edge 或 Chrome 打开 `Studio.html`，拖进自己的立绘，调整位置和点阵，点「保存工程」保留可编辑文件。导出 4K PNG 后运行 `Apply.cmd` 应用。用 `Default.cmd` 换回内置壁纸。[制作自己的主题](docs/guide.md#制作自己的主题)
 
 </details>
-
-## 日落了，窗边就暗下来
-
-我这儿的天已经黑了，博士那边呢？在 **叶脉设置 → 外观排版** 里选 **日出日落**，填入你所在的城市，我就能按当地的晨昏帮你调灯啦。想自己选灯光，也能切换 **浅色**、**深色** 或 **跟随 Codex**。浅色下欢迎窗、右下角入口和设置菜单的双环都是纯黑，深色用近白，高对比度下跟随系统文字色。
-
-[外观与日照设置](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#选择外观)
-
-希望右上角的窗口按钮也跟着变色，可以打开 [同步 Codex 外观](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#选择外观)。它默认关闭，开启后会调整 Codex 的外观设置，可能影响其他窗口。关闭同步或切回 **跟随 Codex** 可恢复之前的设置。
-
-手动选城市就够了。只有你点 **使用当前位置** 并允许后，叶脉才会请求一次定位。[更换或清除地点](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#使用当前位置或手动选址)
 
 <details>
 <summary>展开石墨色工作区</summary>
 
-![石墨色工作区，立绘与档案在深色背景上淡入](docs/workspace-dark.png)
+![叶脉 0.5.0 石墨色工作区](docs/workspace-dark.png)
 
 </details>
-
-## 下次见面，从哪里开始？
-
-默认[保留上次页面](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#选择启动后的页面)，也可以在 **工作区 → 启动后** 选 **进入新聊天**。喜欢安静一点，可以[关闭切换动效](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#切换对话动效)。
-
-想给温室留个固定入口，点 **双环 → 工作区 → 启动快捷方式 → 管理**，新建 **ChatGPT · 叶脉**。原来的图标照常保留。[管理与还原入口](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#管理启动快捷方式)
-
-点 × 后窗口可能仍在后台。**原版工作区** 使用 ChatGPT 原生托盘退出。`Restore.cmd` 只暂停主题并保留客户端，再次运行 `Start.cmd` 可恢复。**独立窗口** 的 **叶脉 · 独立窗口** 托盘提供唤回和退出选项。[托盘与恢复操作](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#任务栏和系统托盘)
 
 <details>
 <summary>博士的伞还在我这里</summary>
@@ -128,13 +113,13 @@
 
 ### 源码与使用说明
 
-本页对应 **0.4.3**（标签 v0.4.3）。自行构建请使用 [0.4.3 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.4.3) 和[配套开发说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/development.md)。[全部版本](https://github.com/5942beat-dotcom/LeafVein/releases) · [常见问题](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/docs/guide.md#常见问题)
+[0.5.0 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.0) · [配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-core-3858c54e.zip) · [离线导入](docs/core.md) · [构建说明](docs/development.md) · [全部版本](https://github.com/5942beat-dotcom/LeafVein/releases)
 
 ### 许可与致谢
 
 β3 的许可修订自提交 [526372ec26c7](https://github.com/5942beat-dotcom/LeafVein/commit/526372ec26c739b8cd359c003169ef7c19e9948a) 起生效。原标签 v0.4.0-beta.3 的 MIT 授权继续有效。
 
-任务完成和审批提醒使用同人台本与 AI 合成语音，非声优本人新录。详见[任务语音说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/THIRD_PARTY_NOTICES.md#任务通知的合成语音)。
+任务完成和审批提醒使用同人台本与 AI 合成语音，非声优本人新录。详见[任务语音说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/THIRD_PARTY_NOTICES.md#任务通知的合成语音)。
 
 **源码公开，免费使用。** 自 0.4.0 β3 许可修订发行起，项目方有权授权并明确采用[禁止有偿再分发许可](LICENSE)的原创内容，可用于个人、办公和商业工作，也可复制、研究、修改和免费分享。未经相应权利人书面许可，不得转售、提供付费下载、纳入付费会员权益或付费捆绑。免费分发须保留版权声明和许可全文，修改版要说明改动，不得冒充原作者或官方。
 
@@ -142,8 +127,8 @@
 
 感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin) 的桌面适配、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径与配色参考、[js-tiktoken](https://www.npmjs.com/package/js-tiktoken/v/1.0.21) 的短词表参考，以及 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme) 提供的设计参考。
 
-**游戏原声**　《明日方舟》缪尔赛思，中、日、英三种配音。三语版收录《晨露》的「选中干员 1」与「问候」，另有[八段休息提醒](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。纯音效版的开屏使用自制水声、玻璃泛音和环境声，休息提醒只显示字幕。[三语录音来源](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/THIRD_PARTY_NOTICES.md#三语版游戏录音)
+**游戏原声**　《明日方舟》缪尔赛思，中、日、英三种配音。三语版收录《晨露》的「选中干员 1」与「问候」，另有[八段休息提醒](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。纯音效版的开屏使用自制水声、玻璃泛音和环境声，休息提醒只显示字幕。[三语录音来源](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/THIRD_PARTY_NOTICES.md#三语版游戏录音)
 
 **游戏素材和开屏短片不随代码授权。** 缪尔赛思形象与立绘、莱茵生命及生态科标志、游戏录音和表演等相关权利归上海鹰角网络科技有限公司及相应权利人所有。
 
-本页导览为原创同人文案，项目未经官方背书。署名与声明不能代替再分发授权。[第三方声明与素材使用范围](https://github.com/5942beat-dotcom/LeafVein/blob/v0.4.3/THIRD_PARTY_NOTICES.md)
+本页导览为原创同人文案，项目未经官方背书。署名与声明不能代替再分发授权。[第三方声明与素材使用范围](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.0/THIRD_PARTY_NOTICES.md)

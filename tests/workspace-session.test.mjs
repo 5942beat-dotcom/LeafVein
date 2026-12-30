@@ -157,8 +157,8 @@ async function launcher(t) {
   const runtime={platform:'win32',env:{LOCALAPPDATA:root},argv:['node','workspace-session.mjs',exe,launch],
     pid:202,exitCode:0,stderr:{write:line=>stderr.push(line)}};
   const child=Object.assign(new EventEmitter(),{pid:101,exitCode:null,signalCode:null,unref:t.mock.fn()});
-  async function run(code,spawnChild,watch=()=>{},expectedExit=code?1:0) {
-    await runWorkspace(runtime,spawnChild,watch);
+  async function run(code,spawnChild,watch=()=>{},expectedExit=code?1:0,parent) {
+    await runWorkspace(runtime,spawnChild,watch,parent);
     assert.equal(runtime.exitCode,expectedExit);
     assert.deepEqual(stderr,code?[code+'\n']:[]);
   }
@@ -174,9 +174,24 @@ test('invalid launch arguments report only INIT before spawning',async t=>{
   assert.equal(existsSync(status),false);
 });
 
+test('cannot write workspace status: preserve an existing file and do not spawn the app',async t=>{
+  const {run,status}=await launcher(t);
+  const occupied=status+'.'+launch+'.probe';
+  await writeFile(occupied,'unrelated');
+  await writeFile(status,'earlier launch');
+  const spawnChild=t.mock.fn();
+  const relay=t.mock.fn();
+  await run('LV-W-STORAGE EEXIST',spawnChild,undefined,0x4c57,{relay});
+  assert.equal(relay.mock.callCount(),0);
+  assert.equal(spawnChild.mock.callCount(),0);
+  assert.equal(await readFile(occupied,'utf8'),'unrelated');
+  assert.equal(await readFile(status,'utf8'),'earlier launch');
+});
+
 test('synchronous spawn failure reports only SPAWN',async t=>{
   const {run,status}=await launcher(t);
   await run('LV-W-SPAWN',()=>{throw privateError;});
+  assert.equal(existsSync(status+'.'+launch+'.probe'),false);
   assert.equal(existsSync(status),false);
 });
 
@@ -292,4 +307,27 @@ test('a blocked status write cannot tear down a live workspace or remove another
   await control.readControl();
   await control.publish('active');
   assert.equal((await status()).id,other);
+});
+
+test('a mounted old theme cannot acknowledge a rejected or not yet visible replacement',async t=>{
+  const {runInNewContext}=await import('node:vm');
+  const {control,send,status}=await fixture(t);
+  const runtime={themeId:'leafvein',revision:'old'};
+  const window={__CODEX_DREAM_SKIN_STATE__:runtime};
+  const document={getElementById:()=>({shadowRoot:{}})};
+  const page={evaluate:async code=>runInNewContext(code,{window,top:window,document})};
+  const sessions=new Map([['app',page]]);
+  await control.progress(sessions,'old');
+  assert.equal((await status()).state,'active');
+  await send({launch,id,action:'resume'});
+  await control.readControl();
+  await control.progress(sessions,null);
+  assert.equal((await status()).state,'pending');
+  await control.progress(sessions,'new');
+  assert.equal((await status()).state,'pending');
+  runtime.revision='new';
+  await control.progress(sessions,'new');
+  assert.deepEqual(await status(),{app:101,watcher:202,state:'active',launch,id});
+  await control.progress(sessions,'newer');
+  assert.equal((await status()).state,'pending');
 });

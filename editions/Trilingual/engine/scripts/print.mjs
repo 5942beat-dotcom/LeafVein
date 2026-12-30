@@ -98,32 +98,35 @@ export async function paperStyle(root, active) {
     mismatch+print+'::after { mask-image:linear-gradient(transparent,black 9%,black 91%,transparent),linear-gradient(to right,transparent,black 9%,black 91%,transparent);mask-composite:intersect; }\n'+paper};
 }
 
-export function buildThemeHealth({ lint, voices, slots }) {
+export function buildThemeHealth({ lint, voices, slots, build }) {
   return {
     themeOk: lint?.ok === true,
     themeErrors: Array.isArray(lint?.errors) ? lint.errors.length : 0,
     completeVoiceCount: Array.isArray(voices?.complete) ? voices.complete.length : 0,
     approvalVoiceCount: Array.isArray(voices?.approval) ? voices.approval.length : 0,
     slotCount: slots.slots?.length || 1,
-    version: '三语版 0.4.3'
+    version: build?.schema===1 && build.host==='codex' && build.edition==='voice' &&
+      typeof build.version==='string' && /^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(build.version)
+        ? '三语版 '+build.version : '未知'
   };
 }
 
 export async function loadPrint(root, meter, image) {
   const read = file => fs.readFile(path.join(root, '..', 'studio', file), 'utf8');
-  const [template, modes, voices, slots, lint, fit, entry, usage, intro, panel, pacing, breakSchedule, css, model, ui, layout, settings, completion, framing, movie, controls,
+  const [template, modes, voices, slots, build, lint, fit, entry, usage, intro, panel, pacing, breakSchedule, css, model, ui, layout, settings, completion, framing, movie, controls,
          cities, solar, appearanceMode, appearance, typography, reading, hotkeys, hotkeysUi, quietHoursUi, themeSlotsUi, healthUi] = await Promise.all([
     fs.readFile(path.join(root,'assets','renderer-inject.js'),'utf8'),
     openingModes(root),
     loadAlertLanguages(root),
     loadThemeSlotSummary(root),
+    fs.readFile(path.join(root,'..','LeafVein.build.json'),'utf8').then(JSON.parse).catch(()=>null),
     lintThemeRepository({ root: path.resolve(root, '..') }).catch(() => ({ ok: false, errors: [] })),
     ...['leaf-fit.css','leaf-entry.css','leaf-usage.css','leaf-intro.js','leaf-usage.js','pacing.js','break-schedule.js',
         'layout.css','layout-model.js','layout-ui.js','layout.js','settings.js','completion-alert.js','framing.js','movie.js','settings.css',
         'cities.js','solar.js','appearance-mode.js','appearance.js','typography.js','typography.css',
         'hotkeys.js','hotkeys-ui.js','quiet-hours-ui.js','theme-slots-ui.js','health-ui.js'].map(read)
   ]);
-  const health = buildThemeHealth({ lint, voices:voices.ja, slots });
+  const health = buildThemeHealth({ lint, voices:voices.ja, slots, build });
   const token = '/* LEAFVEIN_PRINT */';
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
   return template.replace(token, () => [

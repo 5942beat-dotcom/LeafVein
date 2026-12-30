@@ -18,6 +18,7 @@ namespace LeafVein {
         readonly string key;
         readonly int pid;
         readonly long started;
+        bool launcherRequired;
 
         LeafTray(string value, int id, long fileTime) {
             key = value;
@@ -62,25 +63,64 @@ namespace LeafVein {
             }
         }
 
-        static void CheckEntry() {
-            var root = Path.GetPathRoot(Entry);
+        static void CheckFile(string path) {
+            var root = Path.GetPathRoot(path);
             if (String.IsNullOrEmpty(root) || root.Length != 3 || new DriveInfo(root).DriveType != DriveType.Fixed)
                 throw new IOException("请使用本机固定磁盘上的叶脉目录。");
             var current = root;
-            foreach (var part in Entry.Substring(root.Length).Split(Path.DirectorySeparatorChar)) {
+            var attributes = FileAttributes.Directory;
+            foreach (var part in path.Substring(root.Length).Split(Path.DirectorySeparatorChar)) {
                 current = Path.Combine(current, part);
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                attributes = File.GetAttributes(current);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
                     throw new IOException("叶脉启动路径包含链接。");
             }
-            if (!File.Exists(Entry)) throw new FileNotFoundException("找不到叶脉桌面入口。");
+            if ((attributes & (FileAttributes.Directory | FileAttributes.Device)) != 0)
+                throw new IOException("叶脉启动文件无效。");
+        }
+
+        // Access errors and broken directory paths must never select source mode.
+        static bool Present(string path) {
+            try {
+                File.GetAttributes(path);
+                return true;
+            } catch (FileNotFoundException) { return false; }
+        }
+
+        // Return null only for a verified source tree. Once a launcher has
+        // been observed, losing it cannot change the running tray's route.
+        string CheckEntry() {
+            if (!String.Equals(Path.GetFileName(Folder), "engine", StringComparison.OrdinalIgnoreCase) ||
+                !String.Equals(Path.GetFileName(Executable), "LeafVein.Tray.exe", StringComparison.OrdinalIgnoreCase))
+                throw new IOException("叶脉托盘位置无效。");
+            CheckFile(Executable);
+            var parent = Path.GetDirectoryName(Folder);
+            var launcher = Path.Combine(parent, "LeafVein.exe");
+            if (launcherRequired || Present(launcher)) {
+                launcherRequired = true;
+                CheckFile(launcher);
+                return launcher;
+            }
+            // The release manifest includes runtime and Desktop.ps1, but
+            // excludes both the tray source and its build script.
+            if (Present(Path.Combine(parent, "runtime")))
+                throw new IOException("叶脉启动器缺失，请重新解压完整包。");
+            CheckFile(Path.Combine(Folder, "LeafTray.cs"));
+            CheckFile(Path.Combine(parent, "tools", "build-tray.ps1"));
+            CheckFile(Entry);
+            return null;
         }
 
         internal ProcessStartInfo StartInfo(bool restore) {
-            var ps = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            var arguments = "-NoLogo -NoProfile -STA -WindowStyle Hidden -File \"" + Entry +
-                "\" -Action " + (restore ? "Restore" : "Open") + " -ExpectedOwner " + key;
-            var info = new ProcessStartInfo(ps, arguments) {
-                WorkingDirectory = Folder,
+            var launcher = CheckEntry();
+            var program = launcher ?? Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+            if (launcher == null) CheckFile(program);
+            var arguments = launcher != null
+                ? (restore ? "--restore-owner " : "--wake-owner ") + key
+                : "-NoLogo -NoProfile -STA -WindowStyle Hidden -File \"" + Entry +
+                    "\" -Action " + (restore ? "Restore" : "Open") + " -ExpectedOwner " + key;
+            var info = new ProcessStartInfo(program, arguments) {
+                WorkingDirectory = launcher != null ? Path.GetDirectoryName(launcher) : Folder,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
@@ -109,7 +149,6 @@ namespace LeafVein {
                 Action<bool> launch = delegate(bool restore) {
                     if (pending != null || owner.WaitOne(0)) return;
                     try {
-                        CheckEntry();
                         var info = StartInfo(restore);
                         if (owner.WaitOne(0)) return;
                         pending = Process.Start(info);
@@ -117,6 +156,7 @@ namespace LeafVein {
                     } catch (Win32Exception) { ShowFailure(tray); }
                     catch (IOException) { ShowFailure(tray); }
                     catch (UnauthorizedAccessException) { ShowFailure(tray); }
+                    catch (System.Security.SecurityException) { ShowFailure(tray); }
                     catch (InvalidOperationException) { ShowFailure(tray); }
                 };
                 EventHandler open = delegate { launch(false); };
@@ -140,7 +180,7 @@ namespace LeafVein {
                         pending.Dispose();
                         pending = null;
                         menu.Enabled = true;
-                        // Desktop.ps1 already displayed its own warning for exit code 2.
+                        // The entry point reports its own warning for exit code 2.
                         if (code != 0 && code != 2) ShowFailure(tray);
                     }
                 };

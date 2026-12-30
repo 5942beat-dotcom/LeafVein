@@ -2,22 +2,27 @@
 // No page text, input values, conversation identifiers or server events.
 // One monotonic clock per workspace window. Only the accumulated durations
 // survive a reapplication of the print. Nothing is written to disk.
-function leafWhisperClock(due,paint,active){
+function leafWhisperClock(due,paint,active,suppressed){
   const idle=180000,rest=600000;
   const key=Symbol.for('leafvein.foreground.v1');
   const state=document[key]??={total:0,progress:0,last:null,limit:0};
-  let start=null,timer=0,quietUntil=0;
+  let start=null,timer=0,quietUntil=0,silenced=false;
   function settle(now){
+    const wasSilenced=silenced;
+    silenced=!!state.limit&&suppressed();
     if(start!==null){
       const delta=Math.max(0,Math.min(now,state.last+idle)-start);
       state.total+=delta;
-      if(state.limit)state.progress+=delta;
+      // A tick crossing either quiet boundary must not charge the reminder.
+      if(state.limit&&!wasSilenced&&!silenced)state.progress+=delta;
       start=null;
     }
+    // Drop an overdue reminder waiting for typing or a menu to finish.
+    if(silenced&&state.progress>=state.limit)state.progress=0;
     if(state.last!==null&&now-state.last>=rest)state.progress=0;
   }
   function render(status){
-    paint(Math.floor(state.total/1000),Math.ceil(Math.max(0,state.limit-state.progress)/1000),status);
+    paint(Math.floor(state.total/1000),Math.ceil(Math.max(0,state.limit-state.progress)/1000),status,silenced);
   }
   function pause(reason='后台暂停'){
     clearTimeout(timer);timer=0;
@@ -35,14 +40,15 @@ function leafWhisperClock(due,paint,active){
       if(state.progress&&gap<rest)timer=setTimeout(run,Math.ceil(rest-gap));
       return;
     }
-    if(state.limit&&state.progress>=state.limit&&now>=quietUntil){
+    const reminders=state.limit&&!silenced;
+    if(reminders&&state.progress>=state.limit&&now>=quietUntil){
       if(due())state.progress=0;
       else quietUntil=now+1000; // Settings or an app dialog still has focus.
     }
     start=now;
     render('');
     const remaining=state.limit-state.progress;
-    const next=state.limit?(remaining>0?remaining:quietUntil-now):Infinity;
+    const next=reminders?(remaining>0?remaining:quietUntil-now):Infinity;
     timer=setTimeout(run,Math.ceil(Math.min(1000-state.total%1000,idle-gap,next)));
   }
   function setLimit(minutes){
@@ -63,17 +69,147 @@ function leafWhisperClock(due,paint,active){
   return {setLimit,touch,pause};
 }
 
-function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,custom=false,voice='ja',languages}){
+// Only entry is timed. Until a qualifying triple, retain at most two recent
+// taps. Once inside, advance on every second tap, regardless of reading time.
+function leafPortraitReplies(){
+  const replies=[
+    [7, '咦？博士，你叫我呀？'],
+    [3, '让我猜猜……', '你在试我是不是水分身？'],
+    [11,'轻一点嘛。', '水分身也是会怕痒的哦。'],
+    [10,'噗……骗你的！', '怕痒的当然是我本人啦。'],
+    [9, '好啦，轮到我了。', '博士，手指借我一下？'],
+    [6, '……戳！', '嘿嘿，这下扯平啦。'],
+    [5, '还来？那我叫帮手喽。'],
+    [6, '杯子里的那位，', '快，帮我按住博士的手！'],
+    [4, '……博士。', '你把我的帮手喝掉啦？'],
+    [9, '嗯，算啦。', '至少你有好好喝水。']
+  ];
+  const recent=[];
+  let step=-1,held=null;
+  return {
+    get held(){return held},
+    reset(){recent.length=0;step=-1;held=null},
+    tap(now,recordings){
+      if(step<0){
+        while(recent.length&&now-recent[0]>=10000)recent.shift();
+        recent.push(now);
+        if(recent.length<3)return 'ordinary';
+        recent.length=0;
+      }
+      step=(step+1)%(2*replies.length);
+      if(step%2)return null;
+      const [face,first,second]=replies[step/2];
+      held={name:'立绘彩蛋',face,first,second,mp3:recordings?.[step/2]};
+      return held;
+    }
+  };
+}
+
+// The portrait is part of a pointer-transparent print. Observe a completed
+// primary tap without overlaying the app, redirecting input or reading text.
+function leafPortraitTap({print,watch,available,play}){
+  let geo,box,press,composing=false,outline,pen;
+  function place(area,portrait){
+    geo=area;box=portrait;
+  }
+  function inside(x,y){
+    if(!geo||!box?.show||box.missing||!box.opacity||!box.width)return false;
+    const s=geo.scale||1;
+    const u=(x-geo.left)/s,v=(y-geo.top)/s;
+    if(u<0||v<0||u>=geo.w||v>=geo.h||u<box.left||u>box.left+box.width||
+       v<box.top||v>box.top+box.height)return false;
+    // Invert the layout handles' inset. The 384 x 864 strip starts at y=108
+    // in the 1920 x 1080 print. Compact shows 574 units aligned at 51.78%.
+    const factor=384*.96/box.width;
+    const px=(u-box.left-box.width/2)*factor+192;
+    const cy=geo.compact?287+(1080-574)*.5178-108:432;
+    const py=(v-box.top-box.height/2)*factor+cy;
+    if(!outline){
+      // Only the supplied art. Exclude the nameplate, border and blank paper.
+      outline=new Path2D('M150 207L160 224Q178 195 205 211L205 195L233 248L241 258L233 269L246 329'+
+        'L263 327L298 288L290 267L306 274Q304 262 324 274L323 290'+
+        'L340 281L324 304L335 366L317 338L310 315L283 368L302 417L298 461'+
+        'L315 550L280 520L263 565L266 598L106 598L91 555L96 500'+
+        'L75 544L55 522L63 465L112 375L80 347L54 334L52 302L77 282L124 274L150 247Z '+
+        'M77 337L58 365L49 365L56 392L23 508L12 646L36 518L71 399L88 368Z');
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=1;
+      pen=canvas.getContext('2d');
+    }
+    return pen?.isPointInPath(outline,px,py)===true;
+  }
+  function accepts(e){
+    if(!e.isTrusted||e.defaultPrevented||e.button!==0||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+       composing||!inside(e.clientX,e.clientY)||!available())return false;
+    const el=e.target;
+    if(!(el instanceof Element)||!el.closest('main[data-ds-part="main"]')||el.isContentEditable||
+       el.closest('a,button,input,select,textarea,label,summary,video,audio,iframe,canvas,dialog,article,pre,'+
+         '[draggable=true],[role=button],[role=link],[role=menu],[role=menuitem],[role=dialog],'+
+         '[role=textbox],[role=option],[role=slider],[data-ds-part="composer"]'))return false;
+    const style=getComputedStyle(print,'::after');
+    return style.content!=='none'&&style.backgroundImage!=='none'&&+style.opacity>0&&
+      style.visibility==='visible';
+  }
+  const clear=()=>{press=null};
+  const moved=e=>Math.hypot(e.clientX-press.x,e.clientY-press.y)>5;
+  watch(window,'compositionstart',()=>{composing=true;clear()},true);
+  watch(window,'compositionend',()=>{composing=false},true);
+  watch(window,'blur',()=>{composing=false;clear()});
+  watch(window,'pointerdown',e=>{
+    clear();
+    if(e.isPrimary&&accepts(e))press={x:e.clientX,y:e.clientY,id:e.pointerId,target:e.target};
+  },true);
+  // Native double/triple clicks on the empty margin can select text in the
+  // middle of the page. Only suppress that selection for another valid tap.
+  watch(window,'mousedown',e=>{
+    if(press&&e.detail>1&&press.target===e.target&&e.button===0)press.repeat=true;
+  },true);
+  watch(window,'selectstart',e=>{if(press?.repeat&&e.cancelable)e.preventDefault()},true);
+  watch(window,'pointermove',e=>{if(press&&e.pointerId===press.id&&moved(e))clear()},true);
+  for(const name of ['pointercancel','dragstart','scroll'])watch(window,name,clear,true);
+  watch(window,'click',e=>{
+    const same=press&&press.target===e.target&&!moved(e)&&e.detail>0&&
+      (e.pointerId===undefined||press.id===e.pointerId);
+    clear();
+    // A previous double-click can leave a selection until the next press.
+    // Reject selections made by this gesture, after native click handling.
+    if(same&&accepts(e)&&window.getSelection()?.isCollapsed!==false)play();
+  });
+  return {place,clear};
+}
+
+function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,close,metrics,custom=false,voice='ja',languages,portraitToggle,alertPlaying,portraitVoice=voice,onSample,stopAlertPreview}){
   const pack=null /* LEAFVEIN_SPEECH */;
   const {el,button}=ui;
   const key='leafvein.whispers.v1',intervals=[30,45,50,60,90];
   let clips=pack.languages[voice],repeatSample=false;
-  const edition=()=>languages[voice];
-  function setLanguage(id){
-    if(id===voice||!Object.hasOwn(pack.languages,id))return;
-    stop();
-    voice=id;clips=pack.languages[id];
-    // Keep the same sentence for comparison and leave the foreground clock alone.
+  const replies=leafPortraitReplies();
+  const portraitJa=Array.isArray(pack.portraitJa)&&pack.portraitJa.length===10&&pack.portraitJa.every(Boolean)?pack.portraitJa:null;
+  const expressions={'散步':9,'喝水':3,'休息':2,'糖果':6,'歇脚':4,'撑伞':10,'烦恼':8,'放松':9};
+  function face(id){
+    const pair=pack.expressions?.[id];
+    if(!pair){
+      if(print.hasAttribute('data-lv-expression')){
+        print.removeAttribute('data-lv-expression');
+        for(const color of ['day','night'])print.style.removeProperty('--lv-expression-'+color);
+      }
+      return;
+    }
+    for(const color of ['day','night']){
+      print.style.setProperty('--lv-expression-'+color,'url("data:image/png;base64,'+pair[color]+'")');
+    }
+    print.setAttribute('data-lv-expression',String(id));
+  }
+  function edition(){
+    return languages[current?.scene==='portrait'?portraitVoice:voice];
+  }
+  function setLanguage(id,portraitId=id){
+    if(!Object.hasOwn(pack.languages,id)||!Object.hasOwn(pack.languages,portraitId))return;
+    const restChanged=id!==voice,portraitChanged=portraitId!==portraitVoice;
+    if(!restChanged&&!portraitChanged)return;
+    if(portraitChanged)replies.reset();
+    if(current&&(current.scene==='portrait'?portraitChanged:restChanged))stop();
+    voice=id;portraitVoice=portraitId;clips=pack.languages[id];
     repeatSample=cursor>=0;
     result.hidden=true;result.textContent='';delete document[reportKey];
     describe();
@@ -127,9 +263,10 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
     const two=n=>String(n).padStart(2,'0');
     return (s>=3600?Math.floor(s/3600)+':':'')+two(Math.floor(s/60)%60)+':'+two(s%60);
   }
-  function paint(seconds,left,paused){
-    const message=paused||(!prefs.enabled?'提醒已关':left?'下次提醒':'稍后提醒');
-    const time=duration(seconds),next=prefs.enabled&&left?duration(left):'';
+  function paint(seconds,left,paused,silenced){
+    if(silenced&&current&&!current.manual){replies.reset();stop()}
+    const message=paused||(!prefs.enabled?'提醒已关':silenced?'免打扰中':left?'下次提醒':'稍后提醒');
+    const time=duration(seconds),next=prefs.enabled&&!silenced&&left?duration(left):'';
     // Fixed-width numbers. Text updates don't disturb the artwork or its measurements.
     const write=(node,text)=>{if(node.textContent!==text)node.textContent=text};
     write(number,time);write(status,message);write(remaining,next);
@@ -179,16 +316,70 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
   const retry=button(note,'whisper-retry','点此播放'+edition(),'speaker',true);
   retry.hidden=true;
   let compact='',mounted=false,frameReady=false;
+  // The stock print and its expressions are already translucent. Keep the
+  // original layout value untouched, even if it changes during a long line.
+  let speakingLayer,speakingFace=null,portraitShown=false,alertSpeech=false;
+  const reducedSpeech=!custom&&pack.speaking?matchMedia('(prefers-reduced-motion: reduce)'):null;
+  let lit=false,fade=null;
+  function finishFade(){
+    fade?.cancel();fade=null;
+    if(!lit)speakingLayer?.remove();
+  }
+  function lightPortrait(on,immediate=false){
+    if(!speakingLayer)return;
+    const changed=lit!==on;
+    lit=on;
+    if(on&&speakingLayer.parentNode!==print)print.append(speakingLayer);
+    if(immediate||reducedSpeech.matches||!speakingLayer.animate)return finishFade();
+    if(!changed)return;
+    // Another line can start before the last one has faded. Reverse from the
+    // displayed opacity without briefly removing the face or restarting at zero.
+    const from=fade?Number(getComputedStyle(speakingLayer).opacity):Number(!on);
+    const to=Number(on);
+    if(from===to)return finishFade();
+    fade?.cancel();
+    const motion=fade=speakingLayer.animate([{opacity:from},{opacity:to}],{
+      duration:(on?240:360)*Math.sqrt(Math.abs(to-from)),
+      easing:on?'cubic-bezier(.32,0,.25,1)':'ease-in-out',fill:'both'
+    });
+    motion.onfinish=()=>{if(fade===motion)finishFade()};
+  }
+  if(reducedSpeech)watch(reducedSpeech,'change',()=>{if(reducedSpeech.matches)finishFade()});
+  function showSpeaker(){
+    if(custom||!pack.speaking)return;
+    const talking=current?.speaking&&(current.audio?.volume??current.gain?.gain.value)>0;
+    if(!portraitShown||document.hidden||blocked())return lightPortrait(false,true);
+    if(!talking&&!alertSpeech)return lightPortrait(false);
+    if(!speakingLayer){
+      speakingLayer=document.createElement('div');
+      speakingLayer.className='lv-speaking';
+      speakingLayer.setAttribute('aria-hidden','true');
+      speakingLayer.style.backgroundImage='url("data:image/png;base64,'+pack.speaking.body+'")';
+    }
+    const id=talking&&current.fromPortrait?current.clip.face||expressions[current.clip.name]:null;
+    if(id!==speakingFace){
+      speakingFace=id;
+      const overlay=pack.speaking.faces[id];
+      if(overlay)speakingLayer.style.setProperty('--lv-speaking-face','url("data:image/png;base64,'+overlay+'")');
+      else speakingLayer.style.removeProperty('--lv-speaking-face');
+    }
+    lightPortrait(true);
+  }
+  function alertVoice(on){alertSpeech=on;showSpeaker()}
   function anchor(x,y,width,small){
     compact='right:'+Math.max(4,x)+'px;bottom:'+(y+(small?47:43))+'px;max-width:'+Math.max(1,width-(small?12:32))+'px';
   }
   function place(geo,v){
+    portrait?.place(geo,v);
+    portraitShown=!!(geo&&v.show&&!v.missing&&v.opacity);
+    if(!portraitShown)stopPortrait();
+    showSpeaker();
     let css='';
     if(!custom&&geo&&!geo.compact&&v.show&&!v.missing&&v.opacity>0&&!ui.dialog.open){
       const w=v.width/.96,h=v.height/.92;
       const x=v.left+v.width/2-.3924*w,y=v.top+v.height/2+.3062*h;
       const size=Math.min(16,Math.max(12,w*.035));
-      if(w>=204&&x>=geo.w/2+378&&x+w*.788<=geo.w&&y>size*2&&y+size*2<=geo.h){
+      if(w>=210&&x>=geo.w/2+378&&x+w*.788<=geo.w&&y>size*2&&y+size*2<=geo.h){
         const s=geo.scale||1;
         css='left:'+(geo.left+x*s)+'px;top:'+(geo.top+y*s)+'px;width:'+w*.788*s+'px;font-size:'+size*s+'px';
       }
@@ -208,12 +399,14 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
   function describe(){
     const label='点此播放'+edition();
     retry.lastChild.textContent=label;retry.setAttribute('aria-label',label);
-    onPrint.disabled=blocked();
+    const silenced=suppressed();
+    onPrint.disabled=blocked()||silenced;
     const clip=clips[Math.max(0,cursor)];
     const caption=(prefs.volume?'窗内播放':'窗内预览')+' · '+clip.name;
     onPrint.lastChild.textContent=caption;
     onPrint.setAttribute('aria-label',caption);
     hint.textContent=blocked()?'专注期间暂停提醒。':
+      silenced?'免打扰期间暂停提醒，仍可试听。':
       !prefs.enabled?'定时提醒已关闭，仍可试听。':
       '空闲 3 分钟暂停，10 分钟后重算提醒间隔。';
     where.textContent=room?'生态科上方':'双环旁';
@@ -225,6 +418,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
     slider.setAttribute('aria-valuetext',n?n+'%':'仅字幕');
     if(current?.audio)current.audio.volume=n/100;
     if(current?.gain)current.gain.gain.value=n/100;
+    if(current?.speaking)showSpeaker();
     if(!current)playLabel(false);
   }
   function refresh(){
@@ -258,9 +452,10 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
   }
   function release(job){
     clearTimeout(job.watchdog);
+    if(job.speaking){job.speaking=false;showSpeaker()}
     if(job.audio){
       const a=job.audio;job.audio=null;
-      a.onended=a.onerror=a.onplaying=a.ontimeupdate=null;
+      a.onended=a.onerror=a.onplaying=a.onwaiting=a.onpause=a.ontimeupdate=null;
       a.pause();a.removeAttribute('src');a.load();
     }
     if(job.ctx){
@@ -270,19 +465,39 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
   }
   function stop(){
     const job=current;current=null;
+    if(job?.manual)onSample?.(job.scene,false);
     if(job){
       if(!job.fallback&&!job.done)report(job.clip,'已停止');
       clearTimeout(job.finish);clearTimeout(job.cue);release(job);
+      if(job.fromPortrait)face(null);
     }
     retry.hidden=note.hidden=sample.hidden=true;
     playLabel(false);
   }
-  function speak(clip,manual){
+  function finishAfter(job,ms){
+    clearTimeout(job.finish);
+    job.finish=setTimeout(()=>{
+      if(current!==job)return;
+      stop();
+      // A timed reminder can borrow the caption without ending the exchange.
+      if(!job.manual&&!job.fromPortrait&&replies.held)speak(replies.held,false,{portrait:true,restore:true});
+    },ms);
+  }
+  // Window previews use the reminder caption but yield to alerts like menu samples.
+  function speak(clip,manual,{portrait:fromPortrait=false,restore=false,printPreview=false,
+                              scene=fromPortrait?'portrait':'rest'}={}){
     stop();
-    const job=current={manual,clip};
+    const job=current={manual,clip,fromPortrait,scene,printPreview};
+    retry.lastChild.textContent='点此播放'+edition();
+    retry.setAttribute('aria-label',retry.lastChild.textContent);
+    const held=clip===replies.held;
+    if(fromPortrait)face(clip.face||expressions[clip.name]);
     if(manual){
       playLabel(true);
-      sample.hidden=false;words.textContent=clip.first+(clip.second||'');
+      const caption=clip.first+(clip.second||'');
+      sample.hidden=false;words.textContent=caption;
+      const label=(prefs.volume?'试听':'字幕')+' · '+edition()+' · '+clip.name;
+      onSample?.(scene,true,label,prefs.volume?'':caption);
     }else{
       first.textContent=clip.first;second.textContent=clip.second||'';
       second.hidden=!clip.second;second.style.visibility='hidden';
@@ -291,11 +506,10 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
     const showSecond=()=>{if(job===current)second.style.visibility='visible'};
     function cue(){
       clearTimeout(job.cue);
-      if(!manual&&clip.cue)job.cue=setTimeout(showSecond,clip.cue);
-    }
-    function after(ms){
-      clearTimeout(job.finish);
-      job.finish=setTimeout(()=>{if(current===job)stop()},ms);
+      if(!manual&&clip.second){
+        if(clip.cue)job.cue=setTimeout(showSecond,clip.cue);
+        else showSecond();
+      }
     }
     function captionOnly(reason){
       if(current!==job||job.fallback)return;
@@ -305,22 +519,33 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
         if(manual)words.textContent+='（未能播放'+edition()+'）';
         else retry.hidden=false;
       }else report(clip,'仅字幕');
-      after(reason?10500:Math.max(4400,(clip.cue||0)+3500));
+      if(held){clearTimeout(job.finish);return}
+      finishAfter(job,reason?10500:Math.max(4400,(clip.cue||0)+3500));
     }
     // Captions have their own deadline even if the audio device stalls.
     cue();
-    if(!prefs.volume){captionOnly('');return}
+    // Returning from a rest reminder restores only the face and words.
+    if(restore){job.done=true;return}
+    if(!prefs.volume||!clip.mp3){captionOnly('');return}
     function playing(){
       if(current!==job||job.fallback)return;
+      job.speaking=true;showSpeaker();
       clearTimeout(job.watchdog);cue();report(clip,edition()+'播放中');
+    }
+    function silent(){
+      if(job!==current||!job.speaking)return;
+      job.speaking=false;showSpeaker();
     }
     function ended(){
       if(current!==job||job.fallback)return;
+      silent();
       clearTimeout(job.watchdog);job.done=true;showSecond();report(clip,edition()+'已播完');
-      after(manual?600:2400);
+      if(held){clearTimeout(job.finish);release(job);return}
+      finishAfter(job,manual?600:2400);
     }
     report(clip,'正在准备'+edition());
-    after(10500);
+    if(held)job.finish=setTimeout(()=>captionOnly('音频未就绪'),10500);
+    else finishAfter(job,10500);
     job.watchdog=setTimeout(()=>captionOnly('音频未就绪'),1800);
     let bytes;
     // Some desktop builds have no usable media element for local MP3s.
@@ -347,7 +572,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
       const a=job.audio=new Audio(job.url);
       a.volume=prefs.volume/100;
       a.onerror=decode;
-      a.onplaying=playing;a.onended=ended;
+      a.onplaying=playing;a.onended=ended;a.onwaiting=a.onpause=silent;
       if(!manual&&clip.cue)a.ontimeupdate=()=>{
         if(a.currentTime*1000>=clip.cue){showSecond();a.ontimeupdate=null}
       };
@@ -359,19 +584,31 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
     }catch{captionOnly('音频不可用')}
   }
   retry.onclick=()=>{
-    if(current&&!current.manual&&foreground())speak(current.clip,false);
+    if(!current||current.manual||!foreground()||suppressed()||alertPlaying?.())return;
+    speak(current.clip,false,{portrait:current.fromPortrait,printPreview:current.printPreview});
   };
-  function preview(){
-    if(!menu.open||document.hidden)return;
+  function preparePreview(){
+    if(!menu.open||document.hidden)return false;
+    stopAlertPreview?.();
+    return !alertPlaying?.();
+  }
+  function preview(scene='rest'){
+    if(!preparePreview())return;
     if(!repeatSample)cursor=(cursor+1)%clips.length;
-    repeatSample=false;describe();speak(clips[cursor],true);
+    repeatSample=false;describe();
+    const sampleClips=scene==='portrait'?pack.languages[portraitVoice]:clips;
+    speak(sampleClips[cursor],true,{scene});
   }
   test.onclick=()=>current?stop():preview();
-  next.onclick=preview;
+  next.onclick=()=>preview(current?.scene);
+  function previewScene(scene){
+    if(current?.manual&&current.scene===scene)return stop();
+    if(!current||current.manual)preview(scene);
+  }
   onPrint.onclick=()=>{
-    if(!menu.open||blocked())return;
+    if(blocked()||suppressed()||!preparePreview())return;
     const clip=clips[Math.max(0,cursor)];
-    close();speak(clip,false);
+    close();speak(clip,false,{printPreview:true});
   };
   toggle.onchange=()=>{
     expand(toggle.checked);
@@ -380,13 +617,16 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
   showTimer.onchange=()=>save({...prefs,timer:showTimer.checked});
   slider.oninput=output;
   slider.onchange=()=>save({...prefs,volume:slider.valueAsNumber});
-  function remind(){
-    if(!prefs.enabled||menu.open||current||!active())return false;
-    for(const popup of document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu]')){
-      if(popup.getClientRects().length&&popup.getAttribute('aria-hidden')!=='true')return false;
+  function popupOpen(){
+    if(menu.open||ui.root.querySelector('dialog[open]'))return true;
+    for(const popup of document.querySelectorAll('dialog[open],[aria-modal=true],[role=menu],[role=listbox]')){
+      if(popup.getClientRects().length&&popup.getAttribute('aria-hidden')!=='true')return true;
     }
+    return false;
+  }
+  function nextClip(from=clips){
     if(!order.length){
-      order=Array.from(clips.keys());
+      order=Array.from(from.keys());
       for(let i=order.length-1;i>0;i--){
         const j=Math.floor(Math.random()*(i+1));
         [order[i],order[j]]=[order[j],order[i]];
@@ -394,10 +634,50 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
       if(order[0]===previous)[order[0],order[1]]=[order[1],order[0]];
     }
     previous=order.shift();
-    speak(clips[previous],false);
+    return from[previous];
+  }
+  function remind(){
+    if(!prefs.enabled||!active()||alertPlaying?.()||popupOpen())return false;
+    if(current&&(current.clip!==replies.held||(!current.done&&!current.fallback)))return false;
+    speak(nextClip(),false);
     return true;
   }
-  const clock=leafWhisperClock(remind,paint,active);
+  // Direct playback never enables timed reminders or resets the interval.
+  // Keep this Codex-only switch outside the shared preference payload.
+  let portraitStored=true;
+  function stopPortrait(){
+    replies.reset();portrait?.clear();
+    if(current?.fromPortrait)stop();
+  }
+  const portrait=portraitToggle&&!custom?leafPortraitTap({
+    print,watch,
+    available:()=>portraitToggle.checked&&(!current||current.fromPortrait)&&foreground()&&!blocked()&&
+      !suppressed()&&!alertPlaying?.()&&!popupOpen(),
+    play(){
+      const response=replies.tap(performance.now(),portraitVoice==='ja'?portraitJa:null);
+      if(response==='ordinary'){
+        if(!current||current.done||current.audio?.ended)speak(nextClip(pack.languages[portraitVoice]),false,{portrait:true});
+      }else if(response)speak(response,false,{portrait:true});
+    }
+  }):null;
+  if(portrait){
+    const pref='leafvein.portrait-voice.v1';
+    function reload(){
+      try{portraitToggle.checked=localStorage.getItem(pref)!=='false';portraitStored=true}
+      catch{portraitToggle.checked=false;portraitStored=false}
+      if(!portraitToggle.checked)stopPortrait();
+    }
+    reload();
+    portraitToggle.onchange=()=>{
+      if(!portraitToggle.checked)stopPortrait();
+      const value=String(portraitToggle.checked);
+      try{localStorage.setItem(pref,value);portraitStored=localStorage.getItem(pref)===value}
+      catch{portraitStored=false}
+      syncSaved();
+    };
+    watch(window,'storage',e=>{if(e.key===pref||e.key===null){reload();syncSaved()}});
+  }
+  const clock=leafWhisperClock(remind,paint,active,suppressed);
   function foreground(){
     return mounted&&print.isConnected&&!document.hidden&&document.hasFocus();
   }
@@ -405,11 +685,13 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
     return (prefs.enabled||prefs.timer)&&foreground()&&!blocked();
   }
   function resume(){
+    showSpeaker();
     if(active())clock.touch();
     else clock.pause(!prefs.enabled&&!prefs.timer?'计时已关':mounted&&blocked()?'暂停计时':'后台暂停');
   }
   function suspend(){
-    clock.pause(mounted&&blocked()?'暂停计时':'后台暂停');stop();
+    clock.pause(mounted&&blocked()?'暂停计时':'后台暂停');replies.reset();portrait?.clear();stop();
+    lightPortrait(false,true);
   }
   apply(read());
   watch(window,'storage',e=>{
@@ -425,8 +707,10 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,close,metrics,
   }
   for(const type of ['keydown','pointerdown','wheel'])watch(window,type,activity,true);
   return {
-    place,anchor,setLanguage,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored,
-    open(){stop();cursor=-1;repeatSample=false;expand(false);describe()},
-    close(){stop()}
+    hasPortraitJa:!!portraitJa,
+    previewScene,stopPreview(){if(current?.manual||current?.printPreview)stop()},
+    place,anchor,setLanguage,stopPortrait,alertVoice,copyValues:read,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored&&portraitStored,
+    open(){replies.reset();stop();cursor=-1;repeatSample=false;expand(false);describe()},
+    close(){replies.reset();stop()}
   };
 }

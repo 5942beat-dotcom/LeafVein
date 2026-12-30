@@ -307,6 +307,82 @@ def verify_shared_frame(page, meter):
     frame.evaluate("f=>f.remove()")
 
 
+def verify_image_preview(page):
+    # A native top-layer dialog would hide the stacking bug by itself.
+    def trigger():
+        return page.evaluate("""async () => {
+            await tick();
+            const root=document.getElementById('leafvein-layout').shadowRoot;
+            const tab=root.getElementById('lv-trigger');
+            if(!tab.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return null;
+            const {left,top,width,height}=tab.getBoundingClientRect();
+            const x=left+width/2,y=top+height/2;
+            return [x,y,width,height,tab.contains(root.elementFromPoint(x,y))];
+        }""")
+
+    original = trigger()
+    assert original and original[2] >= 23 and original[3] > 0 and original[4], original
+    x, y = original[:2]
+    page.evaluate("""() => {
+        const panel=current().querySelector('.preview');
+        panel.dataset.viewerPlacement='panel';
+        panel.innerHTML='<div class="codex-dialog" role="dialog" data-state="open"><div data-image-viewer-canvas></div></div>';
+    }""")
+    assert trigger() == original
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML('beforeend',`<div class="codex-dialog" role="dialog"
+            data-state="open" aria-modal="true" style="position:fixed;inset:0;z-index:50">
+            <img alt="Account avatar"></div>`);
+    }""")
+    dialog = page.locator('body > div.codex-dialog')
+    assert trigger() == original
+
+    def covered():
+        assert trigger() is None
+        dialog.evaluate("el=>{el.hit=false;el.firstElementChild.onclick=()=>el.hit=true}")
+        page.mouse.click(x, y)
+        assert dialog.evaluate("el=>el.hit")
+
+    def restored():
+        assert trigger() == original
+        page.mouse.click(x, y)
+        assert page.locator('#lv-settings[open] .dock').is_visible()
+        page.keyboard.press('Escape')
+
+    dialog.evaluate("""el=>{
+        el.removeAttribute('aria-modal');
+        el.innerHTML='<div data-testid="image-preview-dismiss-area" style="position:absolute;inset:0"><img alt="First"></div>';
+    }""")
+    covered()
+    dialog.evaluate("""el=>{
+        el.innerHTML='<div data-image-viewer-canvas style="position:absolute;inset:0"><img alt="Next"></div>';
+    }""")
+    covered()
+    # A full-window portal need not trap focus. A hidden page must not suppress the tab.
+    dialog.evaluate("""el=>{
+        el.setAttribute('aria-modal','false');
+        el.classList.add('fixed');
+        el.innerHTML='<div data-image-preview-toolbar style="position:absolute;inset:0"></div>';
+    }""")
+    covered()
+    dialog.evaluate("el=>el.hidden=true")
+    assert trigger() == original
+    dialog.evaluate("el=>el.hidden=false")
+    covered()
+    # The closing surface can remain mounted with its image still inside.
+    dialog.evaluate("el=>el.dataset.state='closed'")
+    restored()
+    dialog.evaluate("el=>el.dataset.state='open'")
+    covered()
+    dialog.evaluate("el=>el.remove()")
+    restored()
+    page.evaluate("""() => {
+        const panel=current().querySelector('.preview');
+        panel.replaceChildren();
+        delete panel.dataset.viewerPlacement;
+    }""")
+
+
 def validate(page, meter=True):
     verify_updates(page)
     first = page.evaluate("sample()")
@@ -380,6 +456,8 @@ def validate(page, meter=True):
         await tick();await tick();
         return clear && rect().top===before;
     }""")
+    verify_image_preview(page)
+    assert page.evaluate("tick()") == tiny
     # There is room for a few pixels at this width, but not a readable mark.
     partial = page.evaluate("""async()=>{
         current().style.setProperty('--preview','1045px');await tick();return await tick();

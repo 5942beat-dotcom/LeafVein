@@ -26,6 +26,12 @@ def check(page, fixture, payload):
     def state():
         return page.evaluate("JSON.parse(localStorage.getItem('leafvein.startup.v1'))")
 
+    def edit(name):
+        # A page can show the new selection while the profile lock is pending.
+        # Read the persisted record only after the UI confirms the save.
+        ui(name).click()
+        expect(page.locator("#leafvein-layout .saved")).to_have_text("偏好自动保存在本机", timeout=3200)
+
     def plays():
         return page.evaluate("plays.map(p=>p.where)")
 
@@ -90,12 +96,20 @@ def check(page, fixture, payload):
     ui("trigger").click()
     expect(page.get_by_role("dialog", name="叶脉设置")).to_be_visible()
     expect(page.get_by_role("switch", name="切换对话动效")).to_be_checked()
-    ui("switch-motion").click()
-    assert state() == {**orig, "frame": "auto", "live": True, "switchMotion": False, "landing": "resume"}
+    edit("switch-motion")
+    # A local edit must not materialize defaults in unrelated fields.
+    assert state() == {**orig, "switchMotion": False}, state()
+    assert ui("frame-auto").get_attribute("aria-pressed") == "true"
+    assert ui("live").is_checked()
+    assert not ui("switch-motion").is_checked()
     assert ui("landing-resume").get_attribute("aria-pressed") == "true"
-    ui("landing-new").click()
+    if ui("tab-opening").count():
+        ui("tab-opening").click()
+    edit("landing-new")
     assert state()["landing"] == "new"
     off = state()
+    if ui("tab-workspace").count():
+        ui("tab-workspace").click()
     ui("switch-preview").click()
     # The taller voice menu can cover the seam even at this resolution.
     # Check the visible location, then test both extremes explicitly.
@@ -116,17 +130,20 @@ def check(page, fixture, payload):
     page.evaluate("select(2)")
     settle()
     assert not plays()
-    page.set_viewport_size({"width": 1920, "height": 1240})
+    # Leave the conversation seam clear even with the unpaged effects menu.
+    page.set_viewport_size({"width": 1920, "height": 1620})
     settle()
     ui("trigger").click()
-    if ui("tab-alerts").count():
-        ui("tab-alerts").click()
-    ui("mode-trace").click()
+    if ui("tab-opening").count():
+        ui("tab-opening").click()
+    edit("mode-trace")
     if ui("tab-workspace").count():
         ui("tab-workspace").click()
     assert not ui("switch-motion").is_checked()
-    ui("switch-motion").click()
+    edit("switch-motion")
     assert state() == {**off, "switchMotion": True, "mode": "trace"}
+    assert page.evaluate("""() => root.querySelector('.menu .dock').getBoundingClientRect().top >=
+        root.getElementById('lv-switch-track').getBoundingClientRect().bottom""")
     ui("switch-preview").click()
     assert plays() == ["pane"]
     ui("focus").click()

@@ -30,7 +30,7 @@
 .section-code{display:flex;align-items:center;gap:9px;font:11px var(--mono);letter-spacing:.08em;color:var(--muted);margin-right:10px}
 .section-code::before{content:"";display:block;transform:skew(-32deg);width:27px;height:8px;
   background:repeating-linear-gradient(90deg,var(--accent) 0 3px,transparent 3px 6px)}
-.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:none;gap:4px;
+.settings-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));flex:none;gap:4px;
   padding:6px 12px 0;border-bottom:1px solid var(--line)}
 .settings-tabs button{padding:0 2px;font-size:13px;letter-spacing:.04em;color:var(--muted);border-radius:4px 4px 0 0}
 .settings-tabs button[aria-selected=true]{color:var(--ink);font-weight:650;background:var(--field);box-shadow:inset 0 -2px var(--accent)}
@@ -421,4 +421,96 @@
 @media(forced-colors:active){
   .thread-ray::before{background:Highlight}
   .menu .dock{border:1px solid ButtonText}
+}
+
+/* Same header and footer position when moving between categories. */
+.menu .dock{height:min(648px,calc(100% - var(--dock-bottom,58px) - 14px))}
+.menu .content{flex:1}
+.menu .settings-tabs{gap:2px;padding-inline:10px}
+.menu .settings-tabs button{min-width:0;padding-inline:0;font-size:13px;letter-spacing:.02em}
+.menu .voice-panel .caption,.menu .opening-mode .caption{margin-bottom:10px}
+.menu #lv-opening-link{color:var(--muted);font-size:12px;padding-inline:6px 0}
+.menu #lv-opening-link svg{width:12px;height:12px;stroke:currentColor;fill:none;color:var(--muted)}
+.voice-row{display:flex;gap:10px;align-items:center;font-size:13px;min-height:36px}
+.voice-row+.voice-row{margin-top:5px}
+.voice-row .voice-label{width:66px;flex:none}
+.voice-row .tabs button{min-width:0;min-height:28px;padding:0 3px;letter-spacing:0}
+#lv-voice-details{display:flex;width:calc(100% + 12px);margin:7px -6px 0;justify-content:flex-start;
+  min-height:34px;gap:5px;font-size:13px;padding:0 6px}
+#lv-voice-details span{margin-left:auto;font-size:12px;color:var(--muted)}
+#lv-voice-details svg{width:13px;height:13px;color:var(--muted);transform:rotate(90deg)}
+#lv-voice-details[aria-expanded=true] svg{transform:rotate(-90deg)}
+.voice-list{padding-top:3px}
+.voice-list .voice-row{gap:5px;min-height:33px}
+.voice-list .voice-label{width:61px;font-size:12px}
+.voice-list .tabs button{font-size:12px;min-height:25px;padding-inline:1px}
+.voice-play{width:28px;min-height:30px;padding:0}
+.voice-play svg{width:14px;height:14px;stroke:none;fill:var(--outline)}
+.voice-play[data-playing] svg{display:none}
+.voice-play[data-playing]::before{content:'';display:block;width:9px;height:9px;background:var(--outline);border-radius:1px}
+.menu .voice-egg{margin:4px 0 0}
+.menu .portrait-note{margin:-1px 0 4px 27px}
+.menu .film-language{margin:15px 0 6px}
+.menu #lv-panel-opening .audio{margin-top:10px}
+.menu #lv-panel-opening .audio .row{margin-top:0}
+.menu #lv-panel-tools .transfer .action svg:last-child{margin-left:auto}
+.menu #lv-panel-tools .caption{margin:1px 0 5px}
+.menu #lv-panel-workspace>.motion-row+.note{margin-bottom:9px}
+.menu #lv-panel-alerts hr{margin:13px 0 12px}
+@media(max-width:320px){
+  .menu .settings-tabs{padding-inline:5px}
+  .menu .settings-tabs button{font-size:12px;letter-spacing:0}
+  .menu .voice-row{gap:4px}
+  .voice-row .voice-label{width:56px;font-size:12px}
+  .voice-list .voice-label{width:50px}
+  .voice-list .tabs button{font-size:11.5px}
+  .voice-play{width:23px}
+}
+@media(max-width:275px){
+  .voice-list .voice-row{flex-wrap:wrap}
+  .voice-list .voice-label{width:100%}
+}
+@media(forced-colors:active){
+  .voice-panel .tabs button[aria-pressed=true],.film-language .tabs button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-2px}
+  .voice-play svg{fill:ButtonText}
+  .voice-play[data-playing]::before{background:ButtonText}
+}
+
+.menu #lv-interaction-settings{display:flex;width:calc(100% + 12px);padding:0 6px;margin:0 -6px 4px;min-height:30px;cursor:pointer}
+#lv-interaction-settings svg{margin-left:auto;width:13px;height:13px;transform:rotate(90deg);color:var(--muted)}
+#lv-interaction-settings[aria-expanded=true] svg{transform:rotate(-90deg)}
+.menu .voice-controls .switch{min-height:39px}
+.menu .voice-controls .quiet-hours{margin-top:2px}
+.menu #lv-completion-try svg{width:13px;height:13px;fill:var(--outline);stroke:none}
+.menu .voice-panel .sample-status{color:var(--outline);font-size:12px;line-height:1.45;
+  white-space:pre-line;overflow-wrap:anywhere}
+.menu .voice-row .tabs button:focus-visible{outline-offset:-1px}
+.menu .voice-list .voice-row{min-height:35px}
+.menu .voice-list .tabs button{min-height:27px}
+.menu #lv-panel-tools .action>span{font-size:11.5px}
+
+/* The switch already communicates off. Keep schedules in their disclosure. */
+.quiet-head:has(#lv-quiet-enabled:not(:checked)) .quiet-summary{display:none}
+#lv-panel-alerts .quiet-head #lv-quiet-options{margin-left:-7px;padding-left:7px;gap:10px}
+#lv-panel-alerts .quiet-head #lv-quiet-options .quiet-arrow{margin-left:-4px}
+@container (max-width:313px){
+  .quiet-head:has(#lv-quiet-enabled:not(:checked)) #lv-quiet-options{display:flex}
+}
+@media(max-height:690px){
+  .menu #lv-panel-alerts hr{margin:7px 0 6px}
+  .menu .voice-list .voice-row{min-height:31px}
+  .menu .voice-controls .switch{min-height:34px}
+  .menu .voice-row+.voice-row{margin-top:3px}
+  .menu .voice-panel .caption{margin-bottom:5px}
+  .menu #lv-voice-details{margin-top:4px}
+  .menu .voice-egg,.menu .voice-list .frame-hint{margin:3px 0}
+}
+@media(max-height:580px){
+  .menu .voice-controls .switch{min-height:32px}
+  .menu .voice-list .tabs button{min-height:24px}
+  .menu .voice-list .voice-row{min-height:29px}
+  .menu #lv-voice-details,.menu #lv-interaction-settings{min-height:27px}
+  .menu .voice-controls .completion-summary{display:none}
+  .menu .voice-list .frame-hint,.menu .voice-egg,.menu .portrait-note{font-size:11.5px;margin-block:1px}
+  .menu .voice-row .tabs{padding:2px}
 }

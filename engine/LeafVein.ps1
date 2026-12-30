@@ -29,6 +29,7 @@ $ProgressPreference='SilentlyContinue'
 $env:NODE_OPTIONS=''
 $env:LEAFVEIN_USAGE_CLI=''
 $env:LEAFVEIN_WORKSPACE_LIMITED=''
+$env:LEAFVEIN_FIRST_RUN=''
 $env:NODE_USE_ENV_PROXY=''
 . (Join-Path $PSScriptRoot 'Windows.ps1')
 . (Join-Path $PSScriptRoot 'Theme.ps1')
@@ -82,7 +83,7 @@ function Get-LeafNode {
 function Read-LeafState {
   if(!(Test-Path -LiteralPath $record -PathType Leaf)){return}
   Assert-DreamSkinNoReparseComponents $record
-  $st=Get-Content -LiteralPath $record -Encoding UTF8 -Raw | ConvertFrom-Json
+  $st=ConvertFrom-LeafStateRecord ([IO.File]::ReadAllText($record))
   if($st.profilePath -ine $managed -or $st.port -ne $port -or !$st.injectorPath -or !$st.injectorStartedAt -or
      !$st.nodePath -or !$st.injectorPid -or !(Test-DreamSkinBrowserId $st.browserId)){
     throw 'LeafVein 会话记录不完整，已停止。'
@@ -94,12 +95,15 @@ function Show-LeafQuestion($text,$buttons){
   if($buttons -ne 'YesNo'){throw '无法确认操作，已停止。'}
   Show-LeafNotice -Heading '强制结束独立窗口？' -Text $text -Kind Warning -Confirm '强制结束' -Cancel '保留窗口'
 }
-function Test-LeafRender($identity,[switch]$Starting,[ref]$Waiting){
+function Test-LeafRender($identity,[switch]$Starting,[ref]$Waiting,[bool]$MeterAvailable=$false){
   # A cold app can replace its initial surface while the theme attaches.
   # Verification returns as soon as the expected revision is ready.
   if($Waiting){$Waiting.Value=$false}
   $timeout=if($Starting){42000}else{12000}
-  $out=& $node $injector --verify --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms $timeout
+  # Check the display that the running watcher actually installed. This flag
+  # selects only the read-only verifier's markup. It grants no CLI access.
+  $display=if($MeterAvailable){'on'}else{'off'}
+  $out=& $node $injector --verify --verify-meter $display --port $port --browser-id $identity.BrowserId --theme-dir $active --timeout-ms $timeout
   $resultCode=$LASTEXITCODE
   if(!$out){return $false}
   $report=($out -join [Environment]::NewLine)|ConvertFrom-Json
@@ -128,10 +132,57 @@ function Select-LeafImage {
   } finally { $d.Dispose() }
 }
 
+# A saved launch mode must not eat the user's selections if login is
+# interrupted. A single scoped ticket carries presentation only. Node validates
+# the fields and commits its receipt alongside the selected profile's settings.
+function New-LeafSetup($Mode,$Preferences){
+  $edition=if([IO.File]::Exists((Join-Path $root 'studio\completion-alert.js'))){'t'}else{'e'}
+  $file=Join-Path $cache "setup-pending-v1-$Mode-$edition.txt"
+  Assert-DreamSkinNoReparseComponents $file
+  $prior=''
+  if([IO.File]::Exists($file)){
+    if([IO.FileInfo]::new($file).Length -gt 547){throw '待应用的向导设置异常。请检查叶脉数据目录。'}
+    $prior=[IO.File]::ReadAllText($file)
+    if($prior -and $prior -cnotmatch ("^[a-f0-9]{32}-$edition" + ':\{[^\x00\r\n]{0,510}\}\z')){
+      throw '待应用的向导设置异常。请检查叶脉数据目录。'
+    }
+  }
+  $value=if($Preferences){[Guid]::NewGuid().ToString('N')+'-'+$edition+':'+$Preferences}else{$prior}
+  [pscustomobject]@{Path=$file;Prior=$prior;Payload=$value;Launched=$false;Pending=$false}
+}
+
+function Get-LeafConsentSummary {
+  try {
+    Assert-DreamSkinNoReparseComponents $pref
+    if(![IO.File]::Exists($pref)){return '尚未记录额度授权。'}
+    $value=[IO.File]::ReadAllText($pref).Trim()
+    if($value -ceq 'On'){return '当前已允许查询额度。'}
+    if($value -ceq 'Off'){return '当前未允许查询额度。'}
+  } catch {}
+  return '无法读取当前额度授权。请重新打开启动设置核对。'
+}
+
 function Save-LeafLaunchChoice {
   if($AcknowledgeLocalDebugging -or $ExpectedOwner){return}
-  if($saved -cne $Meter){Write-LeafBytes $pref ([Text.Encoding]::ASCII.GetBytes($Meter))}
-  if($priorMode -cne $mode){Write-LeafBytes $modePath ([Text.Encoding]::ASCII.GetBytes($mode))}
+  $updates=[ordered]@{}
+  if($setup -and $setup.Launched){
+    $remaining=if($setup.Pending){$setup.Payload}else{''}
+    if($remaining -cne $setup.Prior){$updates[$setup.Path]=[Text.Encoding]::UTF8.GetBytes($remaining)}
+  }
+  if($priorMode -cne $mode){$updates[$modePath]=[Text.Encoding]::ASCII.GetBytes($mode)}
+  # Publish consent last, so a rejected mode never enables a new query.
+  if($saved -cne $Meter){$updates[$pref]=[Text.Encoding]::ASCII.GetBytes($Meter)}
+  if($updates.Count){
+    try {
+      $files=foreach($path in $updates.Keys){
+        $item=New-LeafWrite $path
+        $item.Data=$updates[$path]
+        $item
+      }
+      Publish-LeafWrites @($files)
+    }
+    catch {throw ('LV-SETTINGS 启动设置未能一起保存。'+(Get-LeafConsentSummary)+' '+$_.Exception.Message)}
+  }
   if($makeShortcut){
     try {
       . (Join-Path $PSScriptRoot 'Shortcuts.ps1')
@@ -169,6 +220,7 @@ if($codex.AppUserModelId -cne 'OpenAI.Codex_2p2nqsd0c76g0!App' -or
     (Get-AuthenticodeSignature -LiteralPath $codex.Executable).Status -ne 'Valid'){throw '无法验证商店应用与签名。'}
 $lock=[Threading.Mutex]::new($false,'Local\LeafVein-Lifecycle-v1')
 $held=$false
+$themeChange=if($Action -in 'Apply','Default'){[pscustomobject]@{Files=$null;Confirmed=$false}}
 try {
   try {$held=$lock.WaitOne(0)} catch [Threading.AbandonedMutexException] {$held=$true}
   if(!$held){throw 'LeafVein 正在处理另一个操作，请稍后重试。'}
@@ -189,6 +241,7 @@ try {
   $makeShortcut=$false
   $saved=$null
   $choice=$null
+  $setup=$null
   if($ExpectedOwner){
     # A tray operation must never fall through to a different launch mode.
     $mode='Isolated'
@@ -213,6 +266,7 @@ try {
       $mode=$choice.Mode
       $Meter=$choice.Meter
       $makeShortcut=$choice.Shortcut
+      if($Action -eq 'Settings' -and $choice.OpenAfterSetup){$Action='Open'}
     }
     # A running watcher keeps the quota consent it was started with.
     # Never persist changed or renewed consent while reusing that watcher.
@@ -225,6 +279,9 @@ try {
       Write-Host '设置已保存。下次打开叶脉时生效。'
       return
     }
+  }
+  if($Action -in 'Open','Apply','Default' -and !$AcknowledgeLocalDebugging -and !$ExpectedOwner){
+    $setup=New-LeafSetup $mode $choice.Preferences
   }
   if($mode -eq 'Workspace'){
     if($Action -eq 'Doctor'){
@@ -240,7 +297,8 @@ try {
       [pscustomobject]@{App=$codex.Version;Node=(& $node --version);Mode=$mode;Port=$null;OwnWindow=$own;QuotaAvailable=[bool](Get-LeafVeinUsageClient $codex);Artwork=(Test-Path -LiteralPath (Join-Path $templates 'background.png'))}
       return
     }
-    Invoke-LeafWorkspace $Action $Meter $ImageFile
+    Invoke-LeafWorkspace $Action $Meter $ImageFile $setup $themeChange
+    if($themeChange){$themeChange.Confirmed=$true}
     if($Action -in 'Open','Apply','Default'){Save-LeafLaunchChoice}
     return
   }
@@ -265,6 +323,10 @@ try {
     }
   }
   if($Action -eq 'Restore'){
+    $previous=Read-LeafState
+    if($target -and $previous -and $previous.injectorPath -ine $injector){
+      throw '正在运行的独立窗口来自另一份 LeafVein。请从原目录运行 Restore.cmd，或从 ChatGPT 托盘正常退出。'
+    }
     if($target -and !(Stop-LeafWindow $target)){
       Write-Host '已取消。独立实例和主题仍在运行。'
       return
@@ -272,7 +334,6 @@ try {
     if((Get-ProfileOwner) -or !(Test-DreamSkinPortAvailable $port)){throw '调试连接尚未关闭。'}
     # The watcher exits with the browser identity. Stop a straggler only
     # after verifying the saved executable, arguments, start time and port.
-    $previous=Read-LeafState
     if($previous){
       $proc=Get-Process -Id $previous.injectorPid -ErrorAction SilentlyContinue
       if($proc -and (Get-DreamSkinProcessStartedAt $proc.Id) -ceq $previous.injectorStartedAt -and !$proc.WaitForExit(3000)){
@@ -285,9 +346,9 @@ try {
   }
   if($Action -in 'Doctor','Check'){
     $node=Get-LeafNode
-    $cli=Get-LeafVeinUsageClient $codex
   }
   if($Action -eq 'Doctor'){
+    $cli=Get-LeafVeinUsageClient $codex
     [pscustomobject]@{App=$codex.Version;Node=(& $node --version);QuotaAvailable=[bool]$cli;
      Artwork=(Test-Path -LiteralPath (Join-Path $templates 'background.png'));OwnWindow=[bool]$target;Port=$port}
     return
@@ -305,9 +366,12 @@ try {
     $id=Get-LeafIdentity $target
     if(!$id){throw '没有检测到 LeafVein 的独立窗口。'}
     $state=Read-LeafState
-    if($state.meter){$env:LEAFVEIN_USAGE_CLI=$cli}
+    if($state.logStatus -cin 'EPERM','EACCES','EROFS'){
+      Write-Warning "系统拒绝写入独立窗口日志，助手已跳过日志输出。诊断码 LV-I-LOG $($state.logStatus)"
+    }
+    if(!$state -or $state.injectorPath -ine $injector){throw '请使用打开这个独立窗口的叶脉目录检查显示效果。'}
     $waiting=$false
-    if($state.browserId -cne $id.BrowserId -or !(Test-LeafRender $id -Waiting ([ref]$waiting))){
+    if($state.browserId -cne $id.BrowserId -or !(Test-LeafRender $id -Waiting ([ref]$waiting) -MeterAvailable:($state.meter -is [bool] -and $state.meter))){
       if($waiting){throw '正在等待登录或初始设置，尚未验证主题。请进入工作区后再运行 Check.cmd。'}
       throw '未能确认主题已生效。'
     }
@@ -322,22 +386,17 @@ try {
   }
   $argsApp=Get-LeafIsolatedArguments
   $id=$null
+  $targetWasRunning=[bool]$target
   $coldOpen=(!$target -and $Action -eq 'Open')
   # Bringing an already verified window forward needs no assets or CLI.
   # Keep the full validation below, including the final render check.
   if($target -and $Action -eq 'Open'){$id=Open-LeafWindow $target $argsApp}
-  $worker=$null
+  $usageCheck=$null
   $cli=$null
   try {
-    if($Meter -eq 'On'){
-      # Verify the CLI and Node independently. Neither is run on this
-      # background thread. The script comes only from the packaged function.
-      $worker=[PowerShell]::Create()
-      [void]$worker.AddScript((Get-Command Get-LeafVeinUsageClient -CommandType Function).Definition).AddArgument($codex)
-      $signatureJob=$worker.BeginInvoke()
-    }
+    if($Meter -eq 'On'){$usageCheck=Start-LeafUsageCheck $codex}
     $node=Get-LeafNode
-    $tone=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
+    $tone=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default') -Transaction $themeChange
     $meta=& $node $injector --check-payload --theme-dir $active
     if($LASTEXITCODE -ne 0 -or !(($meta -join '')|ConvertFrom-Json).pass){throw '主题资源验证失败。'}
     [void][IO.Directory]::CreateDirectory($managed)
@@ -347,13 +406,12 @@ try {
       Assert-LeafSingleInstance $codex
       $launchId=Start-DreamSkinCodexDirect -Codex $codex -Arguments $argsApp
     }
-    if($worker){
-      try {$cli=$worker.EndInvoke($signatureJob) | Select-Object -First 1}
-      catch {$cli=$null}
+    if($Meter -eq 'On'){
+      $cli=Receive-LeafUsageCheck $usageCheck
       if($cli){$env:LEAFVEIN_USAGE_CLI=$cli}
       else {Write-Warning '未找到受信任的额度接口，继续使用壁纸。'}
     }
-  } finally {if($worker){$worker.Dispose()}}
+  } finally {if($usageCheck){$usageCheck.Worker.Dispose()}}
   if(!$target){
     $deadline=(Get-Date).AddSeconds(42)
     $launched=Get-Process -Id $launchId -ErrorAction SilentlyContinue
@@ -382,13 +440,15 @@ try {
     (Get-DreamSkinProcessStartedAt $previous.injectorPid) -ceq $previous.injectorStartedAt
   if(!$reuse){
     $launchArgs=@($injector,'--watch','--port',"$port",'--browser-id',$id.BrowserId,'--theme-dir',$active)
-    if($coldOpen){$launchArgs+='--cold-opening'}
-    foreach($log in 'skin.log','error.log','skin.log.bootstrap-result.json'){
+    if($coldOpen -or (!$targetWasRunning -and $setup.Payload)){$launchArgs+='--cold-opening'}
+    $firstRun=if(!$targetWasRunning){$setup.Payload}
+    foreach($log in 'skin.log','error.log'){
       Assert-DreamSkinNoReparseComponents (Join-Path $cache $log)
     }
-    $job=Start-DreamSkinDetachedNodeDaemon -NodePath $node -ArgumentList $launchArgs -StdoutPath (Join-Path $cache 'skin.log') -StderrPath (Join-Path $cache 'error.log')
+    $job=Start-DreamSkinDetachedNodeDaemon -OptionalLogs -FirstRun $firstRun -NodePath $node -ArgumentList $launchArgs -StdoutPath (Join-Path $cache 'skin.log') -StderrPath (Join-Path $cache 'error.log')
     $new=[ordered]@{port=$port;browserId=$id.BrowserId;profilePath=$managed;injectorPid=$job.Id;nodePath=$node;
-      injectorStartedAt=(Get-DreamSkinProcessStartedAt $job.Id);injectorPath=$injector;meter=[bool]$env:LEAFVEIN_USAGE_CLI}
+      injectorStartedAt=(Get-DreamSkinProcessStartedAt $job.Id);injectorPath=$injector;meter=[bool]$env:LEAFVEIN_USAGE_CLI;
+      logStatus=$job.LogStatus}
     if(!$new.injectorStartedAt){throw '主题助手未启动，请运行 Restore.cmd。'}
     Write-LeafBytes $record ([Text.Encoding]::UTF8.GetBytes(($new|ConvertTo-Json -Compress)))
   }
@@ -397,9 +457,9 @@ try {
   try {Set-LeafTaskbarIdentity $target -Starting:$coldOpen}
   catch {Write-Warning ("未能确认任务栏图标。"+$_.Exception.Message)}
   $waiting=$false
-  $verified=Test-LeafRender $id -Starting:$coldOpen -Waiting ([ref]$waiting)
+  $running=if($reuse){$previous}else{$new}
+  $verified=Test-LeafRender $id -Starting:$coldOpen -Waiting ([ref]$waiting) -MeterAvailable:($running.meter -is [bool] -and $running.meter)
   if($waiting -and $Action -eq 'Open'){
-    $running=if($reuse){$previous}else{$new}
     if((Get-DreamSkinProcessStartedAt $running.injectorPid) -cne $running.injectorStartedAt){
       throw '登录前主题助手已退出，请从 ChatGPT 托盘退出后重试。'
     }
@@ -409,8 +469,14 @@ try {
   } else {
     Write-Host '已启用独立窗口。可用「叶脉 · 独立窗口」托盘或 Start.cmd 唤回。正常退出请使用 ChatGPT 托盘。'
   }
+  if($themeChange){$themeChange.Confirmed=$true}
+  if(!$targetWasRunning -and $setup){$setup.Launched=$true;$setup.Pending=$waiting}
   Save-LeafLaunchChoice
 } finally {
-  if($held){$lock.ReleaseMutex()}
-  $lock.Dispose()
+  try {
+    if($themeChange.Files){Complete-LeafGroup $themeChange.Files -Undo:(!$themeChange.Confirmed)}
+  } finally {
+    if($held){$lock.ReleaseMutex()}
+    $lock.Dispose()
+  }
 }

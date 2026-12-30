@@ -12,7 +12,6 @@ function Get-LeafWorkspacePaths {
     Errors=Join-Path $folder 'errors.log'
   }
   foreach($item in $paths.PSObject.Properties){Assert-DreamSkinNoReparseComponents $item.Value}
-  Assert-DreamSkinNoReparseComponents ($paths.Output+'.bootstrap-result.json')
   if(![IO.File]::Exists($paths.Script) -or ![IO.File]::Exists($paths.Bridge)){
     throw '缺少原版工作区组件。请重新解压完整的叶脉安装包，未改用独立窗口。'
   }
@@ -34,12 +33,12 @@ function Read-LeafWorkspaceStatus([string]$Path){
       ($item.app -isnot [int] -and $item.app -isnot [long]) -or
       ($item.watcher -isnot [int] -and $item.watcher -isnot [long]) -or
       $item.state -isnot [string] -or $item.app -notmatch '^[1-9][0-9]{0,9}$' -or $item.watcher -notmatch '^[1-9][0-9]{0,9}$' -or
-      $item.state -cnotin 'active','pending','paused','failed','exited'){throw '工作区状态文件异常。'}
+      $item.state -cnotin 'active','pending','onboarding','unsaved','paused','hidden','failed','exited'){throw '工作区状态文件异常。'}
   $item
 }
 
 function Test-LeafWorkspaceOwner($App,$State,[string]$NodePath,[string]$Entry,$Codex){
-  if(!$App -or !$State -or $State.state -notin 'active','pending','paused' -or
+  if(!$App -or !$State -or $State.state -notin 'active','pending','onboarding','unsaved','paused','hidden' -or
     $State.launch -cnotmatch '\A[0-9a-f]{32}\z' -or $App.ProcessId -ne $State.app -or
     !$App.CreationDate -or !$App.ParentProcessId -or $App.ParentProcessId -ne $State.watcher -or
     !(Test-DreamSkinPathEqual $App.ExecutablePath $Codex.Executable) -or
@@ -106,6 +105,9 @@ function Wait-LeafWorkspaceState($Paths,[string]$Launch,[string]$RequestId,$Code
       # The watcher may have published its final status since the last poll.
       $null=Read-LeafWorkspaceReply
       # Only workspace-session.mjs reports this private permission failure code.
+      if($Job.PSObject.Properties['ExitCode'] -and $Job.ExitCode -eq 0x4c57){
+        throw '工作区助手无法写入状态目录，尚未启动 ChatGPT。请检查磁盘空间和设备策略。诊断码 LV-W-STORAGE'
+      }
       if($Job.PSObject.Properties['ExitCode'] -and $Job.ExitCode -eq 0x4c56){
         throw '叶脉直接启动 ChatGPT 时权限不足。未改用独立窗口。'
       }
@@ -152,19 +154,36 @@ function Get-LeafPackageWorkspace([string]$NodePath,$Client) {
   $type::ForPackage($Client.Executable,$NodePath,$cache)
 }
 
-function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile) {
+function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile,$Setup=$null,$ThemeChange=$null) {
   if($env:CODEX_ELECTRON_USER_DATA_PATH){throw '检测到自定义用户数据目录。为保护原工作区，已取消操作。'}
   Assert-DreamSkinCodexDirectLaunchTarget $codex
-  $node=Get-LeafNode
-  $native=Get-LeafPackageWorkspace $node $codex
-  if($native){
-    $owned=$native.OwnedProcess()
-  }else{
-    $paths=Get-LeafWorkspacePaths
-    $apps=@(Get-LeafAppRoots $codex)
-    if($apps.Count -gt 1){throw '同时检测到多个 ChatGPT 主实例。请保存任务，从托盘退出后再操作。未接管任何窗口。'}
-    $owned=$apps.Count
-  }
+  $mayLaunch=$Action -in 'Open','Apply','Default'
+  $usageCheck=$null
+  $cli=$null
+  try {
+    # A process name is only a scheduling hint. Always run the full Store
+    # and ownership checks below, even when this snapshot was empty.
+    if($mayLaunch -and $Meter -eq 'On' -and !(Get-Process -Name ChatGPT -ErrorAction SilentlyContinue)){
+      $usageCheck=Start-LeafUsageCheck $codex
+    }
+    $node=Get-LeafNode
+    $native=Get-LeafPackageWorkspace $node $codex
+    if($native){
+      $owned=$native.OwnedProcess()
+    }else{
+      $paths=Get-LeafWorkspacePaths
+      $apps=@(Get-LeafAppRoots $codex)
+      if($apps.Count -gt 1){throw '同时检测到多个 ChatGPT 主实例。请保存任务，从托盘退出后再操作。未接管任何窗口。'}
+      $owned=$apps.Count
+    }
+    if(!$owned -and $mayLaunch){
+      $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default') -Transaction $ThemeChange
+      if($Meter -eq 'On'){
+        $cli=if($usageCheck){Receive-LeafUsageCheck $usageCheck}else{Get-LeafVeinUsageClient $codex}
+        if(!$cli){Write-Warning '未能验证额度组件，本次跳过查询，继续打开工作区。'}
+      }
+    }
+  } finally {if($usageCheck){$usageCheck.Worker.Dispose()}}
   if($owned){
     if(!$native){
       $app=$apps[0]
@@ -172,7 +191,7 @@ function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile)
       Assert-LeafWorkspaceOwner $app $state $paths $node $codex
     }
     if($Action -in 'Apply','Default'){
-      $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
+      $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default') -Transaction $ThemeChange
     }
     if($native){
       $ack=[pscustomobject]@{state=$native.Control($owned,$Action)}
@@ -194,11 +213,9 @@ function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile)
   } else {
     if($Action -eq 'Restore'){Write-Host '没有正在运行的 ChatGPT，未执行退出操作。';return}
     if($Action -eq 'Check'){throw '没有正在运行的原版工作区。'}
-    $cli=if($Meter -eq 'On'){Get-LeafVeinUsageClient $codex}
-    if($Meter -eq 'On' -and !$cli){Write-Warning '未能验证额度组件，本次跳过查询，继续打开工作区。'}
-    $null=Initialize-LeafTheme -Root $cache -Templates $templates -ImageFile $ImageFile -UseDefault:($Action -eq 'Default')
+    $firstRun=if($Setup){$Setup.Payload}else{$choice.Preferences}
     if($native){
-      $ack=[pscustomobject]@{state=$native.StartPrepared($cli)}
+      $ack=[pscustomobject]@{state=$native.StartPrepared($cli,$firstRun)}
     }else{
       if($cli){$env:LEAFVEIN_USAGE_CLI=$cli}
       $check=& $node $injector --check-payload --theme-dir $active
@@ -206,10 +223,16 @@ function Invoke-LeafWorkspace([string]$Action,[string]$Meter,[string]$ImageFile)
       [void][IO.Directory]::CreateDirectory($paths.Folder)
       $launch=[guid]::NewGuid().ToString('N')
       Assert-LeafSingleInstance $codex
-      $job=Start-DreamSkinDetachedNodeDaemon -NodePath $node -ArgumentList @($paths.Script,$codex.Executable,$launch) -StdoutPath $paths.Output -StderrPath $paths.Errors -EarlyExitMessage (Get-LeafWorkspaceEarlyExitMessage)
+      $job=Start-DreamSkinDetachedNodeDaemon -FirstRun $firstRun -NodePath $node -ArgumentList @($paths.Script,$codex.Executable,$launch) -StdoutPath $paths.Output -StderrPath $paths.Errors -EarlyExitMessage (Get-LeafWorkspaceEarlyExitMessage)
       try {$ack=Wait-LeafWorkspaceState $paths $launch '' $codex $node $job $null}
       finally {$job.Dispose()}
     }
+    if($Setup){$Setup.Launched=$true;$Setup.Pending=$ack.state -eq 'pending'}
+  }
+  if($native -and $native.LogUnavailable){Write-Warning '本次未能保存诊断日志。诊断码 LV-W-LOG'}
+  if($native -and $native.IdentityUnavailable -and $Action -eq 'Check'){Write-Warning '当前进程缺少商店主应用身份，Skydive 可能不可用。请检查应用执行别名 chatgpt-desktop.exe。诊断码 LV-W-IDENTITY'}
+  if($Action -in 'Apply','Default' -and $ack.state -ne 'active'){
+    throw '工作区尚未确认新壁纸。请完成登录，进入工作区后再试。'
   }
   if($ack.state -eq 'active'){Write-Host '已确认原版窗口中的叶脉主题。再次打开叶脉可唤回，完全退出请使用 ChatGPT 原生托盘。'}
   else{Write-Warning '已连接原版应用，尚未确认工作区。请完成登录并进入工作区后运行 Check.cmd。'}

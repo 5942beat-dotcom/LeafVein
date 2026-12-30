@@ -4,6 +4,7 @@ python -B tests/voice_switch.py VOICE_DIR PACKS_DIR FX_ZIP_OR_DIR LOG_DIR
 from datetime import datetime
 from hashlib import sha256
 import json
+import re
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -72,6 +73,9 @@ def run(p, fixture, voice, fx, packs, report):
     def click(name):
         ui(name).evaluate('e=>e.click()')
         p.clock.run_for(50)
+    def set_volume(volume):
+        ui('whisper-volume').evaluate("""(el,n)=>{el.value=n;
+            el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))}""",volume)
     def open_alerts():
         click('trigger')
         click('tab-alerts')
@@ -85,13 +89,17 @@ def run(p, fixture, voice, fx, packs, report):
         assert p.evaluate("""audit.active()===0 && audit.contexts===0 &&
             audit.sounds.every(e=>!e.error&&e.element.paused&&!e.element.hasAttribute('src'))""")
         assert not errors and not p.evaluate('renderErrors'),errors
-    def listen(lang, expected, event, before):
+    def played(before):
         for _ in range(80):
             row=p.evaluate("""i=>{const e=audit.sounds[i];if(e?.played&&e.hash)
                 return {hash:e.hash,duration:e.duration,volume:e.volume,error:e.error}}""", before)
             if row:break
             p.wait_for_timeout(25)
-        assert row and count()==before+1 and row['duration']>0 and row['volume']==.27 and not row['error'],(event,lang,expected,row)
+        assert row and count()==before+1 and row['duration']>0 and not row['error'],(before,row)
+        return row
+    def listen(lang, expected, event, before):
+        row=played(before)
+        assert row['volume']==.27,(event,lang,expected,row)
         language,name=blobs[row['hash']]
         assert language==lang and (expected is None or name==expected),(event,lang,expected,language,name)
         assert p.evaluate('audit.active()===1 && audit.contexts===0')
@@ -130,8 +138,7 @@ def run(p, fixture, voice, fx, packs, report):
     click('whispers')
     if not ui('show-timer').is_checked():click('show-timer')
     click('whisper-30')
-    ui('whisper-volume').evaluate("""el=>{el.value=27;
-        el.dispatchEvent(new Event('input'));el.dispatchEvent(new Event('change'))}""")
+    set_volume(27)
     baseline=state()
     assert json.loads(baseline[1])==dict(enabled=True,minutes=30,timer=True,volume=27)
     assert not json.loads(baseline[0])['sound']
@@ -210,6 +217,91 @@ def run(p, fixture, voice, fx, packs, report):
     press_try('en','walk',True)
     close()
     print('PASS eight FX captions without human voice or AudioContext, return to en and cleanup',flush=True)
+
+    def open_scenes(payload):
+        p.reload()
+        p.evaluate(payload)
+        p.clock.run_for(350)
+        open_alerts()
+        click('voice-ja')
+        click('voice-details')
+    open_scenes(voice)
+    egg=p.locator('.voice-egg')
+    public,has_local=re.subn(r',"portraitJa":\[[^]]*\]','',voice,count=1)
+    assert egg.is_visible()
+    if has_local:
+        assert '使用日配' in egg.inner_text()
+    else:
+        assert '字幕' in egg.inner_text() and '日配' not in egg.inner_text()
+    click('voice-approval-en')
+    click('interaction-settings')
+    click('completion-alert')
+    click('completion-background')
+    assert ui('completion-alert').is_checked() and not ui('completion-background').is_checked()
+    click('whisper-options')
+    n=count()
+    click('whisper-print')
+    listen('ja','walk','on-screen',n)
+    # The automatic approval must release the window sample synchronously.
+    assert p.evaluate("""()=>{
+        const previous=audit.sounds.at(-1).element;
+        if(previous.paused||document.hidden||!document.hasFocus())return false;
+        window.dispatchEvent(new MessageEvent('message',{
+            origin:location.origin,source:window,data:{type:'mcp-request',hostId:'local',request:{
+                method:'item/commandExecution/requestApproval',id:'preview-approval',
+                params:{threadId:'voice-test',turnId:'turn-1'}}}
+        }));
+        return previous.paused&&!previous.hasAttribute('src')&&audit.active()===1;
+    }""")
+    assert note.is_hidden() and ui('whisper-retry').is_hidden()
+    approval=played(n+1)
+    approval_file=Path(report['voice'])/'audio/completion/en/approval-01.mp3'
+    assert approval['hash']==sha256(approval_file.read_bytes()).hexdigest()
+    assert p.evaluate('audit.active()===1 && audit.contexts===0')
+    report['approval']=approval
+    for _ in range(200):
+        if not p.evaluate('audit.active()'):break
+        p.wait_for_timeout(50)
+    p.clock.fast_forward(12000)
+    assert count()==n+2 and note.is_hidden()
+    clean()
+    print('PASS foreground English approval stops Japanese window preview without replay',flush=True)
+
+    open_alerts()
+    click('whisper-options')
+    set_volume(0)
+    click('voice-details')
+    status=p.locator('.voice-list .sample-status[role=status]')
+    muted=state()
+    n=count()
+    for scene,lang in [('rest','ja'),('portrait','en')]:
+        if scene=='portrait':
+            click('voice-portrait-en')
+            assert '字幕' in egg.inner_text()
+        button='voice-'+scene+'-try'
+        click(button)
+        cue=captions[lang]['walk']
+        assert ui('voice-controls').is_hidden() and sample.is_hidden()
+        assert status.is_visible() and '字幕' in status.inner_text()
+        assert cue['first']+cue.get('second','') in status.inner_text()
+        assert status.evaluate('''el=>{
+            const box=el.getBoundingClientRect(),view=el.closest('.content').getBoundingClientRect();
+            return box.top>=view.top-1&&box.bottom<=view.bottom+1&&el.scrollWidth<=el.clientWidth;
+        }''')
+        assert count()==n and state()==muted
+        clean()
+        click(button)
+        assert status.is_hidden() and not status.text_content()
+    click('voice-portrait-follow')
+    close()
+    if has_local:
+        # Exercise the public build without the optional ten recordings as well.
+        open_scenes(public)
+        assert egg.is_visible() and '字幕' in egg.inner_text() and '日配' not in egg.inner_text()
+        click('voice-portrait-en')
+        assert '字幕' in egg.inner_text() and '日配' not in egg.inner_text()
+        close()
+    print('PASS complete muted scene captions without audio and resource-aware portrait reply hint',flush=True)
 
 if __name__=='__main__':
     base,packs,fx,logs=[Path(arg).resolve() for arg in sys.argv[1:]]
