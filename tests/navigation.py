@@ -393,7 +393,30 @@ def verify_image_preview(page):
     restored()
     dialog.evaluate("el=>el.dataset.state='open'")
     covered()
+    # Retained image previews may be hidden by their route alone. Reuse
+    # the same dialog across a parent page flip and an inner page flip.
+    dialog.evaluate("""el=>{
+        const container=document.createElement('div');
+        container.id='viewer-route';
+        container.dataset.appShellActivePage='false';
+        document.body.append(container);
+        container.append(el);
+    }""")
+    dialog = page.locator('#viewer-route > div.codex-dialog')
+    assert trigger() == original
+    dialog.evaluate("el=>el.parentElement.dataset.appShellActivePage='true'")
+    covered()
+    dialog.evaluate("""el=>{
+        const page=document.createElement('div');
+        page.dataset.appShellActivePage='false';
+        page.append(el.firstElementChild);
+        el.append(page);
+    }""")
+    assert trigger() == original
+    dialog.evaluate("el=>el.firstElementChild.dataset.appShellActivePage='true'")
+    covered()
     dialog.evaluate("el=>el.remove()")
+    page.evaluate("document.getElementById('viewer-route').remove()")
     restored()
     page.evaluate("""() => {
         const panel=current().querySelector('.preview');
@@ -508,7 +531,7 @@ def validate(page, meter=True):
     assert page.evaluate("""() => getComputedStyle(
         current().parentElement.querySelector('[data-app-shell-surface-backing]'),
         '::before').backgroundColor""") == "rgb(255, 255, 255)"
-    assert page.locator('.rl09-usage,.lv-paper,#leafvein-print,#leafvein-layout,[data-lv-compact],[data-ds-part],[data-lv-boundary],'
+    assert page.locator('.rl09-usage,.lv-paper,#leafvein-print,#leafvein-layout,[data-lv-compact],[data-ds-part],[data-lv-boundary],[data-lv-inactive-viewer],'
                         'main[style*="--lv-"]').count() == 0
     return len(frames) + len(compact) + 2
 

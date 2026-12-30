@@ -1642,6 +1642,29 @@
     ) ?? node;
   });
   const pageParts = new Set(["home", "main", "thread"]);
+  // The entry's :has() viewer guard used to depend on every page flip,
+  // even in windows with no dialogs. Mirror inactivity only inside dialogs.
+  const inactiveViewers = new Set();
+  const syncViewerBoundaries = () => {
+    const inactive = '[data-app-shell-active-page="false"]';
+    const dialogs = document.querySelectorAll(".codex-dialog");
+    if (!dialogs.length && !inactiveViewers.size) return;
+    const next = new Set();
+    for (const dialog of dialogs) {
+      if (dialog.closest(inactive)) next.add(dialog);
+      else for (const page of dialog.querySelectorAll(inactive)) next.add(page);
+    }
+    for (const node of inactiveViewers) {
+      if (!next.has(node)) {
+        node.removeAttribute("data-lv-inactive-viewer");
+        inactiveViewers.delete(node);
+      }
+    }
+    for (const node of next) {
+      setAttribute(node, "data-lv-inactive-viewer", "true");
+      inactiveViewers.add(node);
+    }
+  };
   const readingParts = new Set([...pageParts, "message", "header", "composer"]);
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
@@ -1895,6 +1918,8 @@
     }
     removeParts();
     removePredicates();
+    for (const node of inactiveViewers) node.removeAttribute("data-lv-inactive-viewer");
+    inactiveViewers.clear();
     state?.rootObserver?.disconnect();
     state?.partObserver?.disconnect();
     if (bodyReadyHandler && typeof document.removeEventListener === "function") {
@@ -1963,7 +1988,7 @@
     // SPA route changes are observable as DOM mutations even when Chromium's
     // Navigation API emits no event. Keep verification scope and public parts
     // derived from the same post-mutation tree.
-    const predicateClass = /main-surface|MainContentSurface|thread-scroll-container|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    const predicateClass = /codex-dialog|main-surface|MainContentSurface|thread-scroll-container|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
     // A cached page can become visible without inserting even one DOM node.
     // Align the shared print before the first paint of the new page.
     // Keep normal message and toolbar edits on the existing delayed path.
@@ -2001,11 +2026,14 @@
         return structuralClasses(record.oldValue) !== structuralClasses(current);
       });
       if (!changed) return;
-      if (leafLayout && !window[DISABLED_KEY] && records.some(changedPage)) {
-        // Leave toolbars, overlays and predicates to the coalesced pass even
-        // with a custom font. No intermediate frame with native text metrics.
-        refreshVisiblePage();
-        mountPrint();
+      if (leafLayout && !window[DISABLED_KEY]) {
+        syncViewerBoundaries();
+        if (records.some(changedPage)) {
+          // Leave toolbars, overlays and predicates to the coalesced pass even
+          // with a custom font. No intermediate frame with native text metrics.
+          refreshVisiblePage();
+          mountPrint();
+        }
       }
       scheduleEnsure({ scope: true, parts: true }, 80);
     });
@@ -2075,6 +2103,7 @@
     detectShellAppearance,
   };
   const firstEnsureStartedAt = now();
+  if (leafLayout) syncViewerBoundaries();
   ensure({ root: true, parts: true });
   if (animationEnabled) {
     document.addEventListener?.("visibilitychange", refreshMotion);
@@ -2115,6 +2144,7 @@
     bodyReadyHandler = () => {
       if (!window[DISABLED_KEY]) {
         observeBody();
+        if (leafLayout) syncViewerBoundaries();
         scheduleEnsure({ scope: true, parts: true }, 0);
       }
     };

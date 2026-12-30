@@ -3,7 +3,8 @@
    Keep an indexable tag, class or attribute on the right of each selector:
    a terminal :is(...) here makes Chromium test every syntax token.
    The native thread class is present even before the renderer marks a
-   cached page. The reading scope excludes inactive pages and tool panes. */
+   cached page. Retain native text metrics there, but only mark active
+   messages and always exclude tool panes. */
 /* On a node with both Markdown and monospace markers, the body preset
    wins. A code element inside it still gets its own monospace face. */
 :scope[data-dream-mono="true"] {

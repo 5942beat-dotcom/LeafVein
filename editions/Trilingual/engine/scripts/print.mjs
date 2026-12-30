@@ -54,11 +54,13 @@ export function workspaceStyle(css) {
 }
 
 // Only built-in reading rules may reach a conversation's pre. Keep wallpaper
-// and community CSS in the narrower scope above.
+// and community CSS in the narrower scope above. Keep native Markdown and
+// code metrics stable across cached lanes. A changing scope boundary here
+// invalidates every syntax token even when all reading presets are off.
 function readingStyle(css) {
   return `@layer dreamskin-accessibility {
     @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
-      ${toolBoundaries}, [data-app-shell-active-page="false"],
+      ${toolBoundaries},
       dialog, [role="dialog"], [role="menu"], [popover], [contenteditable="true"]
     ) {\n${css}\n}
   }`;
@@ -129,6 +131,9 @@ export async function loadPrint(root, meter, image) {
   ]);
   const health = buildThemeHealth({ lint, voices:voices.ja, slots, build });
   const token = '/* LEAFVEIN_PRINT */';
+  // The shared entry also runs without our observer in the standalone UI.
+  // In the desktop viewer guard, subscribe only to hidden dialog boundaries.
+  const desktopEntry = entry.replace('[data-app-shell-active-page="false"]', '[data-lv-inactive-viewer]');
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
   return template.replace(token, () => [
     'const leafVeinMeter = ' + Boolean(meter) + ';',
@@ -136,7 +141,7 @@ export async function loadPrint(root, meter, image) {
     'const leafCompletionVoices = ' + JSON.stringify(voices) + ';',
     'const leafThemeSlots = ' + JSON.stringify(slots) + ';',
     'const leafThemeHealth = ' + JSON.stringify(health) + ';',
-    'if (rl09Entry) cssText = ' + JSON.stringify([fit,entry,usage,readingStyle(reading)].join('\n')) + ' + cssText;',
+    'if (rl09Entry) cssText = ' + JSON.stringify([fit,desktopEntry,usage,readingStyle(reading)].join('\n')) + ' + cssText;',
     'const leafLayoutCss = ' + JSON.stringify(css+'\n'+controls) + ';',
     'const leafOpeningModes = ' + JSON.stringify(modes) + ';',
     'const leafLayoutSeed = ' + JSON.stringify(pngLayout.leafReadPng(image)).replaceAll('_','\\u005f') + ';',
