@@ -31,6 +31,20 @@ function open(db,voice){
   });
 }
 
+test('copying font presets preserves the local opt-in and never exports it',()=>{
+  const text='leafvein.typography.v1';
+  for(const fontEnabled of [undefined,false,true]){
+    const db=new Map([[text,JSON.stringify({fontEnabled,font:'yahei',scale:105})]]);
+    const {profile}=open(db,true);
+    const request={id,changes:{font:'noto',monoFont:'sarasa',scale:115}};
+    assert.equal(profile.save(request,profile.preview(request),true),'applied');
+    assert.equal(JSON.parse(db.get(text)).fontEnabled,fontEnabled);
+    const values=open(db,true).profile.values();
+    assert.equal('fontEnabled' in values,false);
+    for(const [key,value] of Object.entries(request.changes))assert.equal(values[key],value);
+  }
+});
+
 for(const voice of [false,true]){
   const edition=voice?'voice':'effects';
   const fallback=voice?'short':'trace';

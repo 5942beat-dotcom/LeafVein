@@ -104,6 +104,64 @@ def shared_threads(page, expected):
         !document.querySelector('.lane[data-app-shell-active-page=false] [data-ds-part]')""")
 
 
+def check_font_restore(page, fixture, payload, initial, custom):
+    key = "leafvein.typography.v1"
+    legacy = dict(font="noto", monoFont="jetbrains", scale=120)
+    page.evaluate("([k,v]) => localStorage.setItem(k,JSON.stringify(v))", [key, legacy])
+    toggle = page.locator("#lv-font-enabled")
+
+    def verify(active):
+        assert toggle.is_checked() == active
+        style = page.evaluate("reading()")
+        for name in ("body", "user", "code", "mixed", "size", "codeSize", "height", "tools"):
+            assert style[name] == (custom if active else initial)[name], (name, style)
+        # A disabled preset must also leave the selector index, including on
+        # the style-element fallback. Keep the host's stylesheet intact.
+        assert page.evaluate("""() => {
+          const state = window.__CODEX_DREAM_SKIN_STATE__;
+          const sheet = state.styleSheet || state.styleNode.sheet;
+          const css = Array.from(sheet.cssRules, r => r.cssText).join(' ');
+          return ['--lv-reading-font', '--lv-reading-mono', 'data-dream-scale'].map(s => css.includes(s));
+        }""") == [active] * 3
+
+    def flip():
+        page.locator("#lv-trigger").click()
+        page.locator("#lv-tab-appearance").click()
+        toggle.click()
+        page.keyboard.press("Escape")
+        toggle.wait_for(state="hidden")
+
+    for mode in ("adopted", "style"):
+        if mode == "style":
+            page.add_init_script("window.CSSStyleSheet = undefined")
+        nav.install(page, fixture, payload)
+        assert page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.styleMode") == mode
+        verify(False)
+        flip()
+        verify(True)
+        nav.install(page, fixture, payload)
+        verify(True)
+        flip()
+        verify(False)
+        stored = page.evaluate("k => JSON.parse(localStorage.getItem(k))", key)
+        assert all(stored[k] == v for k, v in legacy.items()) and stored["fontEnabled"] is False
+        nav.install(page, fixture, payload)
+        verify(False)
+        for flag in ("true", True, None):
+            page.evaluate("""([key,flag]) => {
+              if (flag == null) localStorage.removeItem(key);
+              else {
+                const prefs = JSON.parse(localStorage.getItem(key));
+                localStorage.setItem(key, JSON.stringify({...prefs, fontEnabled:flag}));
+              }
+              window.dispatchEvent(new StorageEvent('storage', {key}));
+            }""", [key, flag])
+            verify(flag is True)
+        assert page.evaluate("window.__CODEX_DREAM_SKIN_STATE__.cleanup()")
+        assert page.evaluate("reading()")["body"] == initial["body"]
+        page.evaluate("([k,v]) => localStorage.setItem(k,JSON.stringify(v))", [key, legacy])
+
+
 def check(page, fixture, payload, edition):
     nav.install(page, fixture, payload)
     initial = switches(page, "default")
@@ -114,12 +172,16 @@ def check(page, fixture, payload, edition):
 
     assert edition in ("voice", "effects")
     assert ui("typography-reset").count() == int(edition == "voice")
+    assert ui("font-enabled").count() == int(edition == "voice")
     if edition == "voice":
         def appearance():
             ui("trigger").click()
             ui("tab-appearance").click()
 
         appearance()
+        toggle = ui("font-enabled")
+        assert not toggle.is_checked() and ui("font-noto").is_hidden() and ui("scale").is_hidden()
+        toggle.check()
         ui("font-noto").click()
         ui("monoFont-jetbrains").click()
         ui("scale").press("End")
@@ -138,7 +200,17 @@ def check(page, fixture, payload, edition):
         assert custom["block"] != initial["block"] and custom["nested"] == initial["nested"]
         assert custom["anchor"] == initial["anchor"] and custom["tools"] == initial["tools"]
         appearance()
+        toggle.uncheck()
+        off = page.evaluate("reading()")
+        for key in ("panel", "block", "bubble"):
+            assert off[key] == custom[key]
+        for key in ("body", "user", "code", "mixed", "size", "codeSize", "userSize", "height", "tools"):
+            assert off[key] == initial[key], (key, off, initial)
+        assert ui("font-controls").is_hidden() and ui("message").is_visible()
+        toggle.press("Space")
+        assert page.evaluate("reading()") == custom
         ui("typography-reset").click()
+        assert not toggle.is_checked()
         page.keyboard.press("Escape")
         ui("typography-reset").wait_for(state="hidden")
         assert page.evaluate("reading()") == initial
@@ -153,11 +225,13 @@ def check(page, fixture, payload, edition):
         page.emulate_media(reduced_motion="no-preference", forced_colors="none")
         page.evaluate("""() => {
           const key = 'leafvein.typography.v1';
-          localStorage.setItem(key, JSON.stringify({font:'noto', monoFont:'jetbrains',
+          localStorage.setItem(key, JSON.stringify({fontEnabled:true, font:'noto', monoFont:'jetbrains',
             scale:120, message:5, code:5}));
           window.dispatchEvent(new StorageEvent('storage', {key}));
         }""")
         shared_threads(page, custom)
+        assert not page.evaluate("renderErrors")
+        check_font_restore(page, fixture, payload, initial, custom)
     assert not page.evaluate("renderErrors")
 
 

@@ -134,6 +134,8 @@ export async function loadPrint(root, meter, image) {
   // The shared entry also runs without our observer in the standalone UI.
   // In the desktop viewer guard, subscribe only to hidden dialog boundaries.
   const desktopEntry = entry.replace('[data-app-shell-active-page="false"]', '[data-lv-inactive-viewer]');
+  const groups = reading.split('/* @panels */');
+  if (groups.length !== 2 || groups.some(group => !group.trim())) throw new Error('Invalid reading stylesheet');
   if (template.split(token).length !== 2) throw new Error('Unexpected renderer');
   return template.replace(token, () => [
     'const leafVeinMeter = ' + Boolean(meter) + ';',
@@ -141,7 +143,8 @@ export async function loadPrint(root, meter, image) {
     'const leafCompletionVoices = ' + JSON.stringify(voices) + ';',
     'const leafThemeSlots = ' + JSON.stringify(slots) + ';',
     'const leafThemeHealth = ' + JSON.stringify(health) + ';',
-    'if (rl09Entry) cssText = ' + JSON.stringify([fit,desktopEntry,usage,readingStyle(reading)].join('\n')) + ' + cssText;',
+    'if (rl09Entry) cssText = ' + JSON.stringify([fit,desktopEntry,usage].join('\n')) + ' + cssText;',
+    'const [leafFontCss, leafPanelCss] = ' + JSON.stringify(groups.map(readingStyle)) + ';',
     'const leafLayoutCss = ' + JSON.stringify(css+'\n'+controls) + ';',
     'const leafOpeningModes = ' + JSON.stringify(modes) + ';',
     'const leafLayoutSeed = ' + JSON.stringify(pngLayout.leafReadPng(image)).replaceAll('_','\\u005f') + ';',

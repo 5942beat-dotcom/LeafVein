@@ -13,7 +13,9 @@ function leafTypographyModel(){
     const read=id=>input!=null&&Object.hasOwn(input,id)?input[id]:undefined;
     const font=preset(fonts,read('font'),read('cjk')===true?'yahei':'default');
     const monoFont=preset(monoFonts,read('monoFont'),read('mono')===true?'cascadia':'default');
-    const prefs={font,monoFont,cjk:font!=='default',mono:monoFont!=='default'};
+    // A stored preset (including an older cjk/mono choice) is not an opt-in.
+    const fontEnabled=read('fontEnabled')===true;
+    const prefs={fontEnabled,font,monoFont,cjk:fontEnabled&&font!=='default',mono:fontEnabled&&monoFont!=='default'};
     for(const [id,[min,max,step]] of Object.entries(ranges)){
       const n=read(id);
       prefs[id]=Number.isFinite(n)?Math.round(Math.max(min,Math.min(max,n))/step)*step:
@@ -21,16 +23,20 @@ function leafTypographyModel(){
     }
     return prefs;
   }
-  function variables(input,shell){
-    const {scale,message,code}=normalize(input);
+  function effective(input){
+    const {fontEnabled,font,monoFont,cjk,mono,scale,message,code}=normalize(input);
+    return {font:fontEnabled?font:'default',monoFont:fontEnabled?monoFont:'default',
+      cjk,mono,scale:fontEnabled?scale:100,message,code};
+  }
+  function variables({scale,message,code},shell){
     const dark=shell==='dark';
     return {
-      '--ds-theme-font-scale':String(scale/100),
+      '--ds-theme-font-scale':scale===100?null:String(scale/100),
       '--ds-theme-color-panel':`rgba(${dark?'24, 24, 24':'251, 250, 247'}, ${message/100})`,
       '--ds-theme-color-panel-alt':`rgba(${dark?'32, 32, 32':'245, 245, 245'}, ${code/100})`
     };
   }
-  return {key,fonts,monoFonts,ranges,normalize,variables};
+  return {key,fonts,monoFonts,ranges,normalize,effective,variables};
 }
 
 function leafTypography(ui,body,watch,apply,syncSaved){
@@ -41,10 +47,18 @@ function leafTypography(ui,body,watch,apply,syncSaved){
   const caption=el('div',section,'caption','阅读排版');
   const reset=button(caption,'typography-reset','恢复默认');
   reset.onclick=()=>update();
+  const label=el('label',section,'switch','字体替换');
+  const toggle=el('input',label);
+  toggle.type='checkbox';toggle.id='lv-font-enabled';toggle.setAttribute('role','switch');
+  const hint=el('div',section,'frame-hint');
+  hint.id='lv-font-hint';toggle.setAttribute('aria-describedby',hint.id);
+  const controls=el('div',section,'typography-controls');
+  controls.id='lv-font-controls';toggle.setAttribute('aria-controls',controls.id);
+  toggle.onchange=()=>update({...prefs,fontEnabled:toggle.checked});
   const choices=[];
   for(const [id,label,options] of [['font','正文字体',fonts],['monoFont','代码字体',monoFonts]]){
-    el('div',section,'frame-hint',label);
-    const group=el('div',section,'tabs');
+    el('div',controls,'frame-hint',label);
+    const group=el('div',controls,'tabs');
     group.setAttribute('role','group');group.setAttribute('aria-label',label);
     for(const [value,title] of Object.entries(options)){
       const choice=button(group,id+'-'+value,title);
@@ -54,7 +68,7 @@ function leafTypography(ui,body,watch,apply,syncSaved){
   }
   const sliders={};
   for(const [id,name] of [['scale','阅读字号'],['message','对话底板'],['code','代码底板']]){
-    const row=el('div',section,'row');
+    const row=el('div',id==='scale'?controls:section,'row');
     const label=el('label',row,'',name);
     const input=el('input',row);
     input.type='range';input.id='lv-'+id;label.htmlFor=input.id;
@@ -63,9 +77,12 @@ function leafTypography(ui,body,watch,apply,syncSaved){
     input.oninput=()=>update({...prefs,[id]:input.valueAsNumber});
     sliders[id]={input,value};
   }
-  el('div',section,'frame-hint','字体未安装时自动回退，底板调至 0% 恢复原背景。');
+  el('div',section,'frame-hint','底板调至 0% 恢复原背景。');
   el('hr',body);
   function sync(){
+    toggle.checked=prefs.fontEnabled;
+    controls.hidden=!prefs.fontEnabled;
+    hint.textContent=prefs.fontEnabled?'未安装的字体会自动回退。':'使用 ChatGPT 原生字体和字号。';
     for(const {id,value,choice} of choices)choice.setAttribute('aria-pressed',String(prefs[id]===value));
     for(const [id,{input,value}] of Object.entries(sliders)){
       const [min,max]=ranges[id];
@@ -74,12 +91,6 @@ function leafTypography(ui,body,watch,apply,syncSaved){
       value.textContent=prefs[id]+'%';input.setAttribute('aria-valuetext',value.textContent);
     }
     apply(prefs);
-    // The legacy renderer rewrites data-dream-font as a boolean on theme refresh.
-    // Keep a stable body-font alias alongside the two named preset attributes.
-    const root=body.ownerDocument?.documentElement;
-    root?.setAttribute('data-dream-font',prefs.font);
-    root?.setAttribute('data-dream-body-font',prefs.font);
-    root?.setAttribute('data-dream-mono-font',prefs.monoFont);
   }
   function load(){
     let input;

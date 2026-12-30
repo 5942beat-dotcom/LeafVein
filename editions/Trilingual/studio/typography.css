@@ -65,6 +65,7 @@
   }
 }
 
+/* @panels */
 :scope[data-dream-message="true"] .thread-scroll-container {
   /* Only the outer message gets a panel. A universal descendant in :not()
      invalidates the entire subtree on every part marker change. */

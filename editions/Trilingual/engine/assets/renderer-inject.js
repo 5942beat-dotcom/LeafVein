@@ -492,19 +492,36 @@
 
   const typography = rl09Entry ? leafTypographyModel() : null;
   let readingPrefs;
+  let readingCss = "";
   const applyTypography = (root, shell) => {
     if (!readingPrefs) return;
-    for (const [id, value] of Object.entries(readingPrefs)) {
-      if (id === "font" || id === "monoFont") {
-        const attr = id === "monoFont" ? "data-dream-mono-font" : "data-dream-font";
-        setAttribute(root, attr, value);
-        if (id === "font") setAttribute(root, "data-dream-body-font", value);
-      } else {
-        setAttribute(root, `data-dream-${id}`, id === "scale" ? value !== 100 : Boolean(value));
-      }
+    const { font, monoFont, cjk, mono, scale, message, code } = readingPrefs;
+    const fonts = cjk || mono || scale !== 100;
+    const panels = message || code;
+    // Keep the same installed sheet for the injector and its cleanup. Only
+    // reparse when a group enters or leaves, never per switch or slider step.
+    const next = (fonts ? leafFontCss : "") + (panels ? leafPanelCss : "");
+    if (readingCss !== next) {
+      if (styleSheet) styleSheet.replaceSync(next + cssText);
+      else styleNode.textContent = next + cssText;
+      readingCss = next;
     }
+    const attr = (key, value) => {
+      const name = "data-dream-" + key;
+      if (value) setAttribute(root, name, value);
+      else root.removeAttribute(name);
+    };
+    attr("font", cjk && font);
+    attr("body-font", cjk && font);
+    attr("mono-font", mono && monoFont);
+    attr("cjk", cjk);
+    attr("mono", mono);
+    attr("scale", scale !== 100);
+    attr("message", Boolean(message));
+    attr("code", Boolean(code));
     for (const [name, value] of Object.entries(typography.variables(readingPrefs, shell))) {
-      setStyleProperty(root, name, value);
+      if (value === null) root.style.removeProperty(name);
+      else setStyleProperty(root, name, value);
     }
   };
   const applyTheme = (root, shell) => {
@@ -1872,7 +1889,7 @@
     desktop:{artUrl,custom:customWallpaper,modes:leafOpeningModes,meter:leafVeinMeter,metrics:rl09Usage,onTone:()=>{
       if(document.documentElement.getAttribute(SHELL_ATTR)!==resolvedShell())ensure({root:true});
     },onTypography:prefs=>{
-      readingPrefs=typography.normalize(prefs);
+      readingPrefs=typography.effective(prefs);
       applyTypography(document.documentElement,resolvedShell());
     }}
   }) : null;
