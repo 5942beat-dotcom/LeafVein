@@ -2149,7 +2149,7 @@ html[data-dream-skin="active"][data-dream-ui="full"] [class*="app-shell-panel-ba
    light/dark switch. Keep normal replies and native tool palettes intact. */
 @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"][data-dream-appearance]) to (
   aside, nav, dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"],
-  [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
+  [role="listbox"], [role="tooltip"], [data-radix-popper-content-wrapper], [data-lv-boundary="dialog"],
   [data-markdown-copy="code-block"], code, a, [contenteditable="true"], .composer-surface-chrome,
   [class*="ComposerLayoutRoot"], [data-message-author-role="user"], [data-local-conversation-user-anchor]
 ) {
@@ -2245,7 +2245,7 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] {
    Opening a viewer or terminal requires no new JavaScript traversal. */
 @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
   dialog, [popover], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"],
-  [role="tooltip"], [data-radix-popper-content-wrapper], [data-ds-part="dialog"],
+  [role="tooltip"], [data-radix-popper-content-wrapper], [data-lv-boundary="dialog"],
   /* Preserve floating controls without affecting their thread or docked peers. */
   [data-composer-request-card], [data-chatgpt-file-drop-overlay],
   [data-app-shell-floating-left-panel], nav:has(> [data-floating-navigation-rail-list]),

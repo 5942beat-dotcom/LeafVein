@@ -39,8 +39,13 @@
     --lv-reading-font: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
   }
 
+  /* The host can measure a restored thread before our mutation callback.
+     Read stable message anchors for that first layout, leaving adaptive user
+     bubbles and nodes already assigned another part to the renderer. */
   & [data-ds-part="sidebar"], & [data-ds-part="header"],
   & [data-ds-part="composer"], & [data-ds-part="message"],
+  & .thread-scroll-container [data-message-author-role]:not([data-local-conversation-user-anchor], [data-ds-part]),
+  & .thread-scroll-container [data-local-conversation-final-assistant]:not([data-local-conversation-user-anchor], [data-ds-part]),
   & .thread-scroll-container [data-markdown-text-style],
   & .thread-scroll-container [class*="MarkdownRoot"],
   & .thread-scroll-container [class*="_markdown"] {
@@ -52,14 +57,19 @@
    multiply the zoom or scale rem-based controls and pane dimensions. */
 :scope[data-dream-scale="true"] .thread-scroll-container {
   & [data-ds-part="message"], & [data-markdown-text-style],
+  & [data-message-author-role]:not([data-local-conversation-user-anchor], [data-ds-part]),
+  & [data-local-conversation-final-assistant]:not([data-local-conversation-user-anchor], [data-ds-part]),
   & [class*="MarkdownRoot"], & [class*="_markdown"], & pre, & code {
     font-size: calc(14px * var(--ds-theme-font-scale)) !important;
   }
 }
 
 :scope[data-dream-message="true"] .thread-scroll-container {
-  & [data-ds-part="message"]:not([data-ds-part="message"] *),
-  & [data-response-annotation-conversation][data-response-annotation-target]:not([data-ds-part="message"] *) {
+  /* Only the outer message gets a panel. A universal descendant in :not()
+     invalidates the entire subtree on every part marker change. */
+  & [data-ds-part="message"]:not([data-ds-part="message"] [data-ds-part="message"]),
+  & [data-response-annotation-conversation][data-response-annotation-target]:not(
+    [data-ds-part="message"] [data-response-annotation-target]) {
     background-color: var(--ds-theme-color-panel) !important;
   }
 }

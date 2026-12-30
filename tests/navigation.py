@@ -323,6 +323,25 @@ def verify_image_preview(page):
     original = trigger()
     assert original and original[2] >= 23 and original[3] > 0 and original[4], original
     x, y = original[:2]
+    # Some hosts use a labelled navigation element as the sidebar. Its
+    # retained image viewer must not hide the live thread's settings.
+    page.evaluate("""() => {
+        window.savedSidebar=document.querySelector('aside.app-shell-left-panel');
+        savedSidebar.remove();
+        const nav=document.createElement('nav');
+        nav.ariaLabel='Threads';
+        nav.id='fallback-sidebar';
+        nav.innerHTML='<div class="codex-dialog" role="dialog" data-state="open"><div data-image-viewer-canvas></div></div>';
+        current().before(nav);
+    }""")
+    page.wait_for_selector('#fallback-sidebar[data-ds-part="sidebar"]', state="attached")
+    assert trigger() == original
+    page.evaluate("""() => {
+        document.querySelector('#fallback-sidebar').remove();
+        document.body.prepend(savedSidebar);
+        delete window.savedSidebar;
+    }""")
+    page.wait_for_selector('aside[data-ds-part="sidebar"]', state="attached")
     page.evaluate("""() => {
         const panel=current().querySelector('.preview');
         panel.dataset.viewerPlacement='panel';
@@ -489,7 +508,7 @@ def validate(page, meter=True):
     assert page.evaluate("""() => getComputedStyle(
         current().parentElement.querySelector('[data-app-shell-surface-backing]'),
         '::before').backgroundColor""") == "rgb(255, 255, 255)"
-    assert page.locator('.rl09-usage,.lv-paper,#leafvein-print,#leafvein-layout,[data-lv-compact],[data-ds-part],'
+    assert page.locator('.rl09-usage,.lv-paper,#leafvein-print,#leafvein-layout,[data-lv-compact],[data-ds-part],[data-lv-boundary],'
                         'main[style*="--lv-"]').count() == 0
     return len(frames) + len(compact) + 2
 

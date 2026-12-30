@@ -9,7 +9,7 @@ html[data-dream-skin="active"]:has(
     [hidden], [inert], [aria-hidden="true"], [data-state="closed"],
     :is([hidden], [inert], [aria-hidden="true"], [data-state="closed"], [data-state="inactive"],
         [data-app-shell-active-page="false"], [data-viewer-placement="panel"],
-        [data-browser-sidebar-browser-tab-id], [data-ds-part="sidebar"], aside) *,
+        [data-browser-sidebar-browser-tab-id], [data-lv-boundary="sidebar"], aside) *,
     .codex-dialog:is([style*="display:none" i], [style*="display: none" i],
                      [style*="visibility:hidden" i], [style*="visibility: hidden" i]) *
   )

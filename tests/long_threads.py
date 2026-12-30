@@ -19,6 +19,7 @@ PAGE = nav.SHELL + """
 const tokens = '<span>name <em>value</em></span> '.repeat(12);
 const reply = '<article data-message-author-role="assistant"><p>Example <strong>消息</strong></p>' +
     '<div data-markdown-text-style class="font-mono">Markdown</div>' +
+    '<div data-response-annotation-conversation data-response-annotation-target>Annotation</div>' +
     '<pre><code>' + tokens + '</code></pre></article>';
 for (const page of pages) {
   const thread = page.querySelector('.thread-scroll-container');
@@ -34,6 +35,7 @@ function reading() {
   return {body:text.fontFamily, size:text.fontSize, code:code.fontFamily, codeSize:code.fontSize,
     mixed:style('[data-markdown-text-style]').fontFamily,
     panel:style('article').backgroundColor, block:style('pre').backgroundColor,
+    nested:style('[data-response-annotation-target]').backgroundColor,
     anchor:style('[data-local-conversation-user-anchor]').backgroundColor,
     bubble:style('.rounded-2xl').backgroundColor, height:thread.scrollHeight,
     tools:['[data-viewer-placement] code','.monaco-editor code'].map(s=>
@@ -102,7 +104,7 @@ def check(page, fixture, payload, edition):
         assert "JetBrains Mono" in custom["code"]
         assert custom["size"] == custom["codeSize"] == "16.8px"
         assert custom["panel"] == custom["bubble"] != initial["panel"]
-        assert custom["block"] != initial["block"]
+        assert custom["block"] != initial["block"] and custom["nested"] == initial["nested"]
         assert custom["anchor"] == initial["anchor"] and custom["tools"] == initial["tools"]
         appearance()
         ui("typography-reset").click()

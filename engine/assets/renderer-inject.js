@@ -27,6 +27,7 @@
   const MEDIA_ID = "codex-dream-skin-media";
   const SHELL_ATTR = "data-dream-shell";
   const PART_ATTR = "data-ds-part";
+  const BOUNDARY_ATTR = "data-lv-boundary";
   const COMPOSER_BORDER_BRIDGES = [
     "border-color", "border-top-color", "border-right-color", "border-bottom-color",
     "border-left-color", "border-width", "border-top-width", "border-right-width",
@@ -1624,19 +1625,27 @@
     addPart(desired, "main", mains);
     addPart(desired, "thread", selectorNodes("thread-surface"));
   };
+  // Keep subtree boundaries off the frequently updated public part attribute.
+  // Otherwise every message change invalidates dialog scopes and the viewer
+  // guard, even when the sidebar and all dialogs stayed in place.
+  const syncPart = (node, part = null) => {
+    if (node.getAttribute?.(PART_ATTR) !== part) {
+      if (part) node.setAttribute(PART_ATTR, part);
+      else node.removeAttribute?.(PART_ATTR);
+      metrics.partWrites += 1;
+    }
+    if (part === "sidebar" || part === "dialog") setAttribute(node, BOUNDARY_ATTR, part);
+    else if (node.hasAttribute?.(BOUNDARY_ATTR)) node.removeAttribute(BOUNDARY_ATTR);
+  };
   const applyParts = (desired, subset) => {
     for (const node of partNodes) {
       if (!desired.has(node) && (!subset || subset.has(node.getAttribute(PART_ATTR)))) {
-        node.removeAttribute?.(PART_ATTR);
+        syncPart(node);
         partNodes.delete(node);
-        metrics.partWrites += 1;
       }
     }
     for (const [node, part] of desired) {
-      if (node.getAttribute?.(PART_ATTR) !== part) {
-        node.setAttribute(PART_ATTR, part);
-        metrics.partWrites += 1;
-      }
+      syncPart(node, part);
       partNodes.add(node);
     }
   };
@@ -1717,9 +1726,9 @@
 
   const removeParts = () => {
     for (const node of [...composerBorderRestores.keys()]) restoreComposerBorders(node);
-    for (const node of partNodes) node.removeAttribute?.(PART_ATTR);
+    for (const node of partNodes) syncPart(node);
     partNodes.clear();
-    for (const node of document.querySelectorAll(`[${PART_ATTR}]`)) node.removeAttribute?.(PART_ATTR);
+    for (const node of document.querySelectorAll(`[${PART_ATTR}],[${BOUNDARY_ATTR}]`)) syncPart(node);
   };
 
   const scopeMatches = (scope, baseState, overlay) => {
