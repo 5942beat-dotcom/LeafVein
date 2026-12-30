@@ -164,6 +164,52 @@ partial class Tests {
         }));
         Ensure(Matches(Map(Copies().Single()),fx) && File.ReadAllText(Path.Combine(target,"added.txt"))=="someone else's file","intervening files");
         Passed("blocked rollback preserves original snapshot and intervening file");
+        RunMoves();
+    }
+    static void RunMoves() {
+        foreach(var mode in new[]{"short","exclusive","blocked","changed"}) {
+            Home("move-"+mode);
+            var plan=engine.Examine(Edition.Effects);
+            FileStream held=null;
+            Thread release=null;
+            void TryInstall() {
+                engine.Install(plan,progress=>{
+                    if(progress!=85)return;
+                    var pending=Directory.GetDirectories(history,"staging-*").Single();
+                    held=new FileStream(Path.Combine(pending,"plugin.json"),FileMode.Open,FileAccess.Read,
+                        mode=="exclusive"?FileShare.None:FileShare.Read);
+                    if(mode=="blocked")return;
+                    release=new Thread(()=>{
+                        if(mode=="changed")File.WriteAllText(Path.Combine(pending,"added.txt"),"keep");
+                        Thread.Sleep(75);
+                        held.Dispose();
+                    });
+                    release.Start();
+                });
+            }
+            try {
+                if(mode=="short"||mode=="exclusive")TryInstall();
+                else Expect(mode=="blocked"?"P03":"I03",TryInstall);
+            } finally {release?.Join();held?.Dispose();}
+            Ensure(held!=null&&((mode=="short"||mode=="exclusive")?engine.Examine(Edition.Effects).Same:!Directory.Exists(target)),
+                "unsafe rename after "+mode);
+            if(mode=="changed")
+                Ensure(File.ReadAllText(Path.Combine(Directory.GetDirectories(history,"staging-*").Single(),"added.txt"))=="keep",
+                    "removed an intervening file");
+            Passed("staging rename with "+mode+" reader, no client or user directory");
+        }
+        Home("move-modified-backup");
+        Installed(engine.Examine(Edition.Effects));
+        var swap=engine.Examine(Edition.Voice);
+        Expect("I07",()=>engine.Install(swap,p=>{
+            if(p!=85)return;
+            File.WriteAllText(Path.Combine(Copies().Single(),"added.txt"),"preserve this change");
+            throw new IOException("backup modified during install");
+        }));
+        Ensure(!Directory.Exists(target)&&Copies().Length==1&&
+            File.ReadAllText(Path.Combine(Copies().Single(),"added.txt"))=="preserve this change",
+            "changed backup must stay in the backup directory");
+        Passed("an altered backup is never promoted into the active directory");
     }
     static void RunUpgrade() {
         foreach(var fixture in new[]{

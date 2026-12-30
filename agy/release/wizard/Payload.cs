@@ -41,6 +41,20 @@ namespace MorningDew {
     }
 
     internal static class Files {
+        internal static bool Busy(IOException e) =>
+            e.HResult==unchecked((int)0x80070005) || e.HResult==unchecked((int)0x80070020) ||
+            e.HResult==unchecked((int)0x80070021);
+        // The callback may only read, or perform a single final rename.
+        // Never retry a settings write or an entire install transaction.
+        internal static void OnSharingConflict(Action<int> action) {
+            int[] pauses={30,90,240};
+            for(int attempt=0;;attempt++) {
+                try {action(attempt);return;}
+                catch(IOException e) when(attempt<pauses.Length && Busy(e)) {
+                    System.Threading.Thread.Sleep(pauses[attempt]);
+                }
+            }
+        }
         internal const string Id="rhinelab-dew", Release="1.0.2";
         internal static string DataDirectory(string gemini)=>Path.Combine(gemini,@"antigravity\sidecar_data\rhinelab-dew\opening\data");
         internal static Problem Unsafe(string hint="请检查插件或备份目录内的链接、同名文件及异常条目。") =>

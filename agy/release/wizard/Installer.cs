@@ -153,6 +153,25 @@ namespace MorningDew {
                 // A failed cleanup must never overwrite or remove someone else's files.
             }
         }
+        // Windows may report ERROR_ACCESS_DENIED when a reader has the last
+        // extracted file open without delete sharing. Keep the install guard.
+        // Apply the same bounded budget to re-reading a temporarily locked file.
+        void MoveSnapshot(Review item,string source,string destination,Manifest expected,bool forward) {
+            try {
+                Files.OnSharingConflict(attempt=>{
+                    using(var route=attempt>0 || !forward ? item.Paths.Acquire():null) {
+                        if(route!=null) {
+                            if(!Files.Folder(Path.GetDirectoryName(destination)) || Files.Folder(destination) ||
+                               !Files.Same(Files.HashTree(source),expected))throw Changed();
+                            if(forward)EnsureIdle();
+                        }
+                        Directory.Move(source,destination);
+                    }
+                });
+            } catch(IOException e) when(Files.Busy(e)) {
+                throw new Problem("P03","安装目录仍被占用或访问受限","请检查目录权限，关闭占用插件文件的程序，再重新检查。");
+            }
+        }
         public void Install(Review item,Action<int> progress) {
             if(item==null || item.Source==null)throw Changed();
             if(item.Host.Issue!=null)throw item.Host.Issue;
@@ -185,14 +204,14 @@ namespace MorningDew {
                             EnsureIdle();
                             if(item.Original!=null) {
                                 backup=ReserveBackup(item);
-                                Directory.Move(target,backup);
+                                MoveSnapshot(item,target,backup,item.Original,true);
                                 movedOld=true;
                                 if(!Files.Same(Files.HashTree(backup),item.Original))throw Changed();
                             }
                             progress(85);
                             EnsureIdle();
                             if(!Files.Folder(plugins) || !Files.Folder(staging))throw Files.Unsafe();
-                            Directory.Move(staging,target);
+                            MoveSnapshot(item,staging,target,item.Source.Map,true);
                             movedNew=true;
                             progress(92);
                             if(!Files.Same(Installed(item.Paths,out _),item.Source.Map))throw Payload.Invalid();
@@ -205,11 +224,11 @@ namespace MorningDew {
                             try {
                                 if(movedNew) {
                                     if(!Files.Folder(target) || !Files.Folder(history)) throw Changed();
-                                    Directory.Move(target,staging);
+                                    MoveSnapshot(item,target,staging,item.Source.Map,false);
                                 }
                                 if(movedOld) {
                                     if(!Files.Folder(plugins) || !Files.Folder(backup))throw Changed();
-                                    Directory.Move(backup,target);
+                                    MoveSnapshot(item,backup,target,item.Original,false);
                                     if(!Files.Same(Files.HashTree(target),item.Original))throw Changed();
                                 }
                             } catch {
