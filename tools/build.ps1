@@ -12,10 +12,11 @@ param(
   [string]$CompletionAudio,
   [switch]$OneClick,
   [string]$UpdatePublicKey,
-  [string]$Version='0.5.0',
+  [string]$Version='0.5.1',
   [string]$PortraitExpressions,
   [string]$PortraitJapanese,
   [string]$PortraitSpeaking,
+  [string]$ReleasePortraitJapanese,
   [switch]$VerifyOnly,
   [switch]$Keep
 )
@@ -33,7 +34,8 @@ if((Get-FileHash -LiteralPath $node -Algorithm SHA256).Hash -ine '48d1892809ac34
 }
 if($Whispers -and $Edition -eq 'Effects'){throw 'The effects edition cannot contain speech.'}
 if($PortraitExpressions -and $Edition -ne 'Trilingual'){throw 'Portrait expressions require Trilingual.'}
-if($PortraitJapanese -and $Edition -ne 'Trilingual'){throw 'Japanese portrait replies require Trilingual.'}
+if($PortraitJapanese -and $ReleasePortraitJapanese){throw 'Choose either local preview or release portrait audio.'}
+if(($PortraitJapanese -or $ReleasePortraitJapanese) -and $Edition -ne 'Trilingual'){throw 'Japanese portrait replies require Trilingual.'}
 if($PortraitSpeaking -and !$PortraitExpressions){throw 'Speaking artwork needs the matching Trilingual portrait expressions.'}
 if($Edition -ne 'Trilingual' -and $CompletionAudio){throw 'Only Trilingual accepts task notifications.'}
 if($Edition -eq 'Trilingual' -and (!$Whispers -or !$Cinema -or !$CompletionAudio)){throw 'Trilingual requires -Cinema, -Whispers and -CompletionAudio.'}
@@ -212,10 +214,15 @@ $takes=if($Whispers){(Get-Item -LiteralPath $Whispers).FullName}else{'--captions
 $options=@()
 if($Edition -eq 'Trilingual'){$options+='--trilingual'}
 if($PortraitExpressions){$options+=(Get-Item -LiteralPath $PortraitExpressions).FullName}
-if($PortraitJapanese){$options+=@('--portrait-ja',(Get-Item -LiteralPath $PortraitJapanese).FullName)}
+$portraitAudio=if($ReleasePortraitJapanese){$ReleasePortraitJapanese}else{$PortraitJapanese}
+if($portraitAudio){$options+=@('--portrait-ja',(Get-Item -LiteralPath $portraitAudio).FullName)}
 if($PortraitSpeaking){$options+=@('--speaking-art',(Get-Item -LiteralPath $PortraitSpeaking).FullName)}
 & $node (Join-Path $PSScriptRoot 'whispers.mjs') $dir $takes @options
 if($LASTEXITCODE){throw 'Could not package the in-app reminders.'}
+if($ReleasePortraitJapanese){
+  . "$PSScriptRoot\release\PortraitAudio.ps1"
+  Assert-LeafPortraitAudio ([IO.File]::ReadAllText((Join-Path $dir 'engine/assets/renderer-inject.js'))) 'voice' $true
+}
 if($films.Count){
   & (Join-Path $PSScriptRoot 'build-audio.ps1') -Output (Join-Path $dir 'engine/LeafVein.Audio.exe')
   & $node (Join-Path $PSScriptRoot 'cinema.mjs') $dir $Edition

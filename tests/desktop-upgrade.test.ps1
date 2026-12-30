@@ -7,6 +7,20 @@ $PSNativeCommandUseErrorActionPreference=$true
 $destination=[IO.Path]::GetFullPath($Proof)
 if($destination.Length -gt 80 -or (Test-Path -LiteralPath $destination)){throw 'Use an unused, short local proof directory.'}
 $root=Split-Path -Parent $PSScriptRoot
+. "$root\tools\release\PortraitAudio.ps1"
+# The synthetic update fixtures need no media. Official packages require
+# the allowlisted sequence for Voice and no portrait audio for Effects.
+Assert-LeafPortraitAudio 'const pack={};' 'effects' $false
+foreach ($probe in @(
+    @{Renderer='const pack={};'; Edition='voice'; Required=$true}
+    @{Renderer='const pack={"portraitJa":[]}'; Edition='effects'; Required=$false}
+    @{Renderer='const pack={"portraitJa":["a","b","c","d","e","f","g","h","i","j"]}'; Edition='voice'; Required=$true}
+    @{Renderer='const pack={"portraitJa":[],"portraitJa":[]}'; Edition='voice'; Required=$false}
+)) {
+    try { Assert-LeafPortraitAudio @probe; throw 'Invalid portrait release input accepted' }
+    catch { if ($_.Exception.Message -notmatch '连点日配') { throw } }
+}
+'PASS reject missing, wrong-edition, unapproved or duplicate portrait audio'
 $revision=git -C $root rev-parse HEAD
 $null=[IO.Directory]::CreateDirectory($destination)
 [IO.File]::WriteAllText("$destination\.synthetic-update",'offline')

@@ -59,13 +59,14 @@ foreach ($edition in 'voice','effects') {
         if ($meta.localOnly -isnot [bool] -or $meta.localOnly) {
             throw '发行包必须明确排除本机试听素材。请移除 -PortraitJapanese 重新构建。'
         }
-        # The ten local-only clips are embedded, so filenames, a supplied
-        # metadata flag or the number of files alone cannot identify them.
+        # Verify the embedded clips independently of the packer's localOnly flag.
+        . "$PSScriptRoot\release\PortraitAudio.ps1"
         $renderer=$zip.GetEntry("$name/engine/assets/renderer-inject.js")
         if ($renderer.Length -lt 1 -or $renderer.Length -gt 64MB) { throw 'Unexpected renderer size' }
         $reader=[IO.StreamReader]::new($renderer.Open(),$utf8)
         try { $script=$reader.ReadToEnd() } finally { $reader.Dispose() }
-        if ($script -cmatch '"portraitJa"\s*:') { throw '安装包内嵌了仅供本机试听的连点日配，已停止生成发行清单。' }
+        $requireAudio=$edition -ceq 'voice' -and $Version -ceq '0.5.1' -and [bool]$ExpectedPublicKey
+        Assert-LeafPortraitAudio $script $edition $requireAudio
         if ($ExpectedPublicKey -and ($meta.core.schema -ne $expectedCore.schema -or
             $meta.core.contract -ne $expectedCore.contract -or $meta.core.commit -cne $expectedCore.commit -or
             $meta.core.manifestSha256 -cne $expectedCore.manifestSha256)) {throw 'Wrong core lock'}

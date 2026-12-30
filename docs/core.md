@@ -2,12 +2,12 @@
 
 在干净的产品工作树使用 PowerShell 7 和 Python 3.10 或更高版本。core.lock 指向已复核的 shared/core 提交。构建不会自动去网络获取依赖。
 
-## 0.5.0 的配套核心
+## 0.5.1 的配套核心
 
-在 [0.5.0 发行页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.0) 取 [共用核心源码 LeafVein-0.5.0-core-3858c54e.zip](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.0/LeafVein-0.5.0-core-3858c54e.zip)，另存到产品源码目录之外。该归档仅包含 `core.lock` 对应的共用源码、契约和许可文本。请勿用其他版本的核心替换。用 `SHA256SUMS` 核对下载文件后，在产品源码根目录运行以下命令。示例假设归档与项目文件夹并列。
+在 [0.5.1 发行页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.1) 取 [共用核心源码 LeafVein-0.5.1-core-3858c54e.zip](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.1/LeafVein-0.5.1-core-3858c54e.zip)，另存到产品源码目录之外。该归档仅包含 `core.lock` 对应的共用源码、契约和许可文本。请勿用其他版本的核心替换。用 `SHA256SUMS` 核对下载文件后，在产品源码根目录运行以下命令。示例假设归档与项目文件夹并列。
 
 ```powershell
-.\tools\use-core.ps1 -Archive ..\LeafVein-0.5.0-core-3858c54e.zip -ProjectSources
+.\tools\use-core.ps1 -Archive ..\LeafVein-0.5.1-core-3858c54e.zip -ProjectSources
 python -B tools/core_sync.py verify --project .
 ```
 

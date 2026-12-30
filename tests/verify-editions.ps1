@@ -18,6 +18,7 @@ $jobs=foreach($label in $variants.Keys){
   }
   $keys=$shared
   if($label -eq 'Voice'){$keys+=@('Whispers','CompletionAudio','PortraitExpressions','PortraitSpeaking')}
+  if($label -eq 'Voice' -and $record.Contains('ReleasePortraitJapanese')){$keys+='ReleasePortraitJapanese'}
   foreach($key in $record.Keys){
     if($key -notin ($keys+@('Output','Edition','Version','OneClick'))){throw "Unrecognized build input: $key"}
   }
