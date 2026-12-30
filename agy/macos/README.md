@@ -1,6 +1,14 @@
-# 晨露 Morning Dew · macOS 适配（1.0.1 非官方移植）
+# 晨露 Morning Dew · macOS 适配（1.0.1-r2 非官方移植）
 
 这是面向 Apple Silicon Mac 的 **晨露 Morning Dew 1.0.1**（Google Antigravity 桌面插件）完整适配方案，基于上游 [`agy-v1.0.1`](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.0.1)（`platform/agy` 分支）。仅供个人学习、办公与免费交流使用。无上游作者、Google 或游戏权利人背书。不修改 `/Applications/Antigravity.app` 内部文件，不破坏其 Google LLC 代码签名。
+
+## 1.0.1-r2 更新（同步修复 macOS 音频与后台通知问题）
+
+- **独立系统播放器（`/usr/bin/afplay`）**：任务完成与审批语音改为由 Sidecar 独立进程排队播报，彻底脱离 Electron 渲染器生命周期；切换对话、隐藏/最小化窗口、关闭面板或 Chromium 后台媒体节流不再截断或阻止语音。
+- **改善 USB 音频设备兼容性**：安装与升级时使用 macOS 系统自带 `afconvert`（无需 FFmpeg）在本机将 11 条单声道 MP3 语音转换为 **48 kHz 双声道 16-bit PCM WAV**，并在开头预留 **650 毫秒静音**（结尾 250 毫秒），避免休眠中的 USB DAC / USB 耳机吞掉前几个音节；转换不可用时自动回退播放原 MP3。
+- **修复后台任务完成偶发漏报**：Sidecar 开启提醒时以 1 秒周期驱动状态检测（不受 Chromium 后台定时器限频影响），并兼容「后台完成瞬间切回前台」的 2.5 秒状态衔接窗口；默认设置保持不变（任务提醒默认关闭，开启后默认仅后台、最小耗时 15 秒、音量 30%）。
+- **支持旧版直接升级（`--upgrade`）**：已安装 `1.0.1` 的用户直接运行 `Install.command` 选 `0`（或执行 `python3 scripts/install.py --upgrade`）即可原位升级，自动备份旧插件、复用本机已导入影音素材（无需重新下载 118 MiB ZIP），完整保留个人设置与自定义 4K 壁纸。
+- **新增隐私安全播报诊断日志**：位于 `~/.gemini/antigravity/sidecar_data/rhinelab-dew/opening/data/notification.log`（超过 32 KiB 自动轮转），仅记录 UTC 时间、事件类别、耗时、过滤原因、语音文件名、音量与 `afplay` 退出码，不记录对话正文、账号、路径或会话 ID。
 
 本目录与 macOS 安装包**仅包含代码、编译脚本与原生 macOS 辅助程序，不含任何壁纸、开屏影片、游戏录音、合成语音或 Google 客户端**。安装时由用户在本机提供或按精确 SHA-256 拉取作者发布的官方 `agy-v1.0.1` 安装 ZIP 并在本地完成适配。
 
@@ -26,20 +34,20 @@
 | **加载页双环替换** | `loading.js` + macOS 原生字体栈 | ✅ 已验证（`native-logo`） |
 | **4K 双色壁纸 + 布局编辑 + 1.0.1 概览浮窗避让 + 自定义 PNG 导入** | 完整保留 `1.0.1` 的 `wallpaper.js` 概览避让与离线工坊 `Studio-AGY.html` | ✅ 已验证 |
 | **缪缪的悄悄话（中/日/英各 8 句）+ 前台计时** | 完整保留官方内嵌语音包与计时逻辑 | ✅ 已验证 |
-| **任务完成 & 审批语音提醒（中配 3 句轮播）+ 免打扰** | 完整保留 11 条语音、DOM 状态监听与设置持久化 | ✅ 已验证（`settings.json` 写入通过） |
+| **任务完成 & 审批语音提醒（中配 3 句轮播）+ 免打扰** | 独立 macOS `/usr/bin/afplay` 队列播放 48 kHz 双声道 WAV（含 650 ms USB 唤醒静音），Sidecar 1s 周期防漏报 + `notification.log` 诊断日志 | ✅ 全部回归测试通过 |
 | **实时剩余额度（Gemini + 3P 5h/每周）+ 输出速度** | `usage-macos.mjs` 使用 `codesign` 核验官方 `agy` CLI，经 `/bin/ps` 跟随宿主 `--proxy-server` 参数，无需 PowerShell | ✅ 实测读取到真实额度 |
 | **日出日落自动外观 + 单次设备定位** | 原生 Swift `DewLocation.app`（AppKit 浅/深色弹窗 + CoreLocation，仅取整到 `0.1°`） | ⚠️ `--inspect` 通过，交互授权弹窗需用户首次实点确认 |
 | **快捷键与字体体验** | `⌥ + ⇧ + D` 打开设置、`⌃ + ⌥ + L` 调整布局、`⌘ + Z` / `⌘ + ⇧ + Z` 撤销重做、`M` 静音、`Esc` 跳过；优先使用 `-apple-system`、`PingFang SC`、`SF Mono`、`Menlo` | ✅ 已验证 |
 
 ## 安装与使用
 
-### 方式一：使用 macOS 安装包（`MorningDew-Mac-1.0.1-arm64.zip`）
+### 方式一：使用 macOS 安装包（`MorningDew-Mac-1.0.1-r2-arm64.zip`）
 
-1. 解压 `MorningDew-Mac-1.0.1-arm64.zip`，核对发布页提供的 `.sha256` 摘要。
+1. 解压 `MorningDew-Mac-1.0.1-r2-arm64.zip`，核对发布页提供的 `.sha256` 摘要。
 2. 保存工作并按 `⌘ + Q` 完全退出 Antigravity。
 3. 双击（或在终端运行）`Install.command`：
-   - 可直接拖入已下载的官方 `MorningDew-1.0.1-Voice-win-x64.zip`（三语版）或 `MorningDew-1.0.1-win-x64.zip`（纯音效版）；
-   - 或按提示自动从官方 `agy-v1.0.1` 发布页下载。
+   - **已安装旧版 macOS 晨露**：直接选 `0`（或终端运行 `python3 scripts/install.py --upgrade`），复用现有影音素材并保留全部设置与自定义壁纸，无需重新下载官方 ZIP；
+   - **首次安装**：可拖入已下载的官方 `MorningDew-1.0.1-Voice-win-x64.zip`（三语版）或 `MorningDew-1.0.1-win-x64.zip`（纯音效版），或按提示自动从官方 `agy-v1.0.1` 发布页下载。
    - 安装器将**严格校验官方 SHA-256**，拒绝任何不匹配或含符号链接的文件：
      - 三语版 `MorningDew-1.0.1-Voice-win-x64.zip`：`30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03`
      - 纯音效版 `MorningDew-1.0.1-win-x64.zip`：`8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59`
@@ -60,8 +68,8 @@ python3 agy/macos/install.py /path/to/MorningDew-1.0.1-Voice-win-x64.zip
 ```
 
 执行 `bash agy/macos/build.sh` 会在 `agy/macos/dist/` 生成：
-- `MorningDew-Mac-1.0.1-arm64.zip`（纯代码与原生助手安装包，不含版权素材）
-- `MorningDew-Mac-1.0.1-arm64.zip.sha256`
+- `MorningDew-Mac-1.0.1-r2-arm64.zip`（纯代码与原生助手安装包，不含版权素材）
+- `MorningDew-Mac-1.0.1-r2-arm64.zip.sha256`
 
 ### 离线自动化测试
 
@@ -69,6 +77,7 @@ python3 agy/macos/install.py /path/to/MorningDew-1.0.1-Voice-win-x64.zip
 
 ```sh
 python3 agy/macos/test_install.py /path/to/MorningDew-1.0.1-Voice-win-x64.zip
+python3 agy/macos/test_notifications.py /path/to/MorningDew-1.0.1-Voice-win-x64.zip -v
 ```
 
 ## 本机调试端口与安全说明

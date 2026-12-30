@@ -52,7 +52,8 @@ fi
 
 MP4_CNT="$(find "$PLUGIN_DIR/media" -name '*.mp4' 2>/dev/null | wc -l | tr -d ' ')"
 MP3_CNT="$(find "$PLUGIN_DIR/audio/completion" -name '*.mp3' 2>/dev/null | wc -l | tr -d ' ')"
-echo "  [OK] 影音素材           开屏影片 ${MP4_CNT}/6 支 · 完成/审批语音 ${MP3_CNT}/11 条"
+WAV_CNT="$(find "$PLUGIN_DIR/audio/completion" -name '*.wav' 2>/dev/null | wc -l | tr -d ' ')"
+echo "  [OK] 影音素材           开屏影片 ${MP4_CNT}/6 支 · 完成/审批语音 ${MP3_CNT}/11 条（48k 双声道 WAV ${WAV_CNT}/11 条）"
 
 AGY_BIN=""
 for cand in "$DATA_DIR/usage-macos/agy" "/Applications/Gemini.app/Contents/Helpers/agy" "/opt/homebrew/bin/agy" "/usr/local/bin/agy"; do
@@ -76,5 +77,8 @@ if [ -f "$DATA_DIR/status.json" ]; then
   echo "  [INFO] Sidecar 状态     $(tr '\n' ' ' < "$DATA_DIR/status.json")"
 else
   echo "  [--] Sidecar 状态       尚未运行过（启用插件并重启 Antigravity 后生成）"
+fi
+if [ -f "$DATA_DIR/notification.log" ]; then
+  echo "  [INFO] 最近播报日志     $(tail -n 1 "$DATA_DIR/notification.log")"
 fi
 echo ""
