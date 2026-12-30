@@ -1,6 +1,6 @@
-# 晨露 · Antigravity 1.0.1 安装向导
+# 晨露 · Antigravity 1.0.2 安装向导
 
-Windows x64。一个离线向导内含 1.0.1 三语版和纯音效版两份 ZIP，安装时只启用所选版本。旧版迁移会先备份插件，保留设置、壁纸和代理配置。首次正式编号的迁移规则见[制包说明](../README.md)。此目录不含成品、第三方美术、影片、录音、用户文件或 Google 程序。
+Windows x64。一个离线向导内含 1.0.2 三语版和纯音效版两份 ZIP，安装时只启用所选版本。旧版迁移会先备份插件，保留设置、壁纸和代理配置。首次正式编号的迁移规则见[制包说明](../README.md)。此目录不含成品、第三方美术、影片、录音、用户文件或 Google 程序。
 
 ## 使用
 
@@ -15,7 +15,7 @@ Windows x64。一个离线向导内含 1.0.1 三语版和纯音效版两份 ZIP�
 
 如果你用目录联接或目录符号链接迁移了 .gemini、config、plugins 或 Antigravity 所在文件夹，保留原链接即可。向导会显示插件所在盘。点「查看安装位置与备份说明」核对实际目录，只向自己信任的位置安装。完整路径仅在本机详情里显示，向外反馈请使用短码。
 
-- 通常仍备份到 %USERPROFILE%\.gemini\morning-dew-backups。若只有 config 或 plugins 跨盘，备份改放在 plugins\.morning-dew-backups，和插件在同一盘。搬家前留下的旧备份不会自动迁移。请用 1.0.1 的 Restore.cmd 或 Uninstall.cmd。
+- 通常仍备份到 %USERPROFILE%\.gemini\morning-dew-backups。若只有 config 或 plugins 跨盘，备份改放在 plugins\.morning-dew-backups，和插件在同一盘。搬家前留下的旧备份不会自动迁移。请用 1.0.2 的 Restore.cmd 或 Uninstall.cmd。
 - 链接必须指向已存在的本机固定磁盘目录。P06 会提示需要检查的位置，例如 .gemini 断链、链接循环或有同名文件。Windows 用户目录本身、插件文件夹 rhinelab-dew 及内部文件、备份目录和 Antigravity.exe 仍要是普通目录或文件。不要删除 .gemini。
 - 检查后若搬走了目标目录或修改了链接，请重新检查。遇到占用或受管设备限制，不要关闭系统防护。
 
@@ -36,7 +36,7 @@ Windows x64。一个离线向导内含 1.0.1 三语版和纯音效版两份 ZIP�
 ~~~powershell
 $ui = 'agy\release\wizard'
 $test = 'tests\agy-wizard'
-$voice = Join-Path $packages 'MorningDew-1.0.1-Voice-win-x64.zip'
+$voice = Join-Path $packages 'MorningDew-1.0.2-Voice-win-x64.zip'
 python -X utf8 -B "$ui\artwork.py" $web $voice "$work\art"
 & "$ui\build.ps1" -Packages $packages -Artwork "$work\art" -Output "$work\build"
 ~~~
@@ -54,13 +54,13 @@ python -B -X utf8 tests/agy-overview.py $packages "$work\overview"
 python -B -X utf8 "$test\preview.py" "$work\report" "$work\preview.html"
 ~~~
 
-另用以下命令覆盖搬家后的升级、回退和 ZIP 互通。$previous 指向原版 1.0.0 三语 ZIP 所在目录，$second 选与临时目录不同的本机固定盘上的测试目录。须使用支持建立目录符号链接的 Windows 测试环境。可选 --cli 传入经核实的官方 CLI 1.6.4，--host 传入签名有效的 Antigravity.exe。测试仅在临时目录复制所需文件，启动操作由模拟函数接管。
+另用以下命令覆盖搬家后的升级、回退和 ZIP 互通。$previous 指向原版 1.0.0 或 1.0.1 三语 ZIP 所在目录。默认验证 1.0.0，验证 1.0.1 时追加 --from-version 1.0.1，$second 选与临时目录不同的本机固定盘上的测试目录。须使用支持建立目录符号链接的 Windows 测试环境。可选 --cli 传入经核实的官方 CLI 1.6.4，--host 传入签名有效的 Antigravity.exe。测试仅在临时目录复制所需文件，启动操作由模拟函数接管。
 
 ~~~powershell
 python -X utf8 -B "$test\linked_install.py" $packages "$work\build" $previous $second
 ~~~
 
-测试程序在构建目录单独编译，交付时只取带 Setup 的 EXE。每次使用全新的报告目录。可通过 DEW_LOCAL_146 和 DEW_LOCAL_147 指定已知摘要的旧本机版 ZIP，也可用 DEW_PUBLIC_VOICE 和 DEW_PUBLIC_FX 指定 1.4.7 β1 的三语版与纯音效版 ZIP。缺少时仅跳过对应的旧版迁移用例。状态测试使用本机 Program Files 下已安装的 Node。未找到时跳过对应进程用例。
+测试程序在构建目录单独编译，交付时只取带 Setup 的 EXE。每次使用全新的报告目录。可通过 DEW_LOCAL_146 和 DEW_LOCAL_147 指定已知摘要的旧本机版 ZIP，也可用 DEW_PUBLIC_VOICE 和 DEW_PUBLIC_FX 指定 1.4.7 β1 的三语版与纯音效版 ZIP。通过 DEW_STABLE_VOICE 与 DEW_STABLE_FX 分别指定 1.0.1 的三语版与纯音效版 ZIP，可验证保留原版别和改换版别时的升级、备份与偏好。缺少时仅跳过对应的旧版迁移用例。状态测试使用本机 Program Files 下已安装的 Node。未找到时跳过对应进程用例。
 
 测试将真实向导程序集指向临时用户目录和模拟宿主。识别本机客户端、签名和进程时只读。入口测试在独立临时 Windows 桌面打开 EXE，核对窗口并关闭，未切换当前桌面。备份互通测试只在新的临时目录执行 ZIP 检查、还原和卸载，模拟桌面端已退出。read_preferences.py 用两份 ZIP 内的配套进程模块回读向导保存的配置，另需 Node。agy-overview.py 在本地 Edge 里复现浮窗、立绘、布局与隐藏状态。预览以 WPF 截图和控件位置演示，不执行安装。测试不会证明真实 Windows 10、带网下载标记的分发、组织策略、账号登录或日常工作区已通过。
 

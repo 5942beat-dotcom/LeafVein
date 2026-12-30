@@ -10,7 +10,7 @@ import zipfile
 
 def exercise(packages, report, effects):
     suffix = "" if effects else "-Voice"
-    bundle = packages / ("MorningDew-1.0.1" + suffix + "-win-x64.zip")
+    bundle = packages / ("MorningDew-1.0.2" + suffix + "-win-x64.zip")
     with tempfile.TemporaryDirectory(prefix="dew-prefs-") as tmp:
         folder = Path(tmp)
         data = folder / "private"

@@ -1,7 +1,7 @@
 {
   "name": "rhinelab-dew",
   "displayName": "晨露 · 莱茵生命",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "用 Alt + Shift + D 打开晨露设置。开屏、悄悄话、任务完成与审批提醒共用中、日、英配音选择。仅供本机使用。",
   "logo": "assets/logo.svg"
 }

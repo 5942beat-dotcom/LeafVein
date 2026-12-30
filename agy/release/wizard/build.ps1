@@ -13,7 +13,7 @@ $assets=(Resolve-Path -LiteralPath $Artwork).Path
 $outDir=[IO.Path]::GetFullPath($Output)
 if($outDir.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or $outDir -eq $root){throw 'Build in a separate local directory.'}
 if(!(Test-Path -LiteralPath $outDir)){[void][IO.Directory]::CreateDirectory($outDir)}
-$file=Join-Path $outDir 'MorningDew-1.0.1-Setup-win-x64.exe'
+$file=Join-Path $outDir 'MorningDew-1.0.2-Setup-win-x64.exe'
 if(Test-Path -LiteralPath $file){throw 'Use a new build directory.'}
 $fx=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $roslyn=Get-ChildItem -Path "$env:ProgramFiles\dotnet\sdk\*\Roslyn\bincore\csc.dll" -File |
@@ -26,8 +26,8 @@ $options=@('-nologo','-noconfig','-nostdlib+','-utf8output','-langversion:7.3','
     "-win32icon:$assets\Dew.ico","-win32manifest:$source\app.manifest","-pathmap:$source=/wizard")
 foreach($r in $refs){$options+="-reference:$fx\$r.dll"}
 $editions=@(
-    @('MorningDew-1.0.1-Voice-win-x64.zip','Voice.zip','30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03'),
-    @('MorningDew-1.0.1-win-x64.zip','Effects.zip','8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59')
+    @('MorningDew-1.0.2-Voice-win-x64.zip','Voice.zip','4e1c65e32d982914423c1c0437504f53030dee3ba1b7323faa3be4243c4e9287'),
+    @('MorningDew-1.0.2-win-x64.zip','Effects.zip','4bf2c5fd841711f066398ada414f969cd7656e4f8ffd37c6eb4b50b3c4dc0255')
 )
 foreach($edition in $editions){
     $f=Join-Path $packagesPath $edition[0]

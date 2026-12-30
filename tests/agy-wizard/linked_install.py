@@ -47,8 +47,11 @@ def run(args, here, other, case):
     marker=physical/"adjacent.txt"
     physical.mkdir(parents=True,exist_ok=True)
     marker.write_text("keep",encoding="utf8")
-    old=args.old/"MorningDew-1.0.0-Voice-win-x64.zip"
-    assert digest(old)=="93e7335fa0a2e5f25e6c07a7ce6695d553002aed68e4bff028ed94b67c3aeeec"
+    old=args.old/f"MorningDew-{args.from_version}-Voice-win-x64.zip"
+    assert digest(old)=={
+        "1.0.0":"93e7335fa0a2e5f25e6c07a7ce6695d553002aed68e4bff028ed94b67c3aeeec",
+        "1.0.1":"30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",
+    }[args.from_version]
     with zipfile.ZipFile(old) as z:
         original=json.loads(z.read("files.json"))["files"]
         for name in original:
@@ -56,14 +59,15 @@ def run(args, here, other, case):
     assert files(installed)==original
     ps=Path(os.environ["WINDIR"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     tool=here/"Package"
-    bundle=args.packages/"MorningDew-1.0.1-win-x64.zip"
+    bundle=args.packages/"MorningDew-1.0.2-win-x64.zip"
     assert digest(bundle)+"  "+bundle.name in (args.packages/"SHA256SUMS").read_text("ascii")
     with zipfile.ZipFile(bundle) as z:
         assert all((tool/n).resolve().is_relative_to(tool) for n in z.namelist())
         z.extractall(tool)
         updated=json.loads(z.read("files.json"))["files"]
     env=dict(os.environ,USERPROFILE=str(user),HOME=str(user),LOCALAPPDATA=str(user/"local"),
-             APPDATA=str(user/"roaming"),AGY_CLI_DISABLE_AUTO_UPDATE="true",DEW_TEST_ROOT=str(here))
+             APPDATA=str(user/"roaming"),AGY_CLI_DISABLE_AUTO_UPDATE="true",DEW_TEST_ROOT=str(here),
+             DEW_TEST_PREVIOUS=args.from_version)
     env.pop("ANTIGRAVITY_EXECUTABLE_DATA_DIR",None)
     def call(action,expect=0,answer=b""):
         script=r"""
@@ -144,6 +148,7 @@ if __name__=="__main__":
     parser=argparse.ArgumentParser()
     for field in ("packages","bin","old","destination"):
         parser.add_argument(field,type=Path)
+    parser.add_argument("--from-version", choices=("1.0.0","1.0.1"), default="1.0.0")
     parser.add_argument("--cli",type=Path)
     parser.add_argument("--host",type=Path)
     args=parser.parse_args()

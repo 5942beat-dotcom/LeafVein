@@ -12,7 +12,7 @@ const version = JSON.parse(read('plugin.json')).version
 // During a legacy reload, both installed manifests must agree on the new release.
 if(process.argv[2]&&!previewOnly&&process.argv[2]!==version){
   const installed=JSON.parse(read('sidecars/opening/sidecar.json'))
-  if(!['1.4.6','1.4.7','1.0.0'].includes(process.argv[2])||version!=='1.0.1'||installed.command!=='node'||
+  if(!['1.4.6','1.4.7','1.0.0','1.0.1'].includes(process.argv[2])||version!=='1.0.2'||installed.command!=='node'||
     JSON.stringify(installed.args)!==JSON.stringify(['--no-warnings','main.mjs',version]))
     throw Error('Mismatched plugin version')
 }

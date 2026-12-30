@@ -179,7 +179,7 @@ def edition(common, fx, studio, effects):
 def archive(output,entries):
     with zipfile.ZipFile(output,'x') as z:
         for name,data in sorted(entries.items()):
-            info=zipfile.ZipInfo(name,(2026,12,27,0,0,0))
+            info=zipfile.ZipInfo(name,(2026,12,31,0,0,0))
             info.create_system=0
             info.external_attr=0x20
             z.writestr(info,data,compress_type=zipfile.ZIP_DEFLATED,compresslevel=6)

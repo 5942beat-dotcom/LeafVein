@@ -1,4 +1,4 @@
-晨露 Morning Dew 1.0.1  /  {{EDITION}}
+晨露 Morning Dew 1.0.2  /  {{EDITION}}
 Windows x64  ·  Google Antigravity 桌面版 2.43.1  ·  非官方同人
 
 {{FEATURES}}
@@ -21,7 +21,7 @@ Start.cmd 仅在确认后启动签名有效的 Google LLC 原版 Antigravity。�
 第一次打开
 新用户默认 6 秒开屏并静音，首次播放前通常有约 3 秒缓冲。「提醒开屏」可选 6 秒、14 秒、双环或关闭。需要声音时勾选「{{OPENING}}」。开屏按 Esc 跳过，按 M 切换静音。系统减少动态效果时可手动预览。
 「缪缪的悄悄话」点标题展开。前台计时和定时提醒可分别开启。默认间隔 50 分钟，窗口退到后台、专注或空闲三分钟后暂停计时。
-「任务完成提醒」的开关同时管理完成与审批。点标题展开，按需勾选「{{SOUND}}」。默认仅后台触发，任务完成默认至少 15 秒，审批无需等待。仅作提示，审批仍由你确认。免打扰或专注模式会阻止提示音。
+「任务完成提醒」的开关同时管理完成与审批。点标题展开，按需勾选「{{SOUND}}」。默认仅后台触发，任务完成默认至少 15 秒，审批无需等待。任务运行中可先写下一条消息，打字、清空草稿或手动停止都不会被当成任务完成。仅作提示，审批仍由你确认。免打扰或专注模式会阻止提示音。
 点击「工作区」分别开关显示剩余额度与输出速度。≈ 为当前助手回复新增文字的近三秒估算，分段均速需已有统计组件。按 Ctrl + Alt + L 调整布局。
 在离线工坊导出 3840 × 2160 PNG，按 Alt + Shift + D，在「外观排版」选择「导入 4K PNG」。上限 10 MiB。恢复内置不删除原图。
 
@@ -30,7 +30,7 @@ Start.cmd 仅在确认后启动签名有效的 Google LLC 原版 Antigravity。�
 退出 AGY 后双击 Uninstall.cmd 卸载。卸载会把插件移入备份，保留设置、导入图、可选额度组件和 AGY 自己记住的启用状态。双击 Restore.cmd 可恢复最近备份，回退的是插件文件，设置仍用当前值。恢复前请确认备份来源可信。
 插件在 %USERPROFILE%\.gemini\config\plugins\rhinelab-dew
 备份通常在 %USERPROFILE%\.gemini\morning-dew-backups
-1.0.1 支持把 .gemini、config、plugins 或 Antigravity 所在目录通过目录联接或符号链接迁到本机固定盘。请先用 Check.cmd 核对实际位置，只向自己信任的目录安装。链接不会被移走。若只有 config 或 plugins 跨盘，备份随插件放在 plugins\.morning-dew-backups。迁移前保留的旧备份不会被自动搬动。还原、卸载请用 1.0.1 包里的工具。
+1.0.2 支持把 .gemini、config、plugins 或 Antigravity 所在目录通过目录联接或符号链接迁到本机固定盘。请先用 Check.cmd 核对实际位置，只向自己信任的目录安装。链接不会被移走。若只有 config 或 plugins 跨盘，备份随插件放在 plugins\.morning-dew-backups。迁移前保留的旧备份不会被自动搬动。还原、卸载请用 1.0.2 包里的工具。
 用户目录、rhinelab-dew 本身、插件内部、备份目录和可执行文件仍需是普通目录或文件。遇到断链、循环或网络路径，请先检查链接目标，勿删除 .gemini。
 默认私有数据在 %USERPROFILE%\.gemini\antigravity\sidecar_data\rhinelab-dew\opening\data
 

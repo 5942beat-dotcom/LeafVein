@@ -1,49 +1,49 @@
 # 晨露 Morning Dew · Antigravity 桌面插件
 
-![晨露 1.0.1 正式版 · 支持软链接搬家，安装时可选开屏和提醒](agy/docs/cover.png)
+![晨露 1.0.2 正式版 · 打字不再误报完成](agy/docs/cover.png)
 
-博士，今天想听缪尔赛思用哪种语言问好？在工作区点开双环，可以换一段问候，也可以约好休息时间。离开窗口后，任务完成或需要你审批时，她还会提醒你回来看看。
+## 晨露 1.0.2 正式版 · 任务运行中打字不再误报完成
 
-## 晨露 1.0.1 正式版 · 支持软链接搬家，安装时可选开屏和提醒
+**任务还在跑，可以先写下一条消息了。** 这次修复了 [#11](https://github.com/5942beat-dotcom/LeafVein/issues/11)。即使关闭「仅后台触发」，在输入框里打字、清空或留下未发送的草稿，也不会提前弹出「任务已完成」或播放语音。达到最小耗时的任务真正结束后，晨露会再确认约 0.6 秒，按你的设置提醒一次。手动点「停止」也不会报完成。
 
-**用软链接把 `.gemini` 搬到其他盘的用户，现在可以保留原链接，直接安装晨露。** 如果 1.0.0 在「检查环境」时报了 `P06`，请换用 [1.0.1 安装向导](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-Setup-win-x64.exe) 重新检查。无需把文件搬回去，也请勿删除 `.gemini`。
+[**下载安装向导 · Windows x64**](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.2/MorningDew-1.0.2-Setup-win-x64.exe)　适配 Google Antigravity 2.43.1。三语版和纯音效版都包含本次修复。
 
-**安装前就能选开屏和提醒。** 在「检查环境」后点「选择偏好」，可以关掉开屏、只看双环，或选 6 秒、14 秒影片。三语版可以先选中、日、英配音。休息和任务提醒也能一起设置。沿用原有偏好时，直接继续即可。
+**从 1.0.1 或 1.0.0 升级**　保存工作，等待任务结束，从系统托盘完全退出 AGY。打开新版向导，选择原来的版本，依次点「检查环境」→「选择偏好」→「备份并安装」。直接继续即可沿用偏好，壁纸、布局和代理配置都会保留，无需先卸载。用专用启动器的用户请继续从原入口启动。
 
-**修复缪缪立绘消失。** AGY 打开概览浮窗时，晨露现在按浮窗实际占用的区域避让。关闭浮窗后，立绘回到原位。三语版和纯音效版都包含这项修复，无需重置布局。
+### 这次还修好了什么
 
-**如何升级**　保存工作，从系统托盘完全退出 AGY。打开新版向导，选择原来的版本，依次点「检查环境」→「选择偏好」→「备份并安装」。从 1.0.0 或 [1.4.7 β1](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.4.7-beta.1) 升级均无需卸载。你的自选壁纸和代理配置会保留。
+- **开屏与输入**　跳过开屏时，按键不会落进聊天草稿。开屏结束后焦点回到原来的输入位置。静音时调整音量也会保持静音。
+- **提醒与试听**　免打扰和专注模式下，任务语音和悄悄话试听会保持安静。离开提醒页会停止试听，连点不会排队播放。「延后 15 分」可以提前取消。
+- **多窗口设置**　不同窗口修改不同选项会合并保存。保存失败或超时会显示提示。导入 4K 壁纸时，较早的保存结果不会盖掉刚改的设置。每个窗口会记住自己上次打开的设置页。
+- **壁纸和布局**　进入、退出布局编辑时保留专注状态。两个窗口都调整过布局时，保存前会先询问是否覆盖。焦点在「保存」或「关闭」上时，方向键不会误移动立绘。
+- **外观和字体**　深浅色和日出日落切换覆盖侧栏、聊天区和工具面板。可选的定位确认窗会正常显示，切页会取消等待。正文和代码字体不再影响输入框，缺少字体时会给出提示。
+- **额度显示**　小窗角标优先显示余量较低的周期，非零但不足 1% 时显示 `<1%`。刷新倒计时跟随实际冷却时间，开屏也会按当前选择显示 Gemini、Claude 或 GPT 标签。
 
-### 用软链接搬过家
-
-- **哪些目录可以搬？** 图形向导和 ZIP 工具都支持 `.gemini`、`.gemini\config`、`.gemini\config\plugins` 和 Antigravity 安装目录的 Windows 目录符号链接或目录联接（Junction）。链接须指向本机固定磁盘上已存在的文件夹，可以跨盘。
-- **怎样确认安装位置？** 选好版本后点「检查环境」。识别到插件路径中的链接时，向导会显示插件所在的盘。点「查看安装位置与备份说明」，核对实际目录后再安装。
-- **备份存在哪里？** 通常在 `%USERPROFILE%\.gemini\morning-dew-backups`。如果单独搬走 `config` 或 `plugins`，使插件与 `.gemini` 分属两块盘，新备份就放在 `plugins\.morning-dew-backups`，和插件在同一盘。原有备份不会自动搬迁。还原请用 1.0.1 ZIP 中的 `Restore.cmd`。
-- **仍然提示 `P06`？** 按提示检查对应目录是否有断链、循环链接、网络路径或同名文件。Windows 用户目录本身、`rhinelab-dew` 插件目录及其内部文件、备份目录和 `Antigravity.exe` 本身仍须是普通目录或文件。反馈时只需提供短码和提示，请隐去个人路径。
+默认仍为「仅后台触发」，最小耗时为 15 秒。想在前台也收到提醒，可按 `Alt + Shift + D`，在「提醒开屏 → 任务完成提醒」中取消勾选「仅后台触发」。语音或提示音可单独开关。
 
 ## 下载晨露 · Windows x64
 
-**首次安装，请选第一行的「安装向导 EXE」。** 一个文件内含三语版和纯音效版，也能用来换版。用向导装好后无需再装 ZIP。
+**推荐使用第一行的「安装向导 EXE」。** 一个文件内含三语版和纯音效版，也能用来换版。用向导装好后无需再装 ZIP。
 
 | 下载项 | 包含内容 | 下载 |
 | --- | --- | --- |
-| **图形安装向导** | 内含下方两个版本，离线安装，仅启用所选版本 | [安装向导 EXE · 160.3 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-Setup-win-x64.exe) |
-| **三语版** | 中、日、英两段开屏、八句悄悄话和任务语音 | [三语版 ZIP · 118.4 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-Voice-win-x64.zip) |
-| **纯音效版** | 保留角色画面、环境音、休息字幕和提示音，无人声 | [音效版 ZIP · 40.6 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/MorningDew-1.0.1-win-x64.zip) |
-| **离线工坊** | 只做 4K 壁纸时下载，用浏览器打开 | [Studio-AGY.html · 4.7 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/Studio-AGY.html) |
+| **图形安装向导** | 内含下方两个版本，离线安装，仅启用所选版本 | [安装向导 EXE · 160.3 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.2/MorningDew-1.0.2-Setup-win-x64.exe) |
+| **三语版** | 中、日、英两段开屏、八句悄悄话和任务语音 | [三语版 ZIP · 118.4 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.2/MorningDew-1.0.2-Voice-win-x64.zip) |
+| **纯音效版** | 保留角色画面、环境音、休息字幕和提示音，无人声 | [音效版 ZIP · 40.6 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.2/MorningDew-1.0.2-win-x64.zip) |
+| **离线工坊** | 只做 4K 壁纸时下载，用浏览器打开 | [Studio-AGY.html · 4.7 MiB](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.2/Studio-AGY.html) |
 
 **手动安装可选 ZIP。** 文件名带 `-Voice` 的是三语版，不带的是纯音效版，任选一份即可。两个 ZIP 都含使用说明、开屏预览、离线工坊和维护工具。
 
-**向导 SHA-256**　`ec1f7bd1ef2c44c19c7593eeb5bcf6c6e62025aac1ff306e192260de250c02d7`
+**向导 SHA-256**　`bf0d31531a9ddbccb73eae78bd27d614c88734f45e833f5da4392e948f25cc2a`
 
-[ZIP 和工坊的 SHA-256 清单](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.1/SHA256SUMS) · [Codex 版《叶脉》](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.3) · [晨露 1.0.1 正式版 发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.0.1)
+[ZIP 和工坊的 SHA-256 清单](https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v1.0.2/SHA256SUMS) · [Codex 版《叶脉》](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2) · [晨露 1.0.2 发布页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.0.2)
 
 ## 用图形向导安装
 
 1. **准备桌面端。** 安装 Windows x64 版 Google Antigravity（AGY）并打开一次。保存工作，等任务结束，从系统托盘完全退出 AGY。
-2. **核对下载。** 在下载文件夹打开 PowerShell，运行 `Get-FileHash .\MorningDew-1.0.1-Setup-win-x64.exe`。与上方 SHA-256 逐位核对，字母大小写不影响结果。若不一致，请勿运行。
+2. **核对下载。** 在下载文件夹打开 PowerShell，运行 `Get-FileHash .\MorningDew-1.0.2-Setup-win-x64.exe`。与上方 SHA-256 逐位核对，字母大小写不影响结果。若不一致，请勿运行。
 3. **选择版本。** 以普通用户身份双击带 `Setup` 的 EXE。想听中、日、英配音，选上方「三语版」。只想听环境音和提示音，选下方「纯音效版」。点「检查环境」，核对路径后点「选择偏好」。
-4. **选择偏好并安装。** 可以保留原来的设置，也可以在下面五页里按需调整。首次安装点「安装晨露」，升级点「备份并安装」，换版点「确认换版」。确认前可撤销本次调整或关闭向导。
+4. **选择偏好并安装。** 可以保留原来的设置，也可以在下面五页里按需调整。首次安装点「安装晨露」，升级点「备份并安装」，同一版号下换版点「确认换版」。确认前可撤销本次调整或关闭向导。
 
 ![三语版安装向导的开屏设置](agy/docs/preferences.png)
 
@@ -60,6 +60,13 @@
 **只想改偏好**　完全退出 AGY，用向导选择已装的同一版本。检查通过并显示「已安装相同版本」时，点「调整开屏与提醒」→「保存并继续」，无需重装。使用自定义数据目录，或向导无法安全读取设置文件时，请进入工作区用双环调整。
 
 向导需要 .NET Framework 4.8。适配基线为 AGY 2.43.1，使用桌面端自带的 Node 环境或兼容的 Node 22。
+
+### 用软链接搬过家
+
+- **哪些目录可以搬？** 图形向导和 ZIP 工具都支持 `.gemini`、`.gemini\config`、`.gemini\config\plugins` 和 Antigravity 安装目录的 Windows 目录符号链接或目录联接（Junction）。链接须指向本机固定磁盘上已存在的文件夹，可以跨盘。
+- **怎样确认安装位置？** 选好版本后点「检查环境」。识别到插件路径中的链接时，向导会显示插件所在的盘。点「查看安装位置与备份说明」，核对实际目录后再安装。
+- **备份存在哪里？** 通常在 `%USERPROFILE%\.gemini\morning-dew-backups`。如果单独搬走 `config` 或 `plugins`，使插件与 `.gemini` 分属两块盘，新备份就放在 `plugins\.morning-dew-backups`，和插件在同一盘。原有备份不会自动搬迁。还原请用 1.0.2 ZIP 中的 `Restore.cmd`。
+- **仍然提示 `P06`？** 按提示检查对应目录是否有断链、循环链接、网络路径或同名文件。Windows 用户目录本身、`rhinelab-dew` 插件目录及其内部文件、备份目录和 `Antigravity.exe` 本身仍须是普通目录或文件。反馈时只需提供短码和提示，请隐去个人路径。
 
 ### 第一次启动
 
@@ -83,8 +90,8 @@
 在下载目录打开 PowerShell，按下载方式选一条命令。向导看上方摘要，ZIP 查看清单中同名文件的摘要。
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\MorningDew-1.0.1-Setup-win-x64.exe
-Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.1*-win-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\MorningDew-1.0.2-Setup-win-x64.exe
+Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.2*-win-x64.zip
 ~~~
 
 向导和安装脚本均未签名。请使用本项目发布页，遵守 Windows 和组织的安全策略。遇到拦截请先核实来源和摘要，无需关闭系统防护或修改全局执行策略。
@@ -110,7 +117,7 @@ Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.1*-win-x64.zip
 
 ## 升级、换版和卸载
 
-完全退出 AGY 后，用向导选择另一个版本，点「检查环境」→「选择偏好」→「确认换版」，或运行新解压的 `Install.cmd`。两版共用插件位置、壁纸和布局，分别记住声音和定时开关。换版前会备份原插件。
+如需在 1.0.2 的两个版本之间切换，完全退出 AGY 后，用向导选择另一个版本，点「检查环境」→「选择偏好」→「确认换版」，或运行新解压的 `Install.cmd`。两版共用插件位置、壁纸和布局，分别记住声音和定时开关。换版前会备份原插件。
 
 **卸载或还原**　先完全退出 AGY。无论原先用向导还是 ZIP 安装，都可解压上方任意一份 ZIP 取得维护工具。用 `Uninstall.cmd` 将插件移到本地备份，保留设置、导入图和额度组件。要回到迁移前的版本，请勿先卸载。确认备份来源可信后，直接用本版 `Restore.cmd` 恢复最近的插件备份，设置沿用当前值。
 
@@ -122,8 +129,8 @@ Get-FileHash -Algorithm SHA256 -Path .\MorningDew-1.0.1*-win-x64.zip
 
 ## 使用与再分发
 
-[叶脉禁止有偿再分发许可 1.0](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.1/LICENSE) 适用于此版中项目方有权授权并明确采用该许可的晨露新增原创内容。个人与企业均可用于办公、内部部署和承接付费项目。可以研究、修改、免费分享许可范围内的代码和文档。未经相应权利人书面许可，不得转售、付费下载、付费捆绑或作为付费会员权益提供。免费分发须保留版权声明和许可全文，修改版须说明改动，不得冒充原作者或官方。原 [MIT 许可](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.1/legal/leafvein-mit.txt) 继续有效，第三方许可不变。
+[叶脉禁止有偿再分发许可 1.0](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.2/LICENSE) 适用于此版中项目方有权授权并明确采用该许可的晨露新增原创内容。个人与企业均可用于办公、内部部署和承接付费项目。可以研究、修改、免费分享许可范围内的代码和文档。未经相应权利人书面许可，不得转售、付费下载、付费捆绑或作为付费会员权益提供。免费分发须保留版权声明和许可全文，修改版须说明改动，不得冒充原作者或官方。原 [MIT 许可](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.2/legal/leafvein-mit.txt) 继续有效，第三方许可不变。
 
 ## 非官方同人与素材
 
-《明日方舟》非官方同人项目。三语开屏和休息提醒使用游戏录音选段，任务完成和审批使用 AI 合成语音，非配音演员本人新录。开屏表演由 Google Flow 辅助制作。角色、美术、标识、音视频和表演独立于代码许可，仅供个人学习与非商业交流。代码许可不授予含这些素材的整包再分发权。署名与声明不能代替再分发授权。[素材来源与权利说明](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.1/THIRD_PARTY_NOTICES.md)
+《明日方舟》非官方同人项目。三语开屏和休息提醒使用游戏录音选段，任务完成和审批使用 AI 合成语音，非配音演员本人新录。开屏表演由 Google Flow 辅助制作。角色、美术、标识、音视频和表演独立于代码许可，仅供个人学习与非商业交流。代码许可不授予含这些素材的整包再分发权。署名与声明不能代替再分发授权。[素材来源与权利说明](https://github.com/5942beat-dotcom/LeafVein/blob/agy-v1.0.2/THIRD_PARTY_NOTICES.md)

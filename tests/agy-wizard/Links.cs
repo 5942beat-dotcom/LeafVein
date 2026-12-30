@@ -22,14 +22,14 @@ partial class Tests {
         client=new Mock();engine=new Installer(home,client);
         var before=Map(target);
         var upgrade=engine.Examine(Edition.Effects);
-        Ensure(upgrade.Previous=="1.0.0" && upgrade.Replace && !upgrade.Migrating,"expected 1.0.0");
+        Ensure(upgrade.Previous==Environment.GetEnvironmentVariable("DEW_TEST_PREVIOUS") && upgrade.Replace && !upgrade.Migrating,"previous release mismatch");
         Expect("P01",()=>engine.Install(upgrade,p=>{if(p==92)throw new IOException("fixture");}));
         Ensure(Matches(Map(target),before),"failed to restore previous contents");
         await Choose(false,"已找到现有副本");
         Ensure(Chosen("mode-short") && !Chosen("muted"),"expected defaults");
         Click("mode-full");Click("muted");Click("Next");await Until("晨露已安装");ResetWindow();
         Ensure(engine.Examine(Edition.Effects).Same && client.Starts==0,"linked upgrade");
-        Passed("1.0.0 to 1.0.1 across a moved directory, rollback, install and preferences");
+        Passed(upgrade.Previous+" to "+typeof(Installer).Assembly.GetName().Version.ToString(3)+" across a moved directory, rollback, install and preferences");
     }
     static async Task RunLinks() {
         Home("links");

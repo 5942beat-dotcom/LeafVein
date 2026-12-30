@@ -49,8 +49,8 @@ partial class Tests {
         }
     }
     static void RunEngine() {
-        var fx=Expected("Effects.zip","8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59",28);
-        var voice=Expected("Voice.zip","30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",43);
+        var fx=Expected("Effects.zip","4bf2c5fd841711f066398ada414f969cd7656e4f8ffd37c6eb4b50b3c4dc0255",28);
+        var voice=Expected("Voice.zip","4e1c65e32d982914423c1c0437504f53030dee3ba1b7323faa3be4243c4e9287",43);
         Passed("both embedded ZIP hashes and independent file lists");
         Home("中文 空格 & [试用]");
         const string data=@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\";
@@ -126,18 +126,18 @@ partial class Tests {
         Passed("pure to voice, no mixed files, private data, other plugin and shortcut unchanged");
         var side=Path.Combine(target,@"sidecars\opening\sidecar.json");
         foreach(var f in new[]{meta,side}){
-            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.1","1.0.2"));
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.2","1.0.3"));
         }
         var newer=Map(target);
         Expect("I04",()=>engine.Examine(Edition.Effects));
         Ensure(Matches(Map(target),newer),"downgraded");Passed("no downgrade");
         foreach(var f in new[]{meta,side})
-            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.2","1.4.7"));
+            File.WriteAllText(f,File.ReadAllText(f).Replace("1.0.3","1.4.7"));
         var unverified=Map(target);
         Expect("I04",()=>engine.Examine(Edition.Voice));
         Ensure(Matches(Map(target),unverified),"misidentified unverified 1.4.7");
         Passed("a higher number alone does not prove a legacy build");
-        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.0.1\"}");
+        File.WriteAllText(meta,"{\"name\":\"other\",\"version\":\"1.0.2\"}");
         Expect("P07",()=>engine.Examine(Edition.Effects));
         File.WriteAllText(meta,"{");
         Expect("P07",()=>engine.Examine(Edition.Voice));
@@ -167,6 +167,8 @@ partial class Tests {
     }
     static void RunUpgrade() {
         foreach(var fixture in new[]{
+            new[]{ "1.0.1","30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03","DEW_STABLE_VOICE" },
+            new[]{ "1.0.1","8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59","DEW_STABLE_FX" },
             new[]{ "1.4.6","82f332e6bad474e21943b3d7d3fcba08b549e1d807bf364b4a08e8930fbab774","DEW_LOCAL_146" },
             new[]{ "1.4.7","120229055644706e10085fc7026d2d620f6a3a984088df1f3f0a02fb153206e2","DEW_LOCAL_147" },
             new[]{ "1.4.7","e815528a0cdb128e638b8031a19434e621f5e1f04cd87d8cd18c4c4683f37edb","DEW_PUBLIC_VOICE" },
@@ -175,24 +177,33 @@ partial class Tests {
             string source=Environment.GetEnvironmentVariable(fixture[2]);
             if(String.IsNullOrEmpty(source)){Console.WriteLine("SKIP optional archive "+fixture[2]);continue;}
             Ensure(Hash(source)==fixture[1],"fixture hash");
-            Home("old-"+fixture[2]);
-            using(var stream=File.OpenRead(source))
-            using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
-                const string prefix="rhinelab-dew/";
-                foreach(var item in zip.Entries.Where(k=>k.FullName.StartsWith(prefix) && k.Name.Length>0)) {
-                    string path=Path.GetFullPath(Path.Combine(target,item.FullName.Substring(prefix.Length)));
-                    Ensure(path.StartsWith(target+@"\",StringComparison.OrdinalIgnoreCase),"fixture escaped");
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    using(var input=item.Open())
-                    using(var output=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
-                }
-            }
-            var original=Map(target);
-            var x=engine.Examine(Edition.Voice);
-            Ensure(x.Previous==fixture[0] && x.Replace && x.Migrating && !x.Switching,"old version "+fixture[0]);
-            Installed(x);
-            Ensure(Matches(Map(Copies().Single()),original) && engine.Examine(Edition.Voice).Same,"upgrade failed");
-            Passed(fixture[2]+" ("+original.Count+" files) to stable voice, original preserved");
+            bool legacy=fixture[0]=="1.4.6" || fixture[0]=="1.4.7";
+            CheckUpgrade(source,fixture[2],fixture[0],Edition.Voice,legacy);
+            if(!legacy)CheckUpgrade(source,fixture[2],fixture[0],Edition.Effects,false);
         }
+    }
+    static void CheckUpgrade(string source,string id,string version,Edition edition,bool legacy) {
+        Home("old-"+id+"-"+edition);
+        using(var stream=File.OpenRead(source))
+        using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)){
+            const string prefix="rhinelab-dew/";
+            foreach(var item in zip.Entries.Where(k=>k.FullName.StartsWith(prefix) && k.Name.Length>0)) {
+                string path=Path.GetFullPath(Path.Combine(target,item.FullName.Substring(prefix.Length)));
+                Ensure(path.StartsWith(target+@"\",StringComparison.OrdinalIgnoreCase),"fixture escaped");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using(var input=item.Open())
+                using(var output=File.Open(path,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
+            }
+        }
+        var original=Map(target);
+        string settings=StageFile(@".gemini\antigravity\sidecar_data\rhinelab-dew\opening\data\settings.json",
+            JSON.Serialize(new{voice="zh",mode="full",effectsAudio=new{muted=true},fixtureKey="keep"}));
+        var before=Hash(settings);
+        var x=engine.Examine(edition);
+        Ensure(x.Previous==version && x.Replace && x.Migrating==legacy && !x.Switching,"old version "+version);
+        Installed(x);
+        Ensure(Matches(Map(Copies().Single()),original) && engine.Examine(edition).Same,"upgrade failed");
+        Ensure(Hash(settings)==before && client.Starts==0,"private files or startup changed");
+        Passed(id+" ("+original.Count+" files) to "+edition+", original and preferences preserved");
     }
 }

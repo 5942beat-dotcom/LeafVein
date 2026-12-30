@@ -4,7 +4,7 @@ import base64, json, sys, zipfile
 from playwright.sync_api import sync_playwright
 
 def exercise(browser, folder, dist, edition):
-    with zipfile.ZipFile(dist/("MorningDew-1.0.1"+edition+"-win-x64.zip")) as bundle:
+    with zipfile.ZipFile(dist/("MorningDew-1.0.2"+edition+"-win-x64.zip")) as bundle:
         def read(name):return bundle.read("rhinelab-dew/"+name)
         original=Path(__file__).resolve().parents[1]/"agy"/"plugin"/"wallpaper.js"
         assert read("wallpaper.js")==original.read_bytes()

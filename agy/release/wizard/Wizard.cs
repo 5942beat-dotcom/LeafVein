@@ -37,7 +37,7 @@ namespace MorningDew {
         public Wizard(Installer engine,WindowsDesktop desktop=null) {
             this.engine=engine;
             physical=desktop;
-            Title="晨露 · Antigravity 安装向导　／　1.0.1";
+            Title="晨露 · Antigravity 安装向导　／　1.0.2";
             FontFamily=new FontFamily(UI);FontSize=15;
             TextOptions.SetTextFormattingMode(this,TextFormattingMode.Display);
             UseLayoutRounding=true;SnapsToDevicePixels=true;
@@ -69,7 +69,7 @@ namespace MorningDew {
             head.Put(markbox);
             product.Put(Line(1,24,"#AFB2A6").Gap(24,0,22));
             product.Put(T("晨露  ·  Antigravity",15,Ink,true));
-            product.Put(T("1.0.1",15,Muted,true,Mono).Gap(15));
+            product.Put(T("1.0.2",15,Muted,true,Mono).Gap(15));
             head.Put(product,1);
             help.Click+=(o,e)=>Help();
             AutomationProperties.SetAutomationId(help,"Help");

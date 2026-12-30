@@ -88,8 +88,8 @@ function Read-DewPlugin([string]$dir) {
 function Read-DewPackage {
     $meta=Read-DewObject (Join-Path $base 'files.json')
     if($meta.product -isnot [string] -or $meta.version -isnot [string] -or $meta.edition -isnot [string] -or
-       $meta.product -cne $id -or $meta.version -cne '1.0.1' -or $meta.edition -cnotin @('Trilingual','Effects')){
-        throw '请使用完整的晨露 1.0.1 Windows 安装包。'
+       $meta.product -cne $id -or $meta.version -cne '1.0.2' -or $meta.edition -cnotin @('Trilingual','Effects')){
+        throw '请使用完整的晨露 1.0.2 Windows 安装包。'
     }
     foreach($item in $meta.tools.PSObject.Properties){
         if($item.Name -cnotmatch '^(tools/[a-z]+\.ps1|[A-Za-z]+\.cmd|Studio-AGY\.html|开屏预览\.html|从这里开始\.html|使用说明\.txt)$'){
@@ -215,7 +215,7 @@ function Invoke-DewAction {
     $info=Get-DewEnvironment -Paths $paths
     $label=if($meta.edition -eq 'Trilingual'){'三语版'}else{'音效版'}
     Write-Host ''
-    Write-Host "  晨露   /   Morning Dew     1.0.1     $label" -ForegroundColor Cyan
+    Write-Host "  晨露   /   Morning Dew     1.0.2     $label" -ForegroundColor Cyan
     Write-Host "  Windows x64   ·   Google Antigravity   ·   非官方同人"
     Write-Host ''
     if($paths.Redirected){

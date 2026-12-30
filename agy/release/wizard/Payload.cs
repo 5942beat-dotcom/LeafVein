@@ -15,7 +15,7 @@ namespace MorningDew {
     public sealed class Problem : Exception {
         public readonly string Code, Remedy;
         public Problem(string code,string why,string remedy) : base(why) { Code=code; Remedy=remedy; }
-        public string Summary => "晨露 1.0.1 · "+Code+" · "+Message+Environment.NewLine+Remedy;
+        public string Summary => "晨露 1.0.2 · "+Code+" · "+Message+Environment.NewLine+Remedy;
         public static Problem Describe(Exception e,bool launch=false) {
             if (e is Problem known) return known;
             if (e is PathIssue route) return Files.Unsafe(route.Message);
@@ -41,7 +41,7 @@ namespace MorningDew {
     }
 
     internal static class Files {
-        internal const string Id="rhinelab-dew", Release="1.0.1";
+        internal const string Id="rhinelab-dew", Release="1.0.2";
         internal static string DataDirectory(string gemini)=>Path.Combine(gemini,@"antigravity\sidecar_data\rhinelab-dew\opening\data");
         internal static Problem Unsafe(string hint="请检查插件或备份目录内的链接、同名文件及异常条目。") =>
             new Problem("P06","安装路径不受支持",hint);
@@ -136,8 +136,8 @@ namespace MorningDew {
         private readonly string Resource;
         private const string Prefix=Files.Id+"/";
         private static readonly string[] Digests={
-            "30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",
-            "8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59"
+            "4e1c65e32d982914423c1c0437504f53030dee3ba1b7323faa3be4243c4e9287",
+            "4bf2c5fd841711f066398ada414f969cd7656e4f8ffd37c6eb4b50b3c4dc0255"
         };
         internal static Problem Invalid() => new Problem("Z01","安装包校验未通过","请重新获取完整文件，并核对 SHA-256。不要继续使用此副本。");
         internal static Stream Embedded(string name) => typeof(Payload).Assembly.GetManifestResourceStream(name) ?? throw Invalid();
@@ -178,7 +178,7 @@ namespace MorningDew {
                     using(var input=item.Open())
                     using(var text=new StreamReader(input,new UTF8Encoding(false,true)))return text.ReadToEnd();
                 }
-                return "晨露 1.0.1  ·  "+(Kind==Edition.Voice?"三语版":"纯音效版")+"  ·  非官方同人插件\n"+
+                return "晨露 1.0.2  ·  "+(Kind==Edition.Voice?"三语版":"纯音效版")+"  ·  非官方同人插件\n"+
                     "游戏原声、美术和商标等由各自权利人保留权利。代码许可不涵盖第三方素材。\n\n"+
                     Notice("LICENSE")+"\n\n"+Notice("THIRD_PARTY_NOTICES.md")+
                     "\n\nRhineLabUI · 双环图形\n"+Notice("LICENSE-RhineLabUI.txt")+
