@@ -247,6 +247,12 @@ $edition = './edition'
 - `tests/pause-race.test.mjs` 模拟暂停时页面退出、仍在运行的页面清理失败，以及同一工作区的恢复。
 - `tests/quiet-timer.py` 使用离线 Chromium 验证两版计时及提醒。快捷方式恢复测试仅操作临时入口。
 
+### 三语版的立绘差分
+
+本地整头修订采用 2 倍图。`-PortraitExpressions` 读取 `day-2.png` 至 `day-11.png` 和 `night-2.png` 至 `night-11.png`。`-PortraitSpeaking` 读取同编号的 `face-2.png` 至 `face-11.png`，以及原尺寸的 `portrait.png`（768 × 2160）。三组差分都使用 384 × 288 像素的 RGBA PNG，每张不超过 192 KiB。用同一基准对齐完整头部，包含刘海、眉眼和下颌，边缘可以透明，眉间至下颌的覆盖区须不透明。旧版 128 × 112 局部图不能拉伸代用。仅使用获准的素材，构建输入单独保管。
+
+在源码根目录运行 `python -B tests/portrait_head.py <三语版目录>`，检查三十张图的尺寸与覆盖范围，再模拟第三下播放暂停、渐暗期间第五下的声音延迟。亮暗层应立刻切到同一张表情，音频只控制明暗。用 `tests/portrait_fade.py` 另验渐变和结束恢复。
+
 ### 三语版的连点彩蛋
 
 0.5.1 正式三语包使用 `-ReleasePortraitJapanese <目录>`。按第 3、5、…、21 次点击依次读取 `03.mp3` 至 `21.mp3` 共十段。录音另备，不随源码提供。打包和生成发行清单时分别校验桌面脚本中十段有序录音的摘要，纯音效版不接受该字段。`tools/release/PortraitAudio.ps1` 固定的是 `whispers.mjs` 生成的紧凑 JSON 数组的 UTF-8 SHA-256。

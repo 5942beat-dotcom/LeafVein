@@ -187,10 +187,13 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   const portraitJa=Array.isArray(pack.portraitJa)&&pack.portraitJa.length===10&&pack.portraitJa.every(Boolean)?pack.portraitJa:null;
   const expressions={'散步':9,'喝水':3,'休息':2,'糖果':6,'歇脚':4,'撑伞':10,'烦恼':8,'放松':9};
   function face(id){
+    // Paint both opacities from the same expression immediately. The next
+    // audio may not be playable yet while the previous light layer fades.
     const pair=pack.expressions?.[id];
     if(!pair){
       if(print.hasAttribute('data-lv-expression')){
         print.removeAttribute('data-lv-expression');
+        print.style.removeProperty('--lv-speaking-face');
         for(const color of ['day','night'])print.style.removeProperty('--lv-expression-'+color);
       }
       return;
@@ -198,6 +201,9 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
     for(const color of ['day','night']){
       print.style.setProperty('--lv-expression-'+color,'url("data:image/png;base64,'+pair[color]+'")');
     }
+    const bright=pack.speaking?.faces[id];
+    if(bright)print.style.setProperty('--lv-speaking-face','url("data:image/png;base64,'+bright+'")');
+    else print.style.removeProperty('--lv-speaking-face');
     print.setAttribute('data-lv-expression',String(id));
   }
   function edition(){
@@ -318,7 +324,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   let compact='',mounted=false,frameReady=false;
   // The stock print and its expressions are already translucent. Keep the
   // original layout value untouched, even if it changes during a long line.
-  let speakingLayer,speakingFace=null,portraitShown=false,alertSpeech=false;
+  let speakingLayer,portraitShown=false,alertSpeech=false;
   const reducedSpeech=!custom&&pack.speaking?matchMedia('(prefers-reduced-motion: reduce)'):null;
   let lit=false,fade=null;
   function finishFade(){
@@ -355,13 +361,6 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
       speakingLayer.className='lv-speaking';
       speakingLayer.setAttribute('aria-hidden','true');
       speakingLayer.style.backgroundImage='url("data:image/png;base64,'+pack.speaking.body+'")';
-    }
-    const id=talking&&current.fromPortrait?current.clip.face||expressions[current.clip.name]:null;
-    if(id!==speakingFace){
-      speakingFace=id;
-      const overlay=pack.speaking.faces[id];
-      if(overlay)speakingLayer.style.setProperty('--lv-speaking-face','url("data:image/png;base64,'+overlay+'")');
-      else speakingLayer.style.removeProperty('--lv-speaking-face');
     }
     lightPortrait(true);
   }
