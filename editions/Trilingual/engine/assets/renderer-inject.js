@@ -1585,12 +1585,17 @@
     return [];
   };
   const resolvedToolbarNodes = (composerNodes, root) => {
-    const exact = onPage("composer-toolbar", root);
+    // Every built-in toolbar selector starts at a composer. A miss must
+    // not scan every syntax token on every retained page a second time.
+    // A compatibility profile may supply a different relationship.
+    const local = rl09Entry && !COMPAT_PROFILE_OVERRIDES?.["composer-chrome"] &&
+      !COMPAT_PROFILE_OVERRIDES?.["composer-toolbar"];
+    const exact = local ? composerNodes.flatMap((node) => selectorNodes("composer-toolbar", node))
+      : onPage("composer-toolbar", root);
     if (exact.length || !composerNodes.length) return exact;
-    return genericNodes(
-      '[data-composer-footer-responsive], [class*="_ComposerLayoutFooter_"], [class*="_footer_"]',
-    ).filter((node) => composerNodes.some((composer) =>
-      composer !== node && composer.contains?.(node)));
+    return composerNodes.flatMap((node) => genericNodes(
+      '[data-composer-footer-responsive], [class*="_ComposerLayoutFooter_"], [class*="_footer_"]', node,
+    ));
   };
   const addPart = (desired, part, nodes) => {
     for (const node of nodes) {
@@ -1637,12 +1642,15 @@
     ) ?? node;
   });
   const pageParts = new Set(["home", "main", "thread"]);
+  const readingParts = new Set([...pageParts, "message", "header", "composer"]);
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
     addPart(desired, "home", selectorNodes("home-route"));
     addPart(desired, "main", mains);
-    addPart(desired, "thread", selectorNodes("thread-surface"));
+    const threads = selectorNodes("thread-surface");
+    addPart(desired, "thread", threads);
+    return threads;
   };
   // Keep subtree boundaries off the frequently updated public part attribute.
   // Otherwise every message change invalidates dialog scopes and the viewer
@@ -1667,6 +1675,24 @@
       syncPart(node, part);
       partNodes.add(node);
     }
+  };
+  const refreshVisiblePage = () => {
+    const desired = new Map();
+    const mains = resolvedMainNodes();
+    const threads = collectPage(desired, mains);
+    if (!readingPrefs || !(readingPrefs.cjk || readingPrefs.scale !== 100 || readingPrefs.message)) {
+      applyParts(desired, pageParts);
+      return;
+    }
+    // Messages and the adaptive user bubble need their reading style before
+    // first paint. A shared main may also contain many inactive conversations.
+    const main = mains.length === 1 ? mains[0] : null;
+    const page = threads.length === 1 && threads[0].closest('[data-app-shell-active-page="true"]');
+    const root = page && main?.contains(page) ? page : main || document;
+    addPart(desired, "header", selectorNodes("header-tint"));
+    addPart(desired, "message", resolvedMessageNodes(root));
+    addPart(desired, "composer", resolvedComposerNodes(mains[0], root));
+    applyParts(desired, readingParts);
   };
   const refreshParts = () => {
     metrics.partPasses += 1;
@@ -1976,18 +2002,9 @@
       });
       if (!changed) return;
       if (leafLayout && !window[DISABLED_KEY] && records.some(changedPage)) {
-        // A cached page has no message markers until the next part pass.
-        // With reading overrides that would paint the native font first and
-        // reflow the whole thread 80 ms later. Do that pass before paint;
-        // keystrokes and ordinary stream updates stay on the delayed path.
-        if (readingPrefs && (readingPrefs.cjk || readingPrefs.scale !== 100 || readingPrefs.message)) {
-          ensure({ root: false, parts: true });
-          scheduleEnsure({ scope: true }, 80);
-          return;
-        }
-        const desired = new Map();
-        collectPage(desired);
-        applyParts(desired, pageParts);
+        // Leave toolbars, overlays and predicates to the coalesced pass even
+        // with a custom font. No intermediate frame with native text metrics.
+        refreshVisiblePage();
         mountPrint();
       }
       scheduleEnsure({ scope: true, parts: true }, 80);

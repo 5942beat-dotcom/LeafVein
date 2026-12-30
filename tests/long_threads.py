@@ -37,6 +37,7 @@ function reading() {
     panel:style('article').backgroundColor, block:style('pre').backgroundColor,
     nested:style('[data-response-annotation-target]').backgroundColor,
     anchor:style('[data-local-conversation-user-anchor]').backgroundColor,
+    user:style('.rounded-2xl').fontFamily, userSize:style('.rounded-2xl').fontSize,
     bubble:style('.rounded-2xl').backgroundColor, height:thread.scrollHeight,
     tools:['[data-viewer-placement] code','.monaco-editor code'].map(s=>
       [style(s).fontFamily,style(s).fontSize,style(s).backgroundColor])};
@@ -74,6 +75,35 @@ def switches(page, label):
     return expected
 
 
+def shared_threads(page, expected):
+    # The desktop can keep several conversations below a single main.
+    # Change lanes again before the normal toolbar refresh has settled.
+    samples = page.evaluate("""async () => {
+      const main = current(), lanes = pages.map(p => p.querySelector('.lane'));
+      const result = [];
+      for (const [i, lane] of lanes.entries()) {
+        lane.dataset.appShellActivePage = String(i === 0);
+        const editor = lane.querySelector('.composer-surface-chrome');
+        editor.innerHTML = '<div class="_footer_fixture"></div>';
+        if (i) { main.append(lane); pages[i].remove(); }
+      }
+      for (const index of [1, 2, 0, 2]) {
+        lanes.forEach((lane, i) => lane.dataset.appShellActivePage = String(i === index));
+        const lane = lanes[index];
+        await new Promise(requestAnimationFrame);
+        const style = s => getComputedStyle(lane.querySelector(s));
+        result.push([style('article p').fontFamily, style('.rounded-2xl').fontFamily,
+          style('.rounded-2xl').fontSize, style('.rounded-2xl').backgroundColor,
+          style('code').fontFamily, style('.composer-surface-chrome').fontFamily]);
+      }
+      return result;
+    }""")
+    assert samples == [[expected[k] for k in ("body", "user", "userSize", "bubble", "code", "body")]] * 4, samples
+    page.wait_for_function("""() => document.querySelector(
+        '.lane[data-app-shell-active-page=true] [data-ds-part=composer] > [data-ds-part=composer-toolbar]') &&
+        !document.querySelector('.lane[data-app-shell-active-page=false] [data-ds-part]')""")
+
+
 def check(page, fixture, payload, edition):
     nav.install(page, fixture, payload)
     initial = switches(page, "default")
@@ -103,6 +133,7 @@ def check(page, fixture, payload, edition):
         assert "Noto Sans SC" in custom["body"] and custom["mixed"] == custom["body"]
         assert "JetBrains Mono" in custom["code"]
         assert custom["size"] == custom["codeSize"] == "16.8px"
+        assert custom["user"] == custom["body"] and custom["userSize"] == custom["size"]
         assert custom["panel"] == custom["bubble"] != initial["panel"]
         assert custom["block"] != initial["block"] and custom["nested"] == initial["nested"]
         assert custom["anchor"] == initial["anchor"] and custom["tools"] == initial["tools"]
@@ -118,6 +149,15 @@ def check(page, fixture, payload, edition):
              style.transitionDuration === '0s' && Number.parseFloat(style.animationDuration) === .00001;
     }""")
     assert switches(page, "reduced motion and forced colors")["size"] == initial["size"]
+    if edition == "voice":
+        page.emulate_media(reduced_motion="no-preference", forced_colors="none")
+        page.evaluate("""() => {
+          const key = 'leafvein.typography.v1';
+          localStorage.setItem(key, JSON.stringify({font:'noto', monoFont:'jetbrains',
+            scale:120, message:5, code:5}));
+          window.dispatchEvent(new StorageEvent('storage', {key}));
+        }""")
+        shared_threads(page, custom)
     assert not page.evaluate("renderErrors")
 
 
