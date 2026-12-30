@@ -1,6 +1,11 @@
-# 晨露 Morning Dew · macOS 适配（1.0.1-r2 非官方移植）
+# 晨露 Morning Dew · macOS 适配（1.0.1-r3 非官方移植）
 
 这是面向 Apple Silicon Mac 的 **晨露 Morning Dew 1.0.1**（Google Antigravity 桌面插件）完整适配方案，基于上游 [`agy-v1.0.1`](https://github.com/5942beat-dotcom/LeafVein/releases/tag/agy-v1.0.1)（`platform/agy` 分支）。仅供个人学习、办公与免费交流使用。无上游作者、Google 或游戏权利人背书。不修改 `/Applications/Antigravity.app` 内部文件，不破坏其 Google LLC 代码签名。
+
+## 1.0.1-r3 更新（修复自定义背景下的立绘底部缺口与 AGY 2.43 概览选择器）
+
+- **修复立绘左下角/底部矩形缺口**：Antigravity 对话滚动区底部自带一个 `48px` 高的底部渐隐遮罩（`linear-gradient(to top, var(--background), transparent)`），水平宽度会超出中间正文列并切入右侧立绘卡底部（在自定义浅色/彩色主题背景下表现为明显缺口）。`wallpaper.js` 现会自动识别这类无交互滚动渐隐层，将其左右边界收束至中间正文列，既完整保留消息区底部的柔和渐隐过渡，又彻底消除对左右装饰/立绘的遮挡（暂停或卸载晨露时自动还原）。
+- **补齐 Antigravity 2.43.1 悬浮概览面板选择器**：`trackOverview()` 新增对 `[data-testid="overview-panel-host-sibling"]` 与 `[data-testid="overview-panel"]` 的识别，开启「概览避让」时可正常避让新版悬浮概览卡。
 
 ## 1.0.1-r2 更新（同步修复 macOS 音频与后台通知问题）
 
@@ -41,9 +46,9 @@
 
 ## 安装与使用
 
-### 方式一：使用 macOS 安装包（`MorningDew-Mac-1.0.1-r2-arm64.zip`）
+### 方式一：使用 macOS 安装包（`MorningDew-Mac-1.0.1-r3-arm64.zip`）
 
-1. 解压 `MorningDew-Mac-1.0.1-r2-arm64.zip`，核对发布页提供的 `.sha256` 摘要。
+1. 解压 `MorningDew-Mac-1.0.1-r3-arm64.zip`，核对发布页提供的 `.sha256` 摘要。
 2. 保存工作并按 `⌘ + Q` 完全退出 Antigravity。
 3. 双击（或在终端运行）`Install.command`：
    - **已安装旧版 macOS 晨露**：直接选 `0`（或终端运行 `python3 scripts/install.py --upgrade`），复用现有影音素材并保留全部设置与自定义壁纸，无需重新下载官方 ZIP；
@@ -68,8 +73,8 @@ python3 agy/macos/install.py /path/to/MorningDew-1.0.1-Voice-win-x64.zip
 ```
 
 执行 `bash agy/macos/build.sh` 会在 `agy/macos/dist/` 生成：
-- `MorningDew-Mac-1.0.1-r2-arm64.zip`（纯代码与原生助手安装包，不含版权素材）
-- `MorningDew-Mac-1.0.1-r2-arm64.zip.sha256`
+- `MorningDew-Mac-1.0.1-r3-arm64.zip`（纯代码与原生助手安装包，不含版权素材）
+- `MorningDew-Mac-1.0.1-r3-arm64.zip.sha256`
 
 ### 离线自动化测试
 

@@ -26,7 +26,7 @@ import zipfile
 from pathlib import Path
 
 VERSION = "1.0.1"
-MAC_REVISION = "1.0.1-r2"
+MAC_REVISION = "1.0.1-r3"
 LEAD_IN_FRAMES = 31200   # 650 ms @ 48 kHz for USB audio device wake-up
 TRAIL_FRAMES = 12000     # 250 ms @ 48 kHz clean tail
 
@@ -777,7 +777,7 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         renderer = renderer.replace("Consolas,monospace", '"SF Mono",Menlo,Consolas,monospace')
         renderer_path.write_text(renderer, "utf-8")
 
-    # 10. wallpaper.js (idempotent; preserves 1.0.1 trackOverview & avoidOverview intact)
+    # 10. wallpaper.js (idempotent; macOS fonts + gutter scroll-fade clip + AGY 2.43 overview selector)
     wp_path = plugin_dir / "wallpaper.js"
     wp = wp_path.read_text("utf-8")
     if "-apple-system,BlinkMacSystemFont" not in wp:
@@ -794,7 +794,185 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
             '-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei UI",sans-serif',
         )
         wp = wp.replace("Consolas,monospace", "ui-monospace,Menlo,Consolas,monospace")
-        wp_path.write_text(wp, "utf-8")
+    wp = replace_idempotent(
+        wp,
+        "  const canvasAncestorSkip='.surface-composer,[data-testid=\"overview-panel-host\"],dialog,[role=\"dialog\"],[role=\"alertdialog\"]'\n"
+        "  const clearedCanvases=new Set()",
+        "  const canvasAncestorSkip='.surface-composer,[data-testid=\"overview-panel-host\"],dialog,[role=\"dialog\"],[role=\"alertdialog\"]'\n"
+        "  const fadeSkip='dialog,[role=\"dialog\"],[role=\"alertdialog\"],[role=\"menu\"],[role=\"listbox\"],[role=\"tooltip\"],.surface-composer,[data-testid=\"overview-panel-host-gutter\"],[data-testid=\"overview-panel-host-sibling\"],[data-testid=\"overview-panel\"],[data-side-panel-body],[data-testid=\"agent-response\"],[data-testid=\"user-message\"],button,a,input,textarea,img,svg,video,canvas,iframe'\n"
+        "  const clearedCanvases=new Set()\n"
+        "  const clippedFades=new Set()",
+        "wallpaper.js clippedFades init",
+        marker="const clippedFades=new Set()",
+    )
+    wp = replace_idempotent(
+        wp,
+        "  function isFullPaneCanvas(node,bounds){\n"
+        "    if(!node||node===pane||node===el||node.nodeType!==1||!pane?.contains(node)||node.contains(el))return false\n"
+        "    if(node.matches(canvasSkip)||node.closest(canvasAncestorSkip))return false\n"
+        "    const r=node.getBoundingClientRect()\n"
+        "    return r.width>=bounds.width*0.85&&r.height>=bounds.height*0.70&&r.left<=bounds.left+48&&r.right>=bounds.right-48\n"
+        "  }\n"
+        "  function ensureCanvasStyle(){\n"
+        "    if(document.getElementById(canvasStyleId))return\n"
+        "    const style=document.createElement('style')\n"
+        "    style.id=canvasStyleId\n"
+        "    style.textContent='[data-main-content-body][data-rhine-dew-host]{position:relative!important}\\n[data-main-content-body] [data-rhine-dew-canvas]{background-color:transparent!important;background-image:none!important}\\n[data-main-content-body][data-rhine-dew-bg]{background-color:var(--rhine-dew-pane-bg)!important}'",
+        "  function isFullPaneCanvas(node,bounds){\n"
+        "    if(!node||node===pane||node===el||node.nodeType!==1||!pane?.contains(node)||node.contains(el))return false\n"
+        "    if(node.matches(canvasSkip)||node.closest(canvasAncestorSkip))return false\n"
+        "    const r=node.getBoundingClientRect()\n"
+        "    return r.width>=bounds.width*0.85&&r.height>=bounds.height*0.70&&r.left<=bounds.left+48&&r.right>=bounds.right-48\n"
+        "  }\n"
+        "  function isGutterScrollFade(node,bounds){\n"
+        "    if(!node||node===pane||node===el||node.nodeType!==1||!pane?.contains(node)||node.contains(el))return false\n"
+        "    if(node.childElementCount>0||node.textContent?.trim())return false\n"
+        "    if(node.matches(fadeSkip)||node.closest(fadeSkip))return false\n"
+        "    const cs=getComputedStyle(node)\n"
+        "    if(cs.pointerEvents!=='none'||!['absolute','fixed','sticky'].includes(cs.position))return false\n"
+        "    if(bgAlpha(cs.backgroundColor)>0.02||!/linear-gradient\\(/i.test(cs.backgroundImage||''))return false\n"
+        "    const r=node.getBoundingClientRect()\n"
+        "    if(r.height<8||r.height>160||r.width<200)return false\n"
+        "    return r.bottom>=bounds.top&&r.top<=bounds.bottom\n"
+        "  }\n"
+        "  function ensureCanvasStyle(){\n"
+        "    if(document.getElementById(canvasStyleId))return\n"
+        "    const style=document.createElement('style')\n"
+        "    style.id=canvasStyleId\n"
+        "    style.textContent='[data-main-content-body][data-rhine-dew-host]{position:relative!important}\\n[data-main-content-body] [data-rhine-dew-canvas]{background-color:transparent!important;background-image:none!important}\\n[data-main-content-body][data-rhine-dew-bg]{background-color:var(--rhine-dew-pane-bg)!important}\\n[data-main-content-body] [data-rhine-dew-fade]{left:var(--rhine-dew-fade-l)!important;right:var(--rhine-dew-fade-r)!important;width:auto!important;transition:none!important}'",
+        "wallpaper.js isGutterScrollFade & CSS",
+        marker="function isGutterScrollFade(",
+    )
+    wp = replace_idempotent(
+        wp,
+        "  function restoreCanvases(removeStyle=false){\n"
+        "    for(const node of clearedCanvases)node.removeAttribute('data-rhine-dew-canvas')\n"
+        "    clearedCanvases.clear()\n"
+        "    if(bgHost){\n"
+        "      bgHost.removeAttribute('data-rhine-dew-host')\n"
+        "      bgHost.removeAttribute('data-rhine-dew-bg')\n"
+        "      bgHost.style.removeProperty('--rhine-dew-pane-bg')\n"
+        "      bgHost=null\n"
+        "    }\n"
+        "    if(removeStyle)document.getElementById(canvasStyleId)?.remove()\n"
+        "  }\n"
+        "  function revealCanvases(bounds,left,right){\n"
+        "    if(!pane?.isConnected)return\n"
+        "    if(quiet||(left<48&&right<48)){restoreCanvases(false);return}\n"
+        "    const sig=themeSignature()\n"
+        "    if(sig!==lastThemeKey){restoreCanvases(false);lastThemeKey=sig}\n"
+        "    for(const node of [...clearedCanvases]){\n"
+        "      if(!node.isConnected||!pane.contains(node)||!isFullPaneCanvas(node,bounds)){\n"
+        "        node.removeAttribute('data-rhine-dew-canvas')\n"
+        "        clearedCanvases.delete(node)\n"
+        "      }\n"
+        "    }\n"
+        "    ensureCanvasStyle()\n"
+        "    const candidates=new Set()\n"
+        "    for(let n=composer?.parentElement;n&&n!==pane;n=n.parentElement)candidates.add(n)",
+        "  function restoreCanvases(removeStyle=false){\n"
+        "    for(const node of clearedCanvases)node.removeAttribute('data-rhine-dew-canvas')\n"
+        "    clearedCanvases.clear()\n"
+        "    for(const node of clippedFades)node.removeAttribute('data-rhine-dew-fade')\n"
+        "    clippedFades.clear()\n"
+        "    if(bgHost){\n"
+        "      bgHost.removeAttribute('data-rhine-dew-host')\n"
+        "      bgHost.removeAttribute('data-rhine-dew-bg')\n"
+        "      bgHost.style.removeProperty('--rhine-dew-pane-bg')\n"
+        "      bgHost.style.removeProperty('--rhine-dew-fade-l')\n"
+        "      bgHost.style.removeProperty('--rhine-dew-fade-r')\n"
+        "      bgHost=null\n"
+        "    }\n"
+        "    if(removeStyle)document.getElementById(canvasStyleId)?.remove()\n"
+        "  }\n"
+        "  function revealCanvases(bounds,left,right,scale=1){\n"
+        "    if(!pane?.isConnected)return\n"
+        "    if(quiet||(left<48&&right<48)){restoreCanvases(false);return}\n"
+        "    const sig=themeSignature()\n"
+        "    if(sig!==lastThemeKey){restoreCanvases(false);lastThemeKey=sig}\n"
+        "    for(const node of [...clearedCanvases]){\n"
+        "      if(!node.isConnected||!pane.contains(node)||!isFullPaneCanvas(node,bounds)){\n"
+        "        node.removeAttribute('data-rhine-dew-canvas')\n"
+        "        clearedCanvases.delete(node)\n"
+        "      }\n"
+        "    }\n"
+        "    for(const node of [...clippedFades]){\n"
+        "      if(!node.isConnected||!pane.contains(node)||!isGutterScrollFade(node,bounds)){\n"
+        "        node.removeAttribute('data-rhine-dew-fade')\n"
+        "        clippedFades.delete(node)\n"
+        "      }\n"
+        "    }\n"
+        "    ensureCanvasStyle()\n"
+        "    const candidates=new Set()\n"
+        "    const fadeCandidates=new Set(clippedFades)\n"
+        "    for(let n=composer?.parentElement;n&&n!==pane;n=n.parentElement){\n"
+        "      candidates.add(n)\n"
+        "      for(const c of n.children){\n"
+        "        fadeCandidates.add(c)\n"
+        "        for(const gc of c.children)fadeCandidates.add(gc)\n"
+        "      }\n"
+        "    }",
+        "wallpaper.js revealCanvases fade candidates",
+        marker="const fadeCandidates=new Set(clippedFades)",
+    )
+    wp = replace_idempotent(
+        wp,
+        "      for(const node of fresh){\n"
+        "        if(!node.hasAttribute('data-rhine-dew-canvas'))node.setAttribute('data-rhine-dew-canvas','')\n"
+        "        clearedCanvases.add(node)\n"
+        "      }\n"
+        "    }\n"
+        "  }",
+        "      for(const node of fresh){\n"
+        "        if(!node.hasAttribute('data-rhine-dew-canvas'))node.setAttribute('data-rhine-dew-canvas','')\n"
+        "        clearedCanvases.add(node)\n"
+        "      }\n"
+        "    }\n"
+        "    const s=scale||1,textLeft=bounds.left+left*s,textRight=bounds.right-right*s\n"
+        "    for(const node of fadeCandidates){\n"
+        "      if(!isGutterScrollFade(node,bounds))continue\n"
+        "      const r=node.getBoundingClientRect()\n"
+        "      if(!clippedFades.has(node)&&r.left>=textLeft-2&&r.right<=textRight+2)continue\n"
+        "      const op=(node.offsetParent||pane).getBoundingClientRect()\n"
+        "      if(Math.abs(op.left-bounds.left)<=24&&Math.abs(op.right-bounds.right)<=24){\n"
+        "        const fl=Math.max(0,Math.round((textLeft-op.left)/s))+'px'\n"
+        "        const fr=Math.max(0,Math.round((op.right-textRight)/s))+'px'\n"
+        "        if(pane.style.getPropertyValue('--rhine-dew-fade-l')!==fl)pane.style.setProperty('--rhine-dew-fade-l',fl)\n"
+        "        if(pane.style.getPropertyValue('--rhine-dew-fade-r')!==fr)pane.style.setProperty('--rhine-dew-fade-r',fr)\n"
+        "        bgHost=pane\n"
+        "        if(!node.hasAttribute('data-rhine-dew-fade'))node.setAttribute('data-rhine-dew-fade','')\n"
+        "        clippedFades.add(node)\n"
+        "      }else if(!clearedCanvases.has(node)){\n"
+        "        node.setAttribute('data-rhine-dew-canvas','')\n"
+        "        clearedCanvases.add(node)\n"
+        "      }\n"
+        "    }\n"
+        "  }",
+        "wallpaper.js clip gutter scroll fades",
+        marker="data-rhine-dew-fade",
+    )
+    wp = replace_idempotent(
+        wp,
+        "    const panel=host?.querySelector('[data-testid=\"overview-panel-host-gutter\"]')||",
+        "    const panel=host?.querySelector('[data-testid=\"overview-panel-host-gutter\"],[data-testid=\"overview-panel-host-sibling\"],[data-testid=\"overview-panel\"]')||",
+        "wallpaper.js AGY 2.43 overview sibling selector",
+        marker="overview-panel-host-sibling",
+    )
+    wp = replace_idempotent(
+        wp,
+        "    revealCanvases(bounds,left,right)\n",
+        "    revealCanvases(bounds,left,right,scale)\n",
+        "wallpaper.js pass scale to revealCanvases",
+        marker="revealCanvases(bounds,left,right,scale)",
+    )
+    wp = replace_idempotent(
+        wp,
+        "clearedCanvases:clearedCanvases.size,overviewAvoided:",
+        "clearedCanvases:clearedCanvases.size,clippedFades:clippedFades.size,overviewAvoided:",
+        "wallpaper.js state clippedFades",
+        marker="clippedFades:clippedFades.size",
+    )
+    wp_path.write_text(wp, "utf-8")
 
     # 11. loading.js (idempotent)
     load_path = plugin_dir / "loading.js"

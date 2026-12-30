@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 VERSION="1.0.1"
-MAC_REVISION="1.0.1-r2"
+MAC_REVISION="1.0.1-r3"
 TARGET_ARCH="arm64"
 MIN_MACOS="14.0"
 BUILD_DIR="$SCRIPT_DIR/build"

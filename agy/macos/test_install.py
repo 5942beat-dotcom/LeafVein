@@ -54,7 +54,11 @@ def main() -> int:
         assert not (plugin / "native/LocationDialog.ps1").exists()
         assert (plugin / "native/DewAudio").is_file()
         assert (plugin / "native/DewLocation.app/Contents/MacOS/DewLocation").is_file()
-        assert "trackOverview" in (plugin / "wallpaper.js").read_text("utf-8")
+        wp_text = (plugin / "wallpaper.js").read_text("utf-8")
+        assert "trackOverview" in wp_text
+        assert "isGutterScrollFade" in wp_text and "data-rhine-dew-fade" in wp_text
+        assert "overview-panel-host-sibling" in wp_text
+        run_cmd([sjson["command"], "--check", str(plugin / "wallpaper.js")])
         assert (fake_home / "Applications/Antigravity · 晨露.app/Contents/MacOS/LaunchMorningDew").is_file()
         assert (fake_home / ".gemini/morning-dew-mac/Studio-AGY.html").is_file()
         print("[PASS] Manifests, 1.0.1 wallpaper overview fix, and bundle layout verified")
