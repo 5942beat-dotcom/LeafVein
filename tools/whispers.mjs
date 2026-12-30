@@ -92,9 +92,11 @@ if (portraitJa) {
 // Optional local layers, selected by name. Never include the full art source.
 async function layer(folder,name,body=false) {
   const src=join(folder,name), stat=await lstat(src);
-  if(!stat.isFile()||stat.size<33||stat.size>(body?1024*1024:65536))throw Error('Invalid portrait layer: '+name);
+  if(!stat.isFile()||stat.size<33||stat.size>(body?1024*1024:192*1024))throw Error('Invalid portrait layer: '+name);
   const data=await readFile(src);
-  const w=body?768:128,h=body?2160:112;
+  // The 2x print must fully cover both brows, the hairline, eyes and jaw.
+  // Reject old, partial 128 x 112 crops instead of scaling them over a whole head.
+  const w=body?768:384,h=body?2160:288;
   if(data.length!==stat.size||data.subarray(0,16).toString('hex')!=='89504e470d0a1a0a0000000d49484452'||
      data.readUInt32BE(16)!==w||data.readUInt32BE(20)!==h||data[25]!==6)
     throw Error('Expected a '+w+' x '+h+' RGBA portrait layer: '+name);

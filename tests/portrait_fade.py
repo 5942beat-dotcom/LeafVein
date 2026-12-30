@@ -16,8 +16,7 @@ from voice_switch import PROBE
 
 def exercise(page, root, package):
     errors=[]
-    # The local audition build adds voiced replies. The distributable
-    # renderer speaks on an ordinary click and uses captions on triple tap.
+    # Some earlier packages have caption-only replies on a triple tap.
     payload=(package/'engine/assets/renderer-inject.js').read_text('utf-8-sig')
     pack=json.JSONDecoder().raw_decode(payload.split('const pack=',1)[1])[0]
     voiced=bool(pack.get('portraitJa'))

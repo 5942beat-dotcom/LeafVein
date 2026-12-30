@@ -107,19 +107,27 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
               linear-gradient(to right, transparent, black 3%, black 96%, transparent);
 }
 
-/* The optional expression matches a 64 x 56 area at (1694,355) of the
-   1920 x 1080 stock print. Both backgrounds share one transform and alpha. */
+/* One registered head from the complete expression, never separate eyes
+   or lips. The 192 x 144 crop starts at (1616,288) on the 1920 x 1080
+   print. The resting and speaking layers use the very same coordinates. */
+#leafvein-print{
+  --lv-head-size:50% auto;
+  --lv-head-origin:calc(100% * 80 / 192) calc(100% * 180 / 720);
+}
+#leafvein-print[data-lv-compact]{
+  --lv-head-origin:calc(100% * 80 / 192) calc(100% * (288 - 506 * .5178) / 430);
+}
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-expression]::after{
   --lv-expression:var(--lv-expression-day);
   background-image:var(--lv-expression),var(--dream-skin-art);
-  background-size:calc(100% * 64 / 384) auto,500% auto;
-  background-position:calc(100% * 158 / 320) calc(100% * 247 / 808),100% center;
+  background-size:var(--lv-head-size),500% auto;
+  background-position:var(--lv-head-origin),100% center;
 }
 html[data-dream-skin="active"][data-dream-shell="dark"] #leafvein-print[data-lv-expression]::after{
   --lv-expression:var(--lv-expression-night);
 }
 html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[data-lv-expression][data-lv-compact]::after{
-  background-position:calc(100% * 158 / 320) calc(100% * (355 - 506 * .5178) / 518),100% 51.78%;
+  background-position:var(--lv-head-origin),100% 51.78%;
 }
 
 /* The wallpaper has already been printed at 42% opacity. Only the transparent
@@ -132,11 +140,8 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print >
 #leafvein-print > .lv-speaking::after{
   content:"";position:absolute;inset:0;
   background:var(--lv-speaking-face,none) no-repeat;
-  background-size:calc(100% * 64 / 384) auto;
-  background-position:calc(100% * 158 / 320) calc(100% * 247 / 808);
-}
-#leafvein-print[data-lv-compact] > .lv-speaking::after{
-  background-position:calc(100% * 158 / 320) calc(100% * (355 - 506 * .5178) / 518);
+  background-size:var(--lv-head-size);
+  background-position:var(--lv-head-origin);
 }
 
 /* New conversations only. The project element keeps its own DOM, handlers,
