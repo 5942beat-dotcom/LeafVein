@@ -63,6 +63,38 @@ namespace LeafVein {
             Directory.CreateDirectory(Folder);
             held=new FileStream(Path.Combine(Folder,name),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
         }
+        static readonly string CommandFile=Path.Combine(Folder,"request.json");
+        static string requestCase;
+        static int requestChecks;
+        static void CheckRequestControl(WorkspaceEntry host, Record first) {
+            Check(host.Control(first.app,"Check")=="active","first control before request contention");
+            var before=Current();
+            var original=File.ReadAllText(CommandFile);
+            requestCase=File.ReadAllText(Path.Combine(Root,"request.case"));
+            try {
+                if (requestCase=="readonly") File.SetAttributes(CommandFile,FileAttributes.ReadOnly);
+                else held=File.Open(CommandFile,FileMode.Open,FileAccess.Read,FileShare.Read);
+                string result=host.Control(first.app,"Check");
+                var saved=Current();
+                var published=new JavaScriptSerializer().Deserialize<Request>(File.ReadAllText(CommandFile));
+                Check(requestCase=="release" && requestChecks>=2 && result=="active" && saved.id!=before.id &&
+                      published.id==saved.id && saved.launch==first.launch && saved.app==first.app &&
+                      saved.watcher==first.watcher,"new request and receipt after a transient sharing violation");
+            } catch (IOException error) {
+                if (requestCase=="release") throw;
+                if (requestCase=="replacement")
+                    Check(requestChecks==2 && File.ReadAllText(CommandFile)=="{}" && Current().id==before.id,
+                          "retry left the replacement request untouched");
+                else
+                    Check(error.Message.Contains("LV-W-STATUS") && File.ReadAllText(CommandFile)==original &&
+                          Current().id==before.id && (requestCase=="readonly"?requestChecks==1:requestChecks>1),
+                          "refused the blocked request without accepting an old receipt");
+            } finally {
+                if (requestCase=="readonly") File.SetAttributes(CommandFile,FileAttributes.Normal);
+                if (held!=null) held.Dispose();
+            }
+            Check(Directory.GetFiles(Folder,"request.json.*.tmp").Length==0,"no partial request");
+        }
         static string statusCase;
         static int statusChecks;
         static readonly string Status=Path.Combine(Folder,"status.json");
@@ -71,6 +103,11 @@ namespace LeafVein {
             ThreadPool.QueueUserWorkItem(_=>{Thread.Sleep(800); held.Dispose();});
         }
         internal static void OnStatusCheck() {
+            // Release the reader at the first owner recheck after a failed publication.
+            if (requestCase!=null && ++requestChecks==2 && (requestCase=="release" || requestCase=="replacement")) {
+                held.Dispose();
+                if (requestCase=="replacement") File.WriteAllText(CommandFile,"{}");
+            }
             // Arm only after the first control request, during the real owner check.
             if (statusCase==null || !File.Exists(Path.Combine(Folder,"request.json"))) return;
             ++statusChecks;
@@ -140,7 +177,7 @@ namespace LeafVein {
             bool toolShown;
             internal bool Stopping;
             string lastOpen;
-            internal void ShowRequested() {
+            internal void ShowRequested(Stopwatch idle) {
                 if (Stopping || IsWindowVisible(Handle)) return;
                 string path=Path.Combine(Folder,"request.json");
                 // The launcher atomically replaces this file. Like the real
@@ -159,6 +196,9 @@ namespace LeafVein {
                 var request=new JavaScriptSerializer().Deserialize<Request>(text);
                 if (request.fromTray && request.action=="resume" && request.id!=lastOpen) {
                     lastOpen=request.id;
+                    // The 35-second orphan timer measures inactivity. The parent
+                    // still enforces 18 seconds per shortcut and 45 per probe.
+                    idle.Restart();
                     ShowWindow(Handle,5);
                     File.WriteAllText(Path.Combine(Root,"shown.id"),lastOpen);
                 }
@@ -267,8 +307,10 @@ namespace LeafVein {
                         UseShellExecute=true, WorkingDirectory=Root, WindowStyle=ProcessWindowStyle.Hidden
                     };
                     using (var launcher=Process.Start(start)) {
-                        Check(launcher!=null && launcher.WaitForExit(18000) && launcher.ExitCode==0,
-                              "fresh launch through the original .lnk with no client process created, round "+round);
+                        Check(launcher!=null && launcher.WaitForExit(18000),"shortcut finished, round "+round);
+                        Check(launcher.ExitCode==0,"fresh launch through the original .lnk with no client process created, round "+round+
+                            (launcher.ExitCode==0?"":" (exit "+launcher.ExitCode+"): "+
+                             (File.Exists(Stop)?File.ReadAllText(Stop):"no child diagnostic")));
                     }
                     var ack=Current();
                     var request=new JavaScriptSerializer().Deserialize<Request>(File.ReadAllText(Path.Combine(Folder,"request.json")));
@@ -300,7 +342,7 @@ namespace LeafVein {
                 var t=new System.Windows.Forms.Timer {Interval=80};
                 bool exitAfterHandshake=Has("exit.case");
                 t.Tick+=delegate {
-                    if (tray!=null) tray.ShowRequested();
+                    if (tray!=null) tray.ShowRequested(timeout);
                     // A fresh fixture has no status until the verified handshake
                     // and the initial pending acknowledgement have completed.
                     if (File.Exists(Stop) || timeout.ElapsedMilliseconds>35000 ||
@@ -408,7 +450,8 @@ namespace LeafVein {
                         Check(WorkspaceProcesses.WindowOf(app)==window,"application work handle, not an input indicator");
                     // First re-open, without first training the launcher with a visible Open.
                     if (trayClose) CheckTrayClose(host,first,window);
-                    if (Has("status.case")) CheckStatusControl(host,first);
+                    if (Has("request.case")) CheckRequestControl(host,first);
+                    else if (Has("status.case")) CheckStatusControl(host,first);
                     else foreach (string action in new []{"Open","Check","Apply","Default","Restore","Check","Open"}) {
                         var before=Current();
                         string expected=action=="Restore" || (action=="Check" && before.state=="paused") ? "paused" : "active";
@@ -430,7 +473,8 @@ namespace LeafVein {
                 }
                 return 0;
             } catch(Exception e) {
-                File.WriteAllText(Stop,"failed");
+                // ShellExecute does not redirect the shortcut child's console to the probe.
+                if (!File.Exists(Stop)) File.WriteAllText(Stop,e.ToString());
                 Console.WriteLine(e);
                 return 1;
             } finally { if(held!=null) held.Dispose(); }

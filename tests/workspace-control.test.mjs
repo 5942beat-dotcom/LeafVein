@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {mkdtemp,readFile,readdir,rm,utimes,writeFile} from 'node:fs/promises';
+import fs from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {runInNewContext} from 'node:vm';
@@ -283,6 +285,43 @@ test('a missing page never replays a tray request when the window later reconnec
   await control.progress(live,'mounted',false,false,show);
   assert.equal((await receipt()).state,'active');
   assert.equal(count,1);
+});
+
+test('a replaced tray request never inherits the previous file deadline',async t=>{
+  const {directory,request,receipt}=await fixture(t);
+  const control=workspaceControl(directory,launch,101,202);
+  const sessions=new Map([['main',{evaluate:async()=>true}]]);
+  const wake=id=>JSON.stringify({launch,id,action:'resume',fromTray:true});
+  const expired=new Date(Date.now()-30000);
+  await writeFile(request,wake(check));
+  await utimes(request,expired,expired);
+  await writeFile(request+'.next',wake(resume));
+  const original=fs.lstat;
+  let swapped=false,calls=0;
+  // Replace the file after path inspection but before opening its contents.
+  fs.lstat=async (file,...args)=>{
+    const info=await original(file,...args);
+    if(file===request&&!swapped){
+      await fs.rename(request+'.next',request);
+      swapped=true;
+    }
+    return info;
+  };
+  syncBuiltinESMExports();
+  try{
+    for(let i=0;i<3;i++){
+      await control.readControl();
+      await control.progress(sessions,'mounted',false,false,async()=>{calls++;return true});
+    }
+  }finally{
+    fs.lstat=original;
+    syncBuiltinESMExports();
+  }
+  assert.ok(swapped);
+  assert.equal(calls,1);
+  const state=await receipt();
+  assert.equal(state.id,resume);
+  assert.equal(state.state,'active');
 });
 
 test('a stalled watcher cannot reopen a window after the launcher left',async t=>{

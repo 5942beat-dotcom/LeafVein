@@ -223,6 +223,23 @@ namespace LeafVein {
             public void Dispose() { if (pipe!=null) pipe.Dispose(); }
         }
 
+        static bool SameReceipt(Reply actual, Reply expected) {
+            return actual!=null && actual.launch==expected.launch && actual.app==expected.app &&
+                actual.watcher==expected.watcher && actual.alias==expected.alias && actual.relay==expected.relay &&
+                actual.id==expected.id && actual.state==expected.state;
+        }
+
+        // A reader may briefly prevent atomic replacement. Never retry access
+        // denial, invalid data, a path refusal, or a change of ownership.
+        static void WaitForReader(Exception error, Stopwatch timer, int delay, Process app, string message) {
+            var io=error.GetBaseException() as IOException;
+            int remaining=2032-(int)timer.ElapsedMilliseconds;
+            if (io==null || (io.HResult!=unchecked((int)0x80070020) && io.HResult!=unchecked((int)0x80070021)) ||
+                delay>1024 || remaining<=0)
+                throw new IOException(message+"诊断码 LV-W-STATUS",error);
+            if (app.WaitForExit(Math.Min(delay,remaining))) throw new IOException(NoOwner);
+        }
+
         Reply Receive(Receipt channel, Reply owner, string id, Process app) {
             if (!channel.Enabled) return ReadReply();
             var state=channel.Poll();
@@ -245,25 +262,13 @@ namespace LeafVein {
             for (int delay=16; ; delay*=2) {
                 Verify(owner,app);
                 try {
-                    if (previous!=null) {
-                        var prior=ReadReply();
-                        if (prior==null || !prior.relay || prior.launch!=owner.launch || prior.app!=owner.app ||
-                            prior.watcher!=owner.watcher || prior.alias!=owner.alias ||
-                            prior.id!=previous.id || prior.state!=previous.state) break;
-                    }
+                    if (previous!=null && !SameReceipt(ReadReply(),previous)) break;
                     WriteLocal("status.json",value);
                     channel.LastSaved=reply;
                     return reply;
                 } catch (Exception ex) {
                     if (!(ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)) throw;
-                    // ReadReply wraps file errors. Retry only Win32 sharing/lock
-                    // violations, never access denial, invalid data or a new owner.
-                    var io=ex.GetBaseException() as IOException;
-                    int remaining=2032-(int)timer.ElapsedMilliseconds;
-                    if (io==null || (io.HResult!=unchecked((int)0x80070020) && io.HResult!=unchecked((int)0x80070021)) ||
-                        delay>1024 || remaining<=0)
-                        throw new IOException("无法保存原版工作区确认，请保留当前窗口。诊断码 LV-W-STATUS");
-                    if (app.WaitForExit(Math.Min(delay,remaining))) break;
+                    WaitForReader(ex,timer,delay,app,"无法保存原版工作区确认，请保留当前窗口。");
                 }
             }
             throw new IOException(NoOwner);
@@ -528,12 +533,35 @@ namespace LeafVein {
             }
         }
 
+        void PublishRequest(Reply owner, Process app, string value) {
+            const string name="request.json";
+            string path=Path.Combine(folder,name);
+            Launcher.CheckPath(path);
+            var stamp=File.GetLastWriteTimeUtc(path);
+            var timer=Stopwatch.StartNew();
+            for (int delay=16; ; delay*=2) {
+                try {
+                    WriteLocal(name,value);
+                    return;
+                } catch (Exception ex) {
+                    if (!(ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)) throw;
+                    WaitForReader(ex,timer,delay,app,"无法发送工作区请求，请保留当前窗口。");
+                }
+                // Keep the original pipe and ID. A newer command or a changed
+                // receipt must not be overwritten by this delayed request.
+                Verify(owner,app);
+                Launcher.CheckPath(path);
+                if (File.GetLastWriteTimeUtc(path)!=stamp || !SameReceipt(ReadReply(),owner))
+                    throw new IOException(NoOwner);
+            }
+        }
+
         string SendControl(Reply s, Process app, string action, bool fromTray) {
             using (var channel=new Receipt()) {
                 string id=Guid.NewGuid().ToString("N");
                 string command=action=="Restore"?"pause":action=="Check"?"check":"resume";
                 if (s.relay) channel.Start(s.launch,id,s.watcher);
-                WriteLocal("request.json",json.Serialize(new {launch=s.launch,id=id,action=command,fromTray=fromTray}));
+                PublishRequest(s,app,json.Serialize(new {launch=s.launch,id=id,action=command,fromTray=fromTray}));
                 var wait=Stopwatch.StartNew();
                 bool received=false;
                 while (!app.WaitForExit(160) && wait.ElapsedMilliseconds<11500) {

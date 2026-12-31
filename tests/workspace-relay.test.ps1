@@ -5,9 +5,12 @@
 param([Parameter(Mandatory)][string]$Package,[string]$Scripts="$Package\engine\scripts",[switch]$Writable,
   [switch]$DenyLog,[switch]$LateLog,[switch]$DenyStatus,[switch]$LateStatus,[switch]$ActiveLog,[switch]$Alias,[switch]$NoIdentity,[switch]$Limited,[switch]$SpawnFailure,[switch]$Login,[switch]$Unsaved,
   [ValidateSet('release','replacement','readonly')][string]$StatusCase,
+  [ValidateSet('release','replacement','readonly','busy')][string]$RequestCase,
   [ValidateSet('clean','timeout','init','unknown','nonzero','watch','launch','id','app','watcher','alias','relay','failed','malformed')][string]$ExitCase,
   [switch]$TrayClose)
 $ErrorActionPreference='Stop'
+if($RequestCase -and ($StatusCase -or $TrayClose -or $ExitCase -or $DenyStatus -or $LateStatus -or
+    $NoIdentity -or $SpawnFailure -or $Login -or $Unsaved)){throw 'conflicting request fixture modes'}
 if($TrayClose -and ($StatusCase -or $ExitCase -or $DenyStatus -or $LateStatus -or $NoIdentity -or
     $SpawnFailure -or $Login -or $Unsaved)){throw 'conflicting tray close fixture modes'}
 if($StatusCase -and ($Writable -or $ExitCase -or $DenyStatus -or $LateStatus -or $DenyLog -or $LateLog -or
@@ -149,6 +152,7 @@ export async function runWatch(options,{pipe,readControl,progress}) {
     if((Get-Variable -Name $flag -ValueOnly)){[IO.File]::WriteAllText("$box\$flag","fixture")}
   }
   if($ExitCase){[IO.File]::WriteAllText("$box\exit.case",$ExitCase)}
+  if($RequestCase){[IO.File]::WriteAllText("$box\request.case",$RequestCase.ToLowerInvariant())}
   if($StatusCase){[IO.File]::WriteAllText("$box\status.case",$StatusCase.ToLowerInvariant())}
   if($TrayClose){
     New-LeafFixtureShortcut "$box\Probe.exe"
