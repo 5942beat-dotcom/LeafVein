@@ -16,7 +16,7 @@
     --lv-reading-mono: "Sarasa Mono SC", "Cascadia Mono", Consolas, monospace;
   }
 
-  & :where(.thread-scroll-container) {
+  & :where(.thread-scroll-container, [data-lv-dot="root"] .messages-scroll) {
     & pre, & code, & kbd, & samp, & .font-mono {
       font-family: var(--lv-reading-mono) !important;
       letter-spacing: 0 !important;
@@ -45,6 +45,7 @@
      message marker would change line height after scroll restoration. */
   & [data-ds-part="sidebar"], & [data-ds-part="header"],
   & [data-ds-part="composer"], & [data-ds-part="message"],
+  & [data-lv-dot="root"] .messages-scroll .message-text,
   & .thread-scroll-container [data-message-author-role]:not([data-local-conversation-user-anchor], [data-ds-part]),
   & .thread-scroll-container [data-local-conversation-user-anchor] .rounded-2xl.text-start[class*="max-w-"]:not([data-ds-part]),
   & .thread-scroll-container [data-local-conversation-final-assistant]:not([data-local-conversation-user-anchor], [data-ds-part]),
@@ -67,6 +68,10 @@
   }
 }
 
+:scope[data-dream-scale="true"] [data-lv-dot="root"] .messages-scroll .message-text {
+  font-size: calc(14px * var(--ds-theme-font-scale)) !important;
+}
+
 /* @panels */
 :scope[data-dream-message="true"] .thread-scroll-container {
   /* Only the outer message gets a panel. A universal descendant in :not()
@@ -77,7 +82,10 @@
     background-color: var(--ds-theme-color-panel) !important;
   }
 }
-:scope[data-dream-code="true"] :where(.thread-scroll-container) {
+:scope[data-dream-message="true"] [data-lv-dot="root"] .messages-scroll .message-row.assistant .message-text {
+  background-color: var(--ds-theme-color-panel) !important;
+}
+:scope[data-dream-code="true"] :where(.thread-scroll-container, [data-lv-dot="root"] .messages-scroll) {
   & [data-markdown-copy="code-block"], & pre:not([data-markdown-copy="code-block"] *) {
     background-color: var(--ds-theme-color-panel-alt) !important;
   }

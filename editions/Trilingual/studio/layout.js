@@ -84,6 +84,15 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     const compact=!studio&&(w<=1120||matchMedia('(max-width:1440px)').matches);
     const paperTop=valid?Math.max(0,(area.top-top)/scale):null;
     const areaBox={left,top,w,h,scale,start,end,compact,paperTop};
+    // Dot's responsive transcript can be wider than the Codex column.
+    // Reserve the actual column, including its horizontal offset and padding.
+    if(valid&&pane.matches('.messages-scroll')){
+      const column=pane.querySelector('.message-list')?.getBoundingClientRect();
+      if(column?.width){
+        areaBox.leftEnd=Math.max(0,(column.left-left)/scale-8);
+        areaBox.rightStart=Math.min(w,(column.right-left)/scale+8);
+      }
+    }
     if(!studio)place(areaBox);
     const num=n=>parseFloat(n)||0;
     function strip(name){

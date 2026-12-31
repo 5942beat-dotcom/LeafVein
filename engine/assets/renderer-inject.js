@@ -1568,6 +1568,7 @@
     return local.length || root === document ? local : selectorNodes(key);
   };
   const resolvedComposerNodes = (main, root) => {
+    if (dotRoot) return queryAll("[data-dot-composer]", dotRoot);
     const exact = onPage("composer-chrome", root);
     if (exact.length) return exact;
     for (const input of genericInputNodes(main || document)) {
@@ -1656,6 +1657,9 @@
   const syncViewerBoundaries = () => {
     const inactive = '[data-app-shell-active-page="false"]';
     const dialogs = document.querySelectorAll(".codex-dialog");
+    // No viewer selector on ordinary documents. An unguarded root :has()
+    // makes syntax highlighting in an unrelated pane invalidate the shell.
+    document.documentElement.toggleAttribute("data-dream-dialog", dialogs.length > 0);
     if (!dialogs.length && !inactiveViewers.size) return;
     const next = new Set();
     for (const dialog of dialogs) {
@@ -1673,13 +1677,53 @@
       inactiveViewers.add(node);
     }
   };
+  // Dot shares the shell with Codex but embeds a second messaging root for
+  // its timeline. A generic messaging thread, floating chat or panel is not
+  // enough to opt in. Never read the composer value or any message text.
+  const dotScroll = '.messages-scroll[data-role="messages-scroll"]';
+  const dotMarker = '[data-dot-composer], [data-dot-header-controls], article.message-row[data-dot-message="true"]';
+  const dotExcluded = '[data-app-shell-active-page="false"], [data-codex-inactive-chat-pane]:not([data-codex-inactive-chat-pane="false"]), ' +
+    '[data-floating], [data-floating-chat-surface], [data-viewer-placement], [data-browser-sidebar-browser-tab-id], ' +
+    '[data-dot-sidebar], [data-dot-entity-sidebar], [role="dialog"], dialog, aside, [hidden], ' +
+    '[data-right-panel-composer-overlay-content]:not(.contents)';
+  let dotRoot = null;
+  let dotLayers = new Set();
+  const syncDot = (main) => {
+    const layers = new Set();
+    let lane = null;
+    dotRoot = null;
+    if (main) {
+      for (const scroll of main.getElementsByClassName("messages-scroll")) {
+        if (!scroll.matches(dotScroll) || scroll.closest(dotExcluded)) continue;
+        const pane = scroll.closest("main.thread-pane");
+        const root = pane?.closest(".messaging-root.messaging-embedded");
+        if (!root || !main.contains(root) || !pane.querySelector(dotMarker)) continue;
+        dotRoot = root;
+        lane = scroll;
+        // Clear only layers on the path to this transcript. A sidebar,
+        // popup or second chat in the same workspace owns its own background.
+        for (let el = lane; el && el !== main; el = el.parentElement) {
+          if (el.matches(".thread-pane, .messaging-root.messaging-embedded, .contents[data-right-panel-composer-overlay-content]") ||
+              (el.parentElement === main && el.classList.contains("electron:before:bg-surface"))) layers.add(el);
+        }
+        const backing = main.closest("[data-app-shell-page-surface]")?.querySelector(":scope > [data-app-shell-surface-backing]");
+        if (backing) layers.add(backing);
+        break;
+      }
+    }
+    for (const el of dotLayers) if (!layers.has(el)) el.removeAttribute("data-lv-dot");
+    for (const el of layers) setAttribute(el, "data-lv-dot", el === dotRoot ? "root" : "layer");
+    dotLayers = layers;
+    return lane;
+  };
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
     const homes = selectorNodes("home-route");
     addPart(desired, "home", homes);
     addPart(desired, "main", mains);
-    const threads = selectorNodes("thread-surface");
+    const dot = rl09Entry && syncDot(mains.length === 1 ? mains[0] : null);
+    const threads = dot ? [dot] : selectorNodes("thread-surface");
     addPart(desired, "thread", threads);
     // A known single pane saves two more searches through cached transcripts
     // in layout.mount. Ambiguous and home layouts still resolve by geometry.
@@ -1716,7 +1760,22 @@
       partNodes.add(node);
     }
   };
-  const refreshParts = () => {
+  // The three stock role selectors otherwise walk the same retained
+  // transcripts four times per flush. Share only this synchronous pass.
+  const scanRoles = () => {
+    const roles = { mains: [], dialogs: [], menu: false };
+    for (const node of document.querySelectorAll("[role]")) {
+      const role = node.getAttribute("role");
+      // CSS predicates also need the main landmarks on inactive pages.
+      if (role === "main") roles.mains.push(node);
+      if ((role === "dialog" || role === "menu") && !node.closest('[data-app-shell-active-page="false"]')) {
+        if (role === "dialog") roles.dialogs.push(node);
+        else roles.menu = true;
+      }
+    }
+    return roles;
+  };
+  const refreshParts = (roles) => {
     metrics.partPasses += 1;
     const desired = new Map();
     const mains = resolvedMainNodes();
@@ -1730,7 +1789,7 @@
     const composerNodes = resolvedComposerNodes(mains[0], root);
     addPart(desired, "composer", composerNodes);
     addPart(desired, "composer-toolbar", resolvedToolbarNodes(composerNodes, root));
-    addPart(desired, "dialog", selectorNodes("overlay-dialog"));
+    addPart(desired, "dialog", roles?.dialogs ?? selectorNodes("overlay-dialog"));
     const homeHero = selectorNodes("game-source")[0] ??
       selectorNodes("home-icon")[0]?.parentElement;
     addPart(desired, "home-hero", homeHero ? [homeHero] : []);
@@ -1741,7 +1800,7 @@
   };
 
   const predicateNodes = CSS_PREDICATES.map(() => new Set());
-  const refreshPredicates = () => {
+  const refreshPredicates = (roles) => {
     if (!CSS_PREDICATES.length) return;
     const startedAt = now();
     metrics.predicatePasses += 1;
@@ -1750,7 +1809,8 @@
       // every element repeats subtree searches, even when the landmark is absent.
       const candidates = new Set();
       for (const branch of branches) {
-        for (const leaf of document.querySelectorAll(branch.selector)) {
+        const leaves = roles && branch.selector === '[role="main"]' ? roles.mains : document.querySelectorAll(branch.selector);
+        for (const leaf of leaves) {
           if (branch.relation === "sibling" || branch.relation === "adjacent") {
             for (let ancestor = leaf; ancestor; ancestor = ancestor.parentElement) {
               for (let sibling = ancestor.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
@@ -1807,9 +1867,9 @@
     return tokens.some((token) => token !== "config" && active.has(token));
   };
 
-  const detectScope = () => {
-    const overlay = selectorHit("overlay-menu") || selectorHit("overlay-dialog") ||
-      selectorHit("overlay-popper");
+  const detectScope = (roles) => {
+    const overlay = (roles ? roles.menu || roles.dialogs.length > 0 :
+      selectorHit("overlay-menu") || selectorHit("overlay-dialog")) || selectorHit("overlay-popper");
     let baseState = "thread";
     if (selectorHit("settings-panel") || selectorHit("appearance-radio") ||
       stableTestidHit("theme-preview")) baseState = "settings";
@@ -1831,9 +1891,9 @@
     };
   };
 
-  const refreshScope = () => {
+  const refreshScope = (roles) => {
     metrics.routePasses += 1;
-    const scope = detectScope();
+    const scope = detectScope(roles);
     const state = window[STATE_KEY];
     if (state?.installToken === installToken) state.scope = scope;
     return scope;
@@ -1886,15 +1946,17 @@
       if (!partPass) leafLayout?.syncAppearance();
     }
     refreshMotion();
+    const roles = rl09Entry && scopePass && partPass && !Object.keys(COMPAT_PROFILE_OVERRIDES || {}).length
+      ? scanRoles() : null;
     if (partPass) {
       const restoring = deferredParts;
       deferredParts = false;
       if (restoring) syncViewerBoundaries();
-      const thread = refreshParts();
-      refreshPredicates();
+      const thread = refreshParts(roles);
+      refreshPredicates(roles);
       leafLayout?.mount(thread, { restoring });
     }
-    if (scopePass) refreshScope();
+    if (scopePass) refreshScope(roles);
   };
 
   const cleanup = () => {
@@ -1914,6 +1976,7 @@
         root.style.removeProperty(property);
       }
     }
+    syncDot(null);
     removeParts();
     for (const node of inactiveViewers) node.removeAttribute("data-lv-inactive-viewer");
     inactiveViewers.clear();
@@ -2002,18 +2065,20 @@
     // SPA route changes are observable as DOM mutations even when Chromium's
     // Navigation API emits no event. Keep verification scope and public parts
     // derived from the same post-mutation tree.
-    const predicateClass = /main-surface|MainContentSurface|thread-scroll-container|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    const predicateClass = /codex-dialog|main-surface|MainContentSurface|thread-scroll-container|messaging-root|messaging-embedded|messages-scroll|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
     // A cached page can become visible without inserting even one DOM node.
     // Align the shared print before the first paint of the new page.
     // Keep normal message and toolbar edits on the existing delayed path.
-    const leafSurface = ["shell-main", "thread-surface"].map(key => selectorByKey.get(key)?.selector).filter(Boolean).join(",");
+    const leafSurface = [selectorByKey.get("shell-main")?.selector, selectorByKey.get("thread-surface")?.selector,
+      ".messaging-root.messaging-embedded", dotScroll, "[data-dot-composer]"].filter(Boolean).join(",");
     const changedPage = (record) => {
       if (record.type === "attributes") {
         if (record.attributeName === "class") {
           return record.target.matches(leafSurface) && record.oldValue !== record.target.getAttribute("class");
         }
         return (record.attributeName === "data-app-shell-active-page" ||
-          record.attributeName === "data-app-shell-main-surface") &&
+          record.attributeName === "data-app-shell-main-surface" ||
+          record.attributeName === "data-dot-composer") &&
           record.oldValue !== record.target.getAttribute(record.attributeName);
       }
       for (const node of record.addedNodes) {
@@ -2022,17 +2087,26 @@
       }
       return false;
     };
-    // A bare inline text run inside a message cannot introduce a shell,
-    // toolbar or predicate landmark. Keep attributed and nested nodes on the
-    // structural path, including compatibility selectors supplied by a host.
+    // Skip plain inline text and code tokens only under the stock contract.
+    // Nested nodes and host-supplied compatibility selectors still reconcile.
     const inlineText = /^(SPAN|EM|STRONG|B|I|BR|WBR)$/;
     const plainMessages = leafLayout && !Object.keys(COMPAT_PROFILE_OVERRIDES || {}).length;
     const structuralChange = (record) => {
-      let inMessage;
+      let inMessage, inCode;
       for (const list of [record.addedNodes, record.removedNodes]) {
         for (const node of list) {
           if (node.nodeType !== 1) continue;
-          if (!plainMessages || node.firstElementChild || node.attributes.length || !inlineText.test(node.tagName)) return true;
+          if (!plainMessages || node.firstElementChild || !inlineText.test(node.tagName)) return true;
+          if (node.attributes.length) {
+            // Highlighting writes leaf spans in bursts. A real toolbar,
+            // message, dialog or page marker must still reach reconciliation.
+            if (node.tagName !== "SPAN" || !node.classList.length ||
+                predicateClass.test(node.className) || /ComposerLayout|_footer_|composer-surface-chrome/.test(node.className) ||
+                node.attributes.length !== (node.hasAttribute("style") ? 2 : 1)) return true;
+            inCode ??= !!record.target.closest?.("pre code, .monaco-editor, .cm-editor, .xterm");
+            if (!inCode) return true;
+            continue;
+          }
           inMessage ??= !!record.target.closest?.('[data-ds-part="message"]');
           if (!inMessage) return true;
         }
@@ -2042,6 +2116,11 @@
     partObserver = new MutationObserver((records) => {
       const changed = records.some((record) => {
         if (record.type !== "attributes") return !leafLayout || structuralChange(record);
+        if (record.attributeName === "hidden") {
+          return record.target.classList.contains("messages-scroll") ||
+            !!record.target.getElementsByClassName("messages-scroll").length;
+        }
+        if (record.attributeName === "data-role" && !record.target.classList.contains("messages-scroll")) return false;
         const current = record.target.getAttribute(record.attributeName);
         if (record.oldValue === current) return false;
         if (record.attributeName !== "class") return true;
@@ -2164,14 +2243,17 @@
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
         "data-app-shell-active-page", "data-codex-composer-root", "type",
-        "data-mention-list-scroll-area",
+        "data-mention-list-scroll-area", "data-dot-composer", "data-dot-message", "data-dot-header-controls",
+        "hidden", "data-role", "data-floating", "data-codex-inactive-chat-pane", "data-floating-chat-surface",
+        "data-viewer-placement", "data-dot-sidebar", "data-dot-entity-sidebar", "data-right-panel-composer-overlay-content",
       ],
     });
   };
   observeAttributes(document.documentElement);
   const observeBody = () => {
     observeAttributes(document.body);
-    observePartTree(document.body);
+    // Some desktop portals are direct children of html, next to body.
+    observePartTree(leafLayout ? document.documentElement : document.body);
   };
   if (document.body) observeBody();
   else if (typeof document.addEventListener === "function") {

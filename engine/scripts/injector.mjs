@@ -1675,7 +1675,10 @@ export async function verifySession(
       composer: box(firstVisible(${selectorLiterals.composer})),
       shell: box(firstVisible(${selectorLiterals.shell})),
       sidebar: box(firstVisible(${selectorLiterals.sidebar})),
-      thread: box(firstVisible(${selectorLiterals.thread})),
+      // Only the installed renderer can confirm an embedded Dot pane.
+      // Keep the pre-install workspace eligibility probe independent.
+      thread: box(firstVisible(${selectorLiterals.thread}) ??
+        firstVisible('main[data-ds-part="main"] [data-lv-dot="root"] .messages-scroll[data-ds-part="thread"]')),
       header: box(firstVisible(${selectorLiterals.header})),
       genericMain: box(firstVisible('[data-ds-part="main"], [data-ds-part="home"]')),
       genericInput: box(firstVisible('[data-ds-part="composer"]')),
