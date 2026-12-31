@@ -19,31 +19,65 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   // The host keeps a hidden loading marker through history fetch and the
   // virtual list's first measurement. Never change its visibility, scroll
   // position or accessible status. Draw only in our own non-interactive UI.
-  let openingArea=null,openingSize=null;
+  let openingArea=null,openingSize=null,requestTimer=0,currentPage=null,outgoing=null;
   const status=document.createElement('div');
   status.className='thread-opening';
   status.setAttribute('aria-hidden','true');
   status.textContent='正在打开会话';
   function clearOpening(){
+    clearTimeout(requestTimer);requestTimer=0;
     openingSize?.disconnect();
-    openingSize=openingArea=null;
+    openingSize=openingArea=outgoing=null;
     status.remove();
+    status.removeAttribute('data-request');
   }
-  function opening(area){
-    if(area===openingArea)return;
+  function requestOpening(){
+    // The destination can be empty for several frames before it publishes a
+    // loading marker. Use the last measured seam, never force layout here.
     clearOpening();
-    if(!area||!enabled(false))return;
+    const width=parseFloat(track.style.width);
+    if(!(width>=220))return;
+    // The sidebar can update well before the destination. Remember one
+    // live element, never its contents, so a scan of the outgoing page
+    // cannot consume the request. Reusing a scroller with new rows works too.
+    outgoing=currentPage?.querySelector(message);
+    status.style.left=Math.round(parseFloat(track.style.left)+width/2)+'px';
+    status.style.top=(parseFloat(track.style.top)+28)+'px';
+    status.setAttribute('data-request','');
+    track.after(status);
+    requestTimer=setTimeout(()=>{fromRow=false;clearOpening()},arrivalLimit);
+  }
+  function opening(area,ready,emptyPage){
+    currentPage=emptyPage;
+    if(!area&&requestTimer&&outgoing&&currentPage?.contains(outgoing))return true;
+    outgoing=null;
+    // An empty, newly active local page is already a safe boundary even if
+    // the native loading marker has not mounted yet. Keep the request cap.
+    const provisional=!!(!area&&requestTimer&&!ready());
+    if(provisional){
+      if(!emptyPage||emptyPage===openingArea)return true;
+      area=emptyPage;
+    }
+    if(!requestTimer&&area===openingArea)return;
+    if(!area||!enabled(false)){clearOpening();return}
+    // Transfer the same indicator to the confirmed loading region. A
+    // scroller can subsequently replace the enclosing shell before paint.
+    if(!provisional){clearTimeout(requestTimer);requestTimer=0}
+    openingSize?.disconnect();
     openingArea=area;
     openingSize=new ResizeObserver(()=>{
       if(openingArea!==area)return;
       if(!area.isConnected||!enabled(false)){clearOpening();return}
       const {left,top,width,height}=area.getBoundingClientRect();
       if(width<220||height<188){status.remove();return}
+      status.removeAttribute('data-request');
+      status.style.setProperty('--opening-width',Math.min(340,Math.round(width*.68))+'px');
       status.style.left=Math.round(left+width/2)+'px';
       status.style.top=Math.round(top+Math.min(height*.34,260))+'px';
       if(!status.isConnected)track.after(status);
     });
     openingSize.observe(area);
+    return provisional;
   }
   function stopSweep(){
     clearOpening();
@@ -75,26 +109,30 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     ],{duration:510,easing:'cubic-bezier(.21,.17,.4,1)'});
   }
   const threadRow='[data-app-action-sidebar-thread-row]';
-  watch(window,'click',e=>{
-    if(!e.isTrusted||!enabled(false))return;
-    const waiting=fromRow;
-    fromRow=false;
-    if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  function activate(e){
+    if(!e.isTrusted||!enabled(false)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     const row=e.target?.closest?.(threadRow);
-    if(!row||row.getAttribute('data-app-action-sidebar-thread-active')==='true'||
+    if(!row||row.matches('[data-app-action-sidebar-thread-active="true"],[aria-disabled="true"],:disabled')||
        e.target.closest('button,a,input,select,textarea,[role="button"],[contenteditable="true"],'+threadRow)!==row)return;
+    const waiting=fromRow;
     clearBody();
     // Multiple row clicks may arrive before the shell publishes a single
     // page. Do not treat that late activation as the first ordinary switch.
     rapidClick=waiting||performance.now()-last<burstGap;
-    fromRow=true;sweepLine();
-  },true);
+    fromRow=true;sweepLine();requestOpening();
+  }
+  watch(window,'click',e=>{if(e.button===0)activate(e)},true);
   // Once the user is working in the new page, give selection and input
   // the final text color immediately. Do not wait for another frame.
   function interacting(e){
-    if(e.isTrusted&&(pending||fades.size))clearBody();
+    if(!e.isTrusted)return;
+    if(requestTimer)clearOpening();
+    if(pending||fades.size)clearBody();
   }
-  watch(window,'keydown',e=>{fromRow=false;interacting(e)},true);
+  watch(window,'keydown',e=>{
+    fromRow=false;interacting(e);
+    if(!e.repeat&&!e.isComposing&&(e.key==='Enter'||e.key===' '))activate(e);
+  },true);
   watch(window,'pointerdown',interacting,true);
   watch(window,'wheel',interacting,true);
   watch(window,'blur',stopSweep);
@@ -196,5 +234,6 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // promoting text blocks to composited layers on the first switch.
     for(const [block,color] of blocks)fade(block,color);
   }
-  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow};
+  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow,
+    selecting:()=>!!requestTimer&&!openingArea};
 }
