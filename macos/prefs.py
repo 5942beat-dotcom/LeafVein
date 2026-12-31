@@ -16,9 +16,15 @@ file = home / "Library/Application Support/LeafVeinMacPreview/managed.json"
 
 
 def write(path, text):
-    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as tmp:
-        tmp.write(text)
-    os.replace(tmp.name, path)
+    tmp = tempfile.NamedTemporaryFile(
+        dir=path.parent, mode="w", encoding="utf-8", delete=False
+    )
+    try:
+        with tmp:
+            tmp.write(text)
+        os.replace(tmp.name, path)
+    finally:
+        pathlib.Path(tmp.name).unlink(missing_ok=True)
 
 
 def apply(key):
@@ -47,14 +53,18 @@ def apply(key):
     if not match:
         return False
     content = match.group()
-    value = field + " = " + json.dumps(new) + "\n" if new is not None else ""
+    # TOML strings cannot use JSON surrogate-pair escapes for non-BMP fonts.
+    value = ""
+    if new is not None:
+        value = field + " = " + json.dumps(new, ensure_ascii=False) + "\n"
     content = re.sub("(?m)^" + field + r"\s*=[^\n]*\n?", "", content)
     content = content.replace(header + "\n", header + "\n" + value, 1)
     s = s[: match.start()] + content + s[match.end() :]
     d = tomllib.loads(s).get("desktop", {})
     for part in section.split(".") if section else []:
         d = d.get(part, {})
-    assert d.get(field) == new
+    if d.get(field) != new:
+        sys.exit(2)
     return True
 
 
@@ -87,12 +97,13 @@ else:
     assert sys.argv[1] in ("dark", "light", "restore")
     target = dict(appearanceTheme=None if sys.argv[1] == "restore" else sys.argv[1])
 file.parent.mkdir(exist_ok=True, parents=True)
-managed = json.loads(file.read_text()) if file.exists() else {}
+managed = json.loads(file.read_text(encoding="utf-8")) if file.exists() else {}
 if sys.argv[1] == "all" and not managed:
     sys.exit(0)
-s = before = f.read_text()
+s = before = f.read_text(encoding="utf-8")
 ok = all([apply(k) for k in target])
-assert f.read_text() == before
+if f.is_symlink() or f.read_text(encoding="utf-8") != before:
+    sys.exit(2)
 if not ok and sys.argv[1] == "font":
     sys.exit(2)
 if s != before:

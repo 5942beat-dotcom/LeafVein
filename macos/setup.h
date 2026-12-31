@@ -1,4 +1,4 @@
-// First-run setup for the unofficial macOS port. No administrator privileges.
+// First-run setup for the standalone macOS preview. No administrator privileges.
 static int prompt(NSString *title, NSString *body, NSArray *buttons) {
   NSAlert *a = [NSAlert new];
   a.messageText = title;
@@ -55,7 +55,7 @@ static BOOL prepare(void) {
     if ([FM fileExistsAtPath:path(n)])
       continue;
     NSInteger choice = prompt(
-        @"LeafVein Mac · 非官方预览版",
+        @"LeafVein Mac · 独立预览版",
         @"仅适用于 Apple 芯片、macOS 14 或更新版本和集成 Codex 的 ChatGPT.app。\n\n首次运行需从作者的 "
         @"v0.4.3 三语 ZIP 导入资源。在线方式会从 GitHub 下载约 232 MiB，SHA-256 "
         @"校验后仅提取所需资源，不运行 Windows 程序。请先确认你有权使用相关素材。",
@@ -102,7 +102,7 @@ static BOOL prepare(void) {
                @"吗？应用前会保存原主题。也可稍后在菜单栏叶子中选择。",
                @[ @"仅启动浮层", @"应用配色并启动" ]) == 1 &&
         !execute(@"theme", @[ @"apply" ]))
-      prompt(@"配色未应用", @"请确认已运行 ChatGPT 的 Codex 且配置格式兼容。浮层可以单独使用。",
+      prompt(@"配色未应用", @"请检查配置格式与原主题备份。遇到内联配色或旧版空备份时会停止写入，浮层可以单独使用。",
              @[ @"继续" ]);
     break;
   }

@@ -1,8 +1,15 @@
-# LeafVein Mac · 0.4.3 Preview 2（非官方移植）
+# LeafVein Mac · 独立预览版
 
-这是面向 Apple 芯片 Mac 的独立辅助应用，基于 [LeafVein v0.4.3](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.3)。仅供免费使用与测试。无上游作者、OpenAI 或游戏权利人背书。保留 ChatGPT.app 的原始签名，不修改内部文件，不开放调试端口。
+主仓收录了 [MYGO（Holo325）的 Mac 移植](https://github.com/5942beat-dotcom/LeafVein/pull/9)，基于 0.4.3 Preview 2 独立维护。资源仍取自 [LeafVein v0.4.3](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.4.3) 三语版。当前修订待 Apple Silicon 构建和实机验收，预览包将单独发布，与 Windows 稳定版分开。
 
-## Preview 2 更新
+本应用仅供免费使用与测试。未获 OpenAI 或游戏权利人背书。保留 ChatGPT.app 的原始签名，不修改内部文件，不开放调试端口。
+
+## 主仓修订
+
+- 应用前先验证配置和待写入内容。遇到不支持的配色写法或旧版空备份时停止写入，可继续单独使用浮层。
+- 首次备份记录原有明暗配色，也能明确记下原来没有配色。再次应用会保留首份备份。恢复前先检查备份，避免因备份损坏先改动受管理的字号。
+
+## 原移植 Preview 2 更新
 
 - 修复了任务结束记录延迟写入时偶发的漏报。助手按文件新增内容识别事件，等一行写完后再处理，并过滤重复通知与子会话。
 - 完成和审批语音由独立的 macOS 播放器排队播放。切换窗口、隐藏浮层或关闭布局编辑器不会截断这两类语音。首次导入或升级时，系统自带的 `afconvert` 会在本机生成 48 kHz 双声道 WAV，开头预留 650 毫秒。转换不可用时直接播放 MP3。无需安装 FFmpeg。
@@ -16,7 +23,7 @@
 | --- | --- |
 | 处理器 | Apple Silicon，M1 或更新的 M 系列，arm64。没有 Intel 版本 |
 | 最低系统 | macOS 14.0 Sonoma。编译目标及 Info.plist 均设为 14.0。macOS 13 及更早版本不支持 |
-| 运行验证 | Apple Silicon，macOS 27.3.1（26C91），ChatGPT.app 26.1218.102019，Python 3.14。仅这一组环境完成实机验证 |
+| 原移植验证记录 | 作者报告 Preview 2 在 Apple Silicon、macOS 27.3.1（26C91）、ChatGPT.app 26.1218.102019、Python 3.14 上运行过。主仓修订需重新验证 |
 | 其他版本 | macOS 14、15、26 和其他 27.x 版本仅列为目标环境，尚未逐版实测。未来版本兼容性待验证 |
 | 客户端 | 已在「应用程序」中安装带 Codex 的 ChatGPT.app，标识符为 com.openai.codex。仅安装 CLI 或网页端无法显示浮层 |
 | 依赖 | [Python 3.11 或更新的 3.x](https://www.python.org/downloads/macos/)，推荐 python.org 标准安装或 Homebrew 的 python3。使用标准库，不需要 pip 包。安装时建议预留 600 MiB |
@@ -26,7 +33,7 @@
 
 ## 安装与试用
 
-1. 解压 Mac 预览版 ZIP，核对发布页的 SHA-256。将 **LeafVein Mac.app** 拖到「应用程序」或自己的 Applications 文件夹。请先退出其他叶脉辅助程序，避免重复覆盖。
+1. 主仓预览包发布后，先核对发布页的 SHA-256，再解压 Mac 预览版 ZIP。将 **LeafVein Mac.app** 拖到「应用程序」或自己的 Applications 文件夹。请先退出其他叶脉辅助程序，避免重复覆盖。
 2. 打开应用。首次运行可选择作者发布的 **LeafVein-0.4.3-Voice-win-x64.zip** 或选择从 GitHub 下载（约 232 MiB）。请先确认有权使用相关素材。不要解压选入的原包。Mac 版仅在本机提取指定静态资源、短片、语音和工坊代码，不运行 Windows 安装程序。原包 SHA-256 必须为 `addc43d6a52f0f95c0546ea90aef4c0630cb50cefe42a08a580de381c08b48a5`。
 3. 选择「仅启动浮层」或「应用配色并启动」。可随时从菜单栏叶子进入外观操作。应用配色会备份并替换默认 Codex 配置中的两组外观。遇到非标准格式时请保留浮层模式。
 4. 右下角 ∞ → 提醒开屏，可选 6 秒、14 秒、双环或关闭。默认 6 秒日配、声音关闭。选择播放声音后点预览，按 M 切换本次静音，Esc 跳过。中、日、英三语与八组休息邀约均来自本机导入的作者资源。
@@ -42,6 +49,10 @@
 
 ## 还原与卸载
 
+配色功能支持单独成表的 `[desktop.appearanceLightChromeTheme]`、`[desktop.appearanceDarkChromeTheme]` 及其子表。内联配色请继续使用浮层模式。若自行改为标准表，请先备份原文件，确认配色、字体与其他配置均未改变，再重试。
+
+配色备份为 `~/Library/Application Support/LeafVeinMacPreview/original.json`。旧版的非空配色备份经校验后仍可使用。若旧备份只有 `[]`，既可能是原来没有配色，也可能是上次写入失败。旧备份若只记下一组配色，当前其他配色又无法确认为预览版所写，也可能是旧版漏记。两种情况下应用均会暂停配色操作。请一并保留配置和备份，与自己保存的原件比对。只有确认当前配色就是原配色时，才可退出应用，将旧备份另存至其他位置后重试。无法确认时请保留文件并继续单独使用浮层。
+
 先在叶子菜单选择「恢复 Codex 外观」，确认原有配色已恢复，再退出程序并移除应用。该操作覆盖应用配色后另行改动的两组主题。未修改的其他配置会保留。应用仅处理默认的 `~/.codex/config.toml`，不适用于符号链接或自定义 CODEX_HOME。如果创建过桌面快捷方式，先在工作区移除。
 
 导入资源、用户 PNG 和外观备份位于 `~/Library/Application Support/LeafVeinMacPreview`。确认已还原且无需保留图片和备份后，可将该专用文件夹移至废纸篓。设置域为 `local.leafvein.macpreview`。
@@ -55,9 +66,10 @@ bash macos/build.sh
 codesign --verify --strict --verbose "macos/build/LeafVein Mac.app"
 ```
 
-输出位于 `macos/build/LeafVein Mac.app`。已有构建时可指定新的绝对路径作为第一个参数。脚本不会下载资源或改变 Codex 配置。可运行以下两组测试。第一组使用临时会话验证延迟、分段写入、去重、子会话过滤和开关行为。第二组需要原版三语 ZIP，在临时目录验证导入、升级、音频转换和配置还原。
+输出位于 `macos/build/LeafVein Mac.app`。已有构建时可指定新的绝对路径作为第一个参数。脚本不会下载资源或改变 Codex 配置。可运行以下三组测试。第一组在独立目录验证配色重试、恢复、写入失败和并发修改。第二组使用合成会话验证延迟、分段写入、去重、子会话过滤和开关行为。第三组需要原版三语 ZIP，在临时目录验证导入、升级、音频转换和配置还原。WAV 转换检查只在 macOS 上执行。
 
 ```sh
+python3 -IB macos/test_theme.py -v
 python3 -IB macos/test_notifications.py -v
 python3 -IB macos/test_setup.py /path/to/LeafVein-0.4.3-Voice-win-x64.zip
 ```

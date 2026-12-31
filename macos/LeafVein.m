@@ -358,18 +358,24 @@ static LVPanel *panel(BOOL click) {
                    : @"将备份原配色并更新 ~/.codex/config.toml 的外观字段。",
                @[ @"取消", @"继续" ]) != 1)
       return;
-    BOOL ok = YES;
-    if (restore) {
+    // Serialize with pending font writes. Validate the original palette before
+    // changing any managed preferences or disabling appearance sync.
+    __block BOOL ok = NO;
+    dispatch_sync(writes, ^{
+      if (restore && (!execute(@"theme", @[ @"restore", @"--test" ]) ||
+                      !execute(@"prefs", @[ @"all" ])))
+        return;
+      ok = execute(@"theme", @[ restore ? @"restore" : @"apply" ]);
+    });
+    if (ok && restore) {
       NSMutableDictionary *settings = [cfg mutableCopy] ?: [NSMutableDictionary new];
       settings[@"sync"] = @NO;
       [D setObject:settings forKey:@"mac043"];
       [self js:@"p.sync=false;lastSync='';render()"];
-      ok = execute(@"prefs", @[ @"all" ]);
     }
-    ok = execute(@"theme", @[ restore ? @"restore" : @"apply" ]) && ok;
     prompt(ok ? @"外观已更新" : @"部分外观未更新",
            ok ? @"若客户端尚未刷新，请在任务结束后重开 ChatGPT。"
-              : @"请检查配置文件及原主题备份。已在客户端更改的字号或明暗偏好会保留。",
+              : @"请检查配置与原主题备份。遇到内联配色、旧版空备份或文件冲突时，请先保留原件并查阅恢复说明。",
            @[ @"好" ]);
     return;
   }

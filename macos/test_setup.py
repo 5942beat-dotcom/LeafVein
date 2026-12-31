@@ -7,15 +7,23 @@ import tempfile
 import tomllib
 import wave
 from pathlib import Path
+from unittest.mock import patch
+
+if not __debug__:
+    raise RuntimeError("Run without -O so smoke checks are enabled")
 
 base = Path(__file__).resolve().parent
-with tempfile.TemporaryDirectory() as home:
+with tempfile.TemporaryDirectory() as home, patch.dict(
+    os.environ, HOME=home, USERPROFILE=home, CODEX_HOME=str(Path(home) / ".codex")
+):
     root = Path(home)
+    if Path.home().resolve() != root.resolve():
+        raise RuntimeError("Could not isolate the test home")
 
     def run(script, *args, success=True):
         r = subprocess.run(
             [sys.executable, "-I", "-B", base / (script + ".py"), *args],
-            env=dict(os.environ, HOME=home),
+            cwd=root,
             capture_output=True,
         )
         if (r.returncode == 0) != success:
@@ -54,11 +62,25 @@ with tempfile.TemporaryDirectory() as home:
     assert (data / "READY").is_file()
     path = root / ".codex/config.toml"
     path.parent.mkdir()
-    original = '[desktop]\nsansFontSize = 15\n[desktop.appearanceLightChromeTheme]\nsurface = "#abcabc"\n[unrelated]\nlevel = 2\n'
-    path.write_text(original)
+    original = (
+        '[desktop]\nsansFontSize = 15\n'
+        '[desktop.appearanceLightChromeTheme]\nsurface = "#abcabc"\n'
+        '[desktop.appearanceDarkChromeTheme.fonts]\nui = "原有字体 🍃"\n'
+        '[unrelated]\nlevel = 2\n'
+    )
+    inline = original.replace(
+        '[desktop.appearanceLightChromeTheme]\nsurface = "#abcabc"',
+        'appearanceLightChromeTheme = { surface = "#abcabc" }',
+    )
+    assert tomllib.loads(inline) == tomllib.loads(original)
+    path.write_text(inline, encoding="utf-8")
+    run("theme", "apply", success=False)
+    assert path.read_text(encoding="utf-8") == inline
+    assert not (data.parent / "original.json").exists()
+    path.write_text(original, encoding="utf-8")
 
     def read():
-        return tomllib.loads(path.read_text())
+        return tomllib.loads(path.read_text(encoding="utf-8"))
 
     run("theme", "apply")
     assert (
@@ -66,11 +88,15 @@ with tempfile.TemporaryDirectory() as home:
     )
     run("theme", "apply")
     run("prefs", "font", "14", "12", "PingFang SC", "Menlo")
+    assert read()["desktop"]["appearanceDarkChromeTheme"]["fonts"]["ui"] == '"PingFang SC"'
     run("prefs", "dark")
+    assert read()["desktop"]["appearanceTheme"] == "dark"
+    run("theme", "restore", "--test")
     assert read()["desktop"]["appearanceTheme"] == "dark"
     run("prefs", "all")
     run("theme", "restore")
     assert read() == tomllib.loads(original)
     print(
-        "PASS: bad ZIP rejected, offline import, 6 movies, 35 audio clips, theme and settings round trip"
+        "PASS: bad ZIP rejected, offline import, 6 movies, 35 audio clips, "
+        "failed inline apply, retry, Unicode font and settings round trip"
     )
