@@ -40,7 +40,7 @@ function Remove-RelayFixture([string]$Box,[string]$Marker,[string]$Identity,[swi
     "$Marker.exe",'Probe.exe','processes.cs','fixture.pid','done','window.id','runtime\node.exe',
     'engine\scripts\workspace-entry.mjs','engine\scripts\workspace-session.mjs','engine\scripts\workspace-control.mjs',
     'engine\scripts\workspace-pipe.mjs','engine\scripts\injector.mjs','LeafVein\workspace-v1\errors.log',
-    'LeafVein\workspace-v1\status.json','LeafVein\workspace-v1\request.json','status.case','exit.case',
+    'LeafVein\workspace-v1\status.json','LeafVein\workspace-v1\request.json','status.case','request.case','exit.case',
     'writable','denyLog','lateLog','activeLog','lateStatus','denyStatus','alias','noIdentity','limited','spawnFailure','login','unsaved'
   )
   if ($TrayClose) { $files+=@('trayClose','LeafVein.lnk','shown.id') }

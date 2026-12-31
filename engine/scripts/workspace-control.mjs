@@ -94,9 +94,19 @@ function createControl(owner,app,watcher,alias,relay) {
   async function readControl() {
     let value, info;
     try {
-      info=await lstat(request);
-      if (!info.isFile() || info.size>512) return current;
-      value=JSON.parse(await readFile(request,'utf8'));
+      // The host replaces request.json atomically. Never combine an old
+      // timestamp with a new tray request (or renew an expired request).
+      const entry=await lstat(request,{bigint:true});
+      if (!entry.isFile() || entry.size>512n) return current;
+      const file=await open(request,'r');
+      try {
+        info=await file.stat({bigint:true});
+        if (!info.isFile() || info.dev!==entry.dev || info.ino!==entry.ino || info.size>512n) return current;
+        const bytes=Buffer.alloc(513);
+        const {bytesRead}=await file.read(bytes,0,bytes.length,0);
+        if (bytesRead!==Number(info.size)) return current;
+        value=JSON.parse(bytes.toString('utf8',0,bytesRead));
+      } finally { await file.close(); }
     } catch (error) {
       // A temporarily unreadable request must not tear down a live child.
       if (['ENOENT','EBUSY','EACCES','EPERM','EIO','EMFILE','ENFILE'].includes(error.code) ||
@@ -110,7 +120,7 @@ function createControl(owner,app,watcher,alias,relay) {
       current.fromTray=true;
       // Leave time for the visibility check within the launcher's 11.5s wait.
       // A stalled watcher must not open the window minutes after a click.
-      revealUntil=info.mtimeMs+10000;
+      revealUntil=Number(info.mtimeMs)+10000;
     }
     return current;
   }
