@@ -1,5 +1,9 @@
 import test from 'node:test';
-import {promises as fs} from 'node:fs';
+import nodeFs,{promises as fs} from 'node:fs';
+import childProcess from 'node:child_process';
+import {EventEmitter} from 'node:events';
+import {syncBuiltinESMExports} from 'node:module';
+import {PassThrough,Readable} from 'node:stream';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -102,39 +106,181 @@ test('a speed-only page never starts a quota lookup, and can rejoin a fresh cach
  assert.equal(calls,1);
 });
 
-test('quota retries only a denied launch with an identical desktop CLI',async()=>{
+async function desktopFixture(t){
  const local=await fs.mkdtemp(path.join(os.tmpdir(),'leafvein-usage-'));
  const previous=process.env.LOCALAPPDATA;
- try{
-   process.env.LOCALAPPDATA=local;
-   const cli=path.join(local,'codex.exe');
-   const bin=path.join(local,'OpenAI','Codex','bin');
-   const copy=path.join(bin,'0123456789abcdef','codex.exe');
-   await fs.mkdir(path.dirname(copy),{recursive:true});
-   await fs.writeFile(cli,'verified');
-   await fs.writeFile(copy,'modified');
-   let calls=[],code='EPERM';
-   const query=async file=>{
-     calls.push(file);
-     if(file===cli)throw Object.assign(new Error('launch failed'),{code});
-     return usageSnapshot({rateLimits:{primary:five,secondary:week}},now);
-   };
-   await assert.rejects(readUsage(cli,undefined,query),{code:'EPERM'});
-   assert.deepEqual(calls,[cli]);
-   await fs.copyFile(cli,copy);
-   for(code of ['EPERM','EACCES']){
-     calls=[];
-     const result=await readUsage(cli,undefined,query);
-     assert.deepEqual(calls,[cli,copy]);
-     assert.equal(result.five.remaining,57);
-     assert.equal(result.week.remaining,18);
-   }
-   calls=[];code='ENOENT';
-   await assert.rejects(readUsage(cli,undefined,query),{code:'ENOENT'});
-   assert.deepEqual(calls,[cli]);
- }finally{
+ t.after(async()=>{
    if(previous===undefined)delete process.env.LOCALAPPDATA;
    else process.env.LOCALAPPDATA=previous;
    await fs.rm(local,{recursive:true,force:true});
+ });
+ process.env.LOCALAPPDATA=local;
+ const cli=path.join(local,'codex.exe');
+ const bin=path.join(local,'OpenAI','Codex','bin');
+ const copy=path.join(bin,'0123456789abcdef','codex.exe');
+ await fs.writeFile(cli,'verified');
+ return {cli,bin,copy};
+}
+
+function mockBuiltin(t,object,method,implementation=object[method]){
+ const {mock}=t.mock.method(object,method,implementation);
+ syncBuiltinESMExports();
+ t.after(()=>{mock.restore();syncBuiltinESMExports()});
+ return mock;
+}
+
+test('no directory or no same-size regular candidate preserves the denial without hashing',async t=>{
+ const {cli,bin,copy}=await desktopFixture(t);
+ const opened=mockBuiltin(t,nodeFs,'createReadStream');
+ const denied=Object.assign(new Error('launch failed'),{code:'EPERM'});
+ const calls=[];
+ const query=async file=>{calls.push(file);throw denied};
+ await assert.rejects(readUsage(cli,undefined,query),e=>e===denied);
+ await fs.mkdir(path.dirname(copy),{recursive:true});
+ await fs.writeFile(copy,'short');
+ await fs.mkdir(path.join(bin,'abcdef0123456789','codex.exe'),{recursive:true});
+ const invalid=path.join(bin,'not-a-version');
+ await fs.mkdir(invalid);
+ await fs.copyFile(cli,path.join(invalid,'codex.exe'));
+ await fs.symlink(invalid,path.join(bin,'aaaaaaaaaaaaaaaa'),process.platform==='win32'?'junction':'dir');
+ await assert.rejects(readUsage(cli,undefined,query),e=>e===denied);
+ assert.deepEqual(calls,[cli,cli]);
+ assert.equal(opened.callCount(),0);
+});
+
+test('multiple same-size mismatches hash the source only once and never start a copy',async t=>{
+ const {cli,bin,copy}=await desktopFixture(t);
+ for(const file of [copy,path.join(bin,'abcdef0123456789','codex.exe')]){
+   await fs.mkdir(path.dirname(file),{recursive:true});
+   await fs.writeFile(file,'modified');
+ }
+ const opened=mockBuiltin(t,nodeFs,'createReadStream');
+ const calls=[];
+ await assert.rejects(readUsage(cli,undefined,async file=>{
+   calls.push(file);
+   throw Object.assign(new Error('launch failed'),{code:'EACCES'});
+ }),{code:'EACCES'});
+ assert.deepEqual(calls,[cli]);
+ const reads=opened.calls;
+ assert.equal(reads.filter(call=>call.arguments[0]===cli).length,1);
+ assert.equal(reads.length,3);
+ assert.ok(reads.every(call=>call.result.bytesRead===8));
+});
+
+test('a copy replaced during verification cannot inherit the previous digest',async t=>{
+ const {cli,copy}=await desktopFixture(t);
+ await fs.mkdir(path.dirname(copy),{recursive:true});
+ await fs.copyFile(cli,copy);
+ await fs.writeFile(copy+'.new','modified');
+ const createStream=nodeFs.createReadStream;
+ mockBuiltin(t,nodeFs,'createReadStream',(file,options)=>{
+   if(file!==copy)return createStream(file,options);
+   // Model a replacement after the last read and before the launch decision.
+   const contents=nodeFs.readFileSync(copy);
+   nodeFs.renameSync(copy+'.new',copy);
+   return Readable.from(contents);
+ });
+ const calls=[];
+ await assert.rejects(readUsage(cli,undefined,async file=>{
+   calls.push(file);
+   throw Object.assign(new Error('launch failed'),{code:'EACCES'});
+ }),{code:'EACCES'});
+ assert.equal(await fs.readFile(copy,'utf8'),'modified');
+ assert.deepEqual(calls,[cli]);
+});
+
+test('quota retries only a denied launch with an identical desktop CLI',async t=>{
+ const {cli,copy}=await desktopFixture(t);
+ await fs.mkdir(path.dirname(copy),{recursive:true});
+ await fs.copyFile(cli,copy);
+ const opened=mockBuiltin(t,nodeFs,'createReadStream');
+ let calls=[],code;
+ const query=async file=>{
+   calls.push(file);
+   if(code&&file===cli)throw Object.assign(new Error('launch failed'),{code});
+   return usageSnapshot({rateLimits:{primary:five,secondary:week}},now);
+ };
+ assert.equal((await readUsage(cli,undefined,query)).week.remaining,18);
+ assert.deepEqual(calls,[cli]);
+ calls=[];code='ENOENT';
+ await assert.rejects(readUsage(cli,undefined,query),{code:'ENOENT'});
+ assert.deepEqual(calls,[cli]);
+ assert.equal(opened.callCount(),0);
+ for(code of ['EPERM','EACCES']){
+   calls=[];
+   const result=await readUsage(cli,undefined,query);
+   assert.deepEqual(calls,[cli,copy]);
+   assert.equal(result.five.remaining,57);
+   assert.equal(result.week.remaining,18);
+ }
+});
+
+test('a child error after a successful spawn never retries the query',async t=>{
+ const {cli,copy}=await desktopFixture(t);
+ await fs.mkdir(path.dirname(copy),{recursive:true});
+ await fs.copyFile(cli,copy);
+ let denyStart=false;
+ const calls=[];
+ mockBuiltin(t,childProcess,'spawn',file=>{
+   calls.push(file);
+   const child=Object.assign(new EventEmitter(),{
+     stdin:new PassThrough(),stdout:new PassThrough(),exitCode:null,
+     pid:denyStart&&file===cli?undefined:1234
+   });
+   queueMicrotask(()=>{
+     if(child.pid)child.emit('spawn');
+     child.emit('error',Object.assign(new Error('denied'),{code:'EPERM'}));
+     child.exitCode=1;
+     child.emit('close',1);
+   });
+   return child;
+ });
+ await assert.rejects(readUsage(cli));
+ assert.deepEqual(calls,[cli]);
+ calls.length=0;denyStart=true;
+ await assert.rejects(readUsage(cli));
+ assert.deepEqual(calls,[cli,copy]);
+});
+
+test('a second denial stops at two launches and publishes only an unavailable snapshot',async t=>{
+ const {cli,copy}=await desktopFixture(t);
+ await fs.mkdir(path.dirname(copy),{recursive:true});
+ await fs.copyFile(cli,copy);
+ const calls=[],paints=[];
+ const query=async file=>{
+   calls.push(file);
+   throw Object.assign(new Error('SECRET '+file),{code:'EPERM'});
+ };
+ const session={async evaluate(code){
+   if(code.includes('stamp()'))return {shown:true,at:0};
+   paints.push(code);
+ }};
+ await makeUsageMonitor(cli,(file,signal)=>readUsage(file,signal,query))(new Map([[1,session]]),now);
+ assert.deepEqual(calls,[cli,copy]);
+ assert.equal(paints.length,1);
+ assert.match(paints[0],/"status":"unavailable"/);
+ assert.doesNotMatch(paints[0],/SECRET|codex\.exe|EPERM/);
+});
+
+test('cancelling either digest stops before a second launch',async t=>{
+ const {cli,copy}=await desktopFixture(t);
+ await fs.mkdir(path.dirname(copy),{recursive:true});
+ await fs.truncate(cli,2*1024*1024);
+ await fs.copyFile(cli,copy);
+ const createStream=nodeFs.createReadStream;
+ let target,controller;
+ mockBuiltin(t,nodeFs,'createReadStream',(file,options)=>{
+   const stream=createStream(file,options);
+   if(file===target)stream.once('data',()=>controller.abort());
+   return stream;
+ });
+ for(target of [cli,copy]){
+   controller=new AbortController();
+   const calls=[];
+   await assert.rejects(readUsage(cli,controller.signal,async file=>{
+     calls.push(file);
+     throw Object.assign(new Error('launch failed'),{code:'EPERM'});
+   }),{name:'AbortError'});
+   assert.deepEqual(calls,[cli]);
  }
 });
