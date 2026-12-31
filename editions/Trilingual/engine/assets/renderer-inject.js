@@ -2021,21 +2021,37 @@
     return true;
   };
 
-  const scheduler = { timeout: null, root: false, scope: false, parts: false };
+  const scheduler = { timeout: null, root: false, scope: false, parts: false, pageUntil: 0 };
   const flushScheduledEnsure = () => {
     if (scheduler.timeout) clearTimeout(scheduler.timeout);
     scheduler.timeout = null;
+    scheduler.pageUntil = 0;
     const pending = { root: scheduler.root, scope: scheduler.scope, parts: scheduler.parts };
     scheduler.root = false;
     scheduler.scope = false;
     scheduler.parts = false;
+    if (leafLayout && pending.parts && document.hidden) {
+      deferredParts = true;
+      if (pending.root) ensure({ root: true });
+      return;
+    }
     ensure(pending);
   };
-  const scheduleEnsure = ({ root = false, scope = false, parts = false } = {}, delay = 64) => {
+  const navigationDelay = 180;
+  const scheduleEnsure = ({ root = false, scope = false, parts = false, page = false } = {}, delay = 64) => {
     scheduler.root ||= root;
     scheduler.scope ||= scope;
     scheduler.parts ||= parts;
-    if (scheduler.timeout) return;
+    // Page landmarks and reading styles have already been applied. During
+    // navigation bursts, coalesce the deeper scan until a pause or the
+    // existing navigation deadline. Never push back a pending root repair.
+    if (scheduler.timeout) {
+      if (!page || scheduler.root || !scheduler.pageUntil) return;
+      const left = scheduler.pageUntil - now();
+      if (left <= 0) return;
+      clearTimeout(scheduler.timeout);
+      delay = Math.min(left, delay);
+    } else scheduler.pageUntil = page ? now() + navigationDelay : 0;
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
   };
   if (typeof MutationObserver === "function") {
@@ -2091,6 +2107,7 @@
         return structuralClasses(record.oldValue) !== structuralClasses(current);
       });
       if (!changed) return;
+      let page = false;
       if (leafLayout && !window[DISABLED_KEY]) {
         // Keep notifications, timers and root recovery independent. A visible
         // unfocused window still needs its live layout; a hidden one can catch
@@ -2100,14 +2117,15 @@
           return;
         }
         syncViewerBoundaries();
-        if (records.some(changedPage)) {
+        page = records.some(changedPage);
+        if (page) {
           const started = now();
           // Leave toolbars, overlays and predicates to the coalesced pass even
           // with a custom font. No intermediate frame with native text metrics.
           leafLayout.mount(refreshVisiblePage(), { started });
         }
       }
-      scheduleEnsure({ scope: true, parts: true }, 80);
+      scheduleEnsure({ scope: true, parts: true, page }, 80);
     });
   }
 
@@ -2122,7 +2140,7 @@
     ? window.navigation : null;
   const navigationHandler = navigationApi ? () => {
     metrics.navigationEvents += 1;
-    scheduleEnsure({ scope: true, parts: true }, 180);
+    scheduleEnsure({ scope: true, parts: true }, navigationDelay);
   } : null;
 
   window[STATE_KEY] = {

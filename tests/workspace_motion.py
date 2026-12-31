@@ -146,6 +146,25 @@ def exercise(page, file, payload):
     assert page.evaluate("[enters.length,lights.length]") == before
     print("PASS hidden updates, silent restore, preserved focus, selection, draft and scroll position")
 
+    # A refresh queued before minimization must also respect visibility.
+    # Keep changing pages while the window is hidden, then restore once.
+    queued = page.evaluate("""async () => {
+      const count=state().metrics.partPasses;
+      select(0);await Promise.resolve();
+      if(lane(0).dataset.dsPart!=='thread')throw Error('late page');
+      visibility(true);select(1);
+      return count;
+    }""")
+    page.wait_for_timeout(240)
+    assert page.evaluate("state().metrics.partPasses") == queued
+    before = page.evaluate("[enters.length,lights.length]")
+    page.evaluate("async()=>{select(2);await Promise.resolve();visibility(false);await settle()}")
+    page.wait_for_timeout(195)
+    assert page.evaluate("state().metrics.partPasses") == queued + 1
+    assert page.evaluate("lane(2).dataset.dsPart==='thread' && !lane(0).hasAttribute('data-ds-part')")
+    assert page.evaluate("[enters.length,lights.length]") == before
+    print("PASS pending work at minimization waits for one visible reconciliation")
+
     # Occupy only the activation frame. The same pane is still eligible on a
     # subsequent fast visit. No stored thread ID or transcript-size rule.
     page.evaluate("""async () => {
