@@ -10,6 +10,11 @@ import {setTimeout as sleep} from 'node:timers/promises';
 const [base,out,modules,comparison]=process.argv.slice(2);
 const {chromium}=createRequire(import.meta.url)(modules||'playwright');
 const engine=path.join(base,'engine');
+const manifest=await fs.readFile(path.join(base,'LeafVein.build.json'),'utf8').catch(error=>{
+  if(error.code!=='ENOENT')throw error;
+  return '{}';
+});
+const effects=JSON.parse(manifest.replace(/^\uFEFF/,'')).edition==='effects';
 const load=name=>import(pathToFileURL(path.join(engine,'scripts',name+'.mjs')));
 const {loadArrival}=await load('print');
 const {transferVideoToSession}=await load('injector');
@@ -23,6 +28,8 @@ const save=async()=>fs.writeFile(path.join(out,'report.json'),JSON.stringify(sui
 const appLocation={protocol:'app:',host:'-',pathname:'/index.html',search:''};
 
 async function run(name,mode,voice,{sound=false,delay=false,late=false,stop=false,mute=false,shots=false}={}){
+  // The effects package only ships unsuffixed clips.
+  if(effects)voice='ja';
   const c=await browser.newContext({offline:true,viewport:{width:920,height:620},reducedMotion:'no-preference'});
   const p=await c.newPage();
   const errors=[];
@@ -80,10 +87,19 @@ async function run(name,mode,voice,{sound=false,delay=false,late=false,stop=fals
     }.toString()+')()');
     const mediaPath=path.join(base,'cinema',ticket.mode+'.mp4');
     const mediaSize=(await fs.stat(mediaPath)).size;
+    const releaseAt=late?6960:delay?3450:0;
+    const holdFrom=mediaSize*(late ? .93 : .37);
+    let gate,released;
     const session={evaluate:async expr=>{
-      // Hold the second half of an actual two-chunk pipelined transfer.
-      if((delay||late)&&expr.includes('?.appendMedia(')&&Number(expr.slice(expr.lastIndexOf(',')+1).split(')')[0])>=mediaSize*(late ? .93 : .37)){
-        await wait(late?'performance.now()-started>=6960':'performance.now()-started>=3450');
+      // Both in-flight chunks wait on one barrier. Polling CDP once per subsequent
+      // chunk would slow the transfer itself and can even reverse delivery order.
+      if(releaseAt&&expr.includes('?.appendMedia(')&&Number(expr.slice(expr.lastIndexOf(',')+1).split(')')[0])>=holdFrom){
+        gate??=wait('performance.now()-started>='+releaseAt).then(()=>{released=performance.now()});
+        await gate;
+      }
+      if(releaseAt&&expr.includes('?.commitMedia(')){
+        assert.ok(released!=null,'transfer did not reach the delayed range');
+        report.afterReleaseToCommitMs=Math.round(performance.now()-released);
       }
       return read(expr);
     }};
@@ -134,7 +150,11 @@ async function run(name,mode,voice,{sound=false,delay=false,late=false,stop=fals
         assert.ok(data.closed&&data.closed.at>=2780&&start.at-data.closed.at>=130,JSON.stringify({closed:data.closed,start}));
         assert.equal(parseFloat(data.sweep),-100);
         assert.ok(start.state>=2&&start.value===100&&start.remaining===0&&start.ms===0);
-        assert.ok(start.at>=2940&&data.visible.at<(late?9550:delay?5300:4400));
+        const limit=late?9550:delay?5300:4400;
+        assert.ok(start.at>=2940&&data.visible.at<limit,JSON.stringify({
+          requested:start.at,visible:data.visible.at,limit,ready:data.ready.at,closed:data.closed.at,
+          afterReleaseToCommitMs:report.afterReleaseToCommitMs
+        }));
         assert.ok(data.ready.at<start.at);
         if(!delay&&!late)assert.ok(data.ready.at<2600);
         assert.ok(data.frames.every(f=>Math.abs((100-f.remaining)-f.value)<1.01));
