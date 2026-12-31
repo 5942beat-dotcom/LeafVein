@@ -63,10 +63,18 @@ test('C-01: location script block classifier distinguishes strong policy evidenc
   assert.deepEqual(results, [{status: 'waiting'}, {status: 'blocked'}]);
 });
 
+// Public links follow the stable build default, including during local motion builds.
+function stableVersion() {
+  const match = read('../../tools/build.ps1').match(/\[string\]\$Version\s*=\s*'(\d+\.\d+\.\d+)'/);
+  assert.ok(match, 'missing stable build version');
+  return match[1];
+}
+
 test('C-02: the public homepage offers both current EXEs and both workspace previews', () => {
   const page = read('../../README.md');
+  const version = stableVersion();
   for (const [name, suffix, label] of [['voice', '-Voice', '三语版'], ['download', '', '纯音效版']]) {
-    const href = 'https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.4.3/LeafVein-0.4.3' + suffix + '-win-x64.exe';
+    const href = `https://github.com/5942beat-dotcom/LeafVein/releases/download/v${version}/LeafVein-${version}${suffix}-win-x64.exe`;
     assert.ok(page.includes('<a href="' + href + '"><img src="docs/' + name + '.svg" width="154" alt="下载' + label + ' EXE">'));
     const svg = read('../../docs/' + name + '.svg');
     assert.match(svg, /width="154"\s+height="46"/);
@@ -466,6 +474,7 @@ test('C-09: custom wallpaper and retry state force compact card background in wh
 test('C-12: both current downloads share one release and preserve historical license evidence', () => {
   const dev = read('../../docs/development.md');
   const home = read('../../README.md');
+  const version = stableVersion();
   for (const dir of ['', 'editions/Effects/', 'editions/Trilingual/']) {
     const notices = read('../../' + dir + 'THIRD_PARTY_NOTICES.md');
     assert.match(notices, /releases\/tag\/v0\.4\.0-beta\.3-license\)/);
@@ -474,10 +483,12 @@ test('C-12: both current downloads share one release and preserve historical lic
     assert.doesNotMatch(notices, /releases\/tag\/v0\.4\.0-beta\.[123](?:-jp)?\)|beta\.3-license-jp/);
   }
   for (const edition of ['', '-Voice']) {
-    assert.ok(home.includes('/releases/download/v0.4.3/LeafVein-0.4.3' + edition + '-win-x64.zip'));
+    assert.ok(home.includes(`/releases/download/v${version}/LeafVein-${version}${edition}-win-x64.zip`));
   }
-  assert.doesNotMatch(home, /releases\/download\/v0\.4\.(?:0-beta\.[1234](?:-jp)?|[12])\//);
-  assert.match(dev, /blob\/v0\.4\.3\/tools\/whispers\.mjs/);
-  assert.match(dev, /blob\/v0\.4\.3\/studio\/whispers\.js/);
+  for (const [, tag] of home.matchAll(/\/releases\/download\/v([^/]+)\//g)) {
+    assert.equal(tag, version);
+  }
+  assert.ok(dev.includes(`/blob/v${version}/tools/whispers.mjs`));
+  assert.ok(dev.includes(`/blob/v${version}/studio/workspace-reminders.js`));
   assert.match(read('../../docs/guide.md'), /v0\.3\.0-beta\.1/);
 });
