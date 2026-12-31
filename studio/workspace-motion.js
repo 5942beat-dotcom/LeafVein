@@ -41,7 +41,14 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     rapidClick=waiting||performance.now()-last<burstGap;
     fromRow=true;sweepLine();
   },true);
-  watch(window,'keydown',()=>{fromRow=false},true);
+  // Once the user is working in the new page, give selection and input
+  // the final text color immediately. Do not wait for another frame.
+  function interacting(e){
+    if(e.isTrusted&&(pending||fades.size))clearBody();
+  }
+  watch(window,'keydown',e=>{fromRow=false;interacting(e)},true);
+  watch(window,'pointerdown',interacting,true);
+  watch(window,'wheel',interacting,true);
   watch(window,'blur',stopSweep);
   watch(window,'pagehide',stopSweep);
   function switched(lane,started){
@@ -57,7 +64,10 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   const exclude='[data-viewer-placement],[data-browser-sidebar-browser-tab-id],[data-artifact-generation-boundary],'+
     '[data-app-block-preview],[data-testid="image-preview-dismiss-area"],[data-right-panel-composer-overlay-content],'+
     '.xterm,.monaco-editor,.cm-editor,[contenteditable]:not([contenteditable=false]),[data-ds-part="composer"],'+
-    '[role="textbox"],[role="dialog"],[role="toolbar"],[role="button"],dialog,button,input,select,textarea,video,iframe';
+    '[role="textbox"],[role="dialog"],[role="toolbar"],[role="button"],[role="link"],'+
+    'a[href],dialog,button,input,select,textarea,video,iframe';
+  const bubble='.rounded-2xl.text-start';
+  const textBlock='p,pre,h1,h2,h3,h4,h5,h6,li,[data-markdown-text-style],'+bubble;
   function fadeThread(lane){
     if(!lane||pending?.lane!==lane)return;
     const {started}=pending;
@@ -65,34 +75,41 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     const now=performance.now(),frame=document.timeline?.currentTime;
     if(!enabled(false)||!lane.isConnected||lane.closest('[data-app-shell-active-page="false"]')||
        now-last>burstGap||!lane.animate)return;
-    // In dense panes the additional hit testing and paint cost about 3 ms.
-    // Keep that headroom when this frame has already used 14 ms and page
-    // activation took at least half a frame. A later switch starts fresh.
+    // Keep painting headroom on frames where activation alone has taken
+    // half a frame and the host is still busy. A later switch starts fresh.
     if(frame!=null&&now-frame>=14&&now-started>=8)return;
     // Sample the actual viewport. Never traverse a transcript, dim its scroll
     // container, or touch a sibling editor, preview or a covered paragraph.
     const box=lane.getBoundingClientRect();
     const top=Math.max(0,box.top),bottom=Math.min(innerHeight,box.bottom);
     const x=(Math.max(0,box.left)+Math.min(innerWidth,box.right))/2;
-    const blocks=new Set();
+    const blocks=new Map();
     for(let y=top+8;y<bottom;y+=Math.max(18,(bottom-top)/48)){
       const hit=document.elementFromPoint(x,y);
-      if(!hit||hit===lane||!lane.contains(hit)||hit.closest(exclude))continue;
+      if(!hit||hit===lane||!lane.contains(hit))continue;
       const owner=hit.closest(message);
       if(!owner||!lane.contains(owner))continue;
-      const block=hit.closest('p,pre,h1,h2,h3,h4,h5,h6,li,[data-markdown-text-style],.rounded-2xl.text-start')||
-        (!owner.firstElementChild?owner:null);
-      if(!block||!owner.contains(block)||blocks.has(block))continue;
+      const block=hit.closest(textBlock)||(!owner.firstElementChild?owner:
+        owner.hasAttribute('data-local-conversation-user-anchor')&&owner.querySelector(bubble));
+      if(!block||!owner.contains(block)||blocks.has(block)||block.closest(exclude))continue;
       const rect=block.getBoundingClientRect();
-      if(rect.height>box.height||rect.bottom<=top||rect.top>=bottom||block.querySelector(exclude)||
-         getComputedStyle(block).opacity!=='1')continue;
-      if([...blocks].some(node=>node.contains(block)||block.contains(node)))continue;
-      blocks.add(block);
+      if(!rect.height||rect.height>box.height||rect.bottom<=top||rect.top>=bottom||
+         (block.firstElementChild&&block.querySelector(exclude)))continue;
+      // A short right-aligned user bubble may not cross the middle of the
+      // lane. Confirm that the bubble itself is exposed at this height.
+      if(!block.contains(hit)&&!block.contains(document.elementFromPoint((rect.left+rect.right)/2,y)))continue;
+      if([...blocks.keys()].some(node=>node.contains(block)||block.contains(node)))continue;
+      const style=getComputedStyle(block);
+      if(style.opacity!=='1')continue;
+      blocks.set(block,style.color);
       y=Math.max(y,rect.bottom-10);
     }
-    for(const block of blocks){
-      const a=block.animate([{opacity:.82},{opacity:1}],
-        {id:'lv-thread-enter',duration:140,easing:'cubic-bezier(.2,.72,.3,1)'});
+    // Read all colors before starting the first effect. Fading only the
+    // foreground keeps code highlights and backgrounds intact and avoids
+    // promoting text blocks to composited layers on the first switch.
+    for(const [block,color] of blocks){
+      const a=block.animate([{color:'color-mix(in srgb, '+color+' 82%, transparent)'},{color}],
+        {id:'lv-thread-enter',duration:96,easing:'cubic-bezier(.25,.52,.38,1)'});
       fades.add(a);
       a.onfinish=a.oncancel=()=>fades.delete(a);
     }

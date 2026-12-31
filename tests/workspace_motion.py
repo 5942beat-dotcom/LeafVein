@@ -16,9 +16,12 @@ FIXTURE = SHELL.replace("</aside>", ROWS + "</aside>") + """<script>
 for (const [i, page] of pages.entries()) {
   const lane = page.querySelector('.thread-scroll-container');
   lane.innerHTML = ('<article data-message-author-role="assistant">' +
-    '<p>Read this paragraph in conversation ' + i + '</p>' +
+    '<p>Read this <strong style="color:rgb(25, 94, 115)">paragraph</strong> in conversation ' + i + '</p>' +
     '<div data-viewer-placement><p>Preview</p></div><div class="monaco-editor"><p>Code editor</p></div>' +
-    '<p><button>Copy</button></p><pre><code>const stable = true</code></pre></article>').repeat(12);
+    '<p><button>Copy</button></p><p><a href="#untouched">Link</a></p>' +
+    '<pre><code>const stable = true</code></pre></article>' +
+    '<article data-local-conversation-user-anchor style="display:flex;justify-content:flex-end">' +
+    '<div class="max-w-lg rounded-2xl text-start">OK</div></article>').repeat(12);
   page.querySelector('.composer-surface-chrome').innerHTML = '<textarea>draft</textarea>';
 }
 const lane = i => pages[i].querySelector('.thread-scroll-container');
@@ -55,8 +58,25 @@ def exercise(page, file, payload):
         const node = a.effect.target, rect = node.getBoundingClientRect();
         return lane1.contains(node) && node !== lane1 && rect.bottom > 0 && rect.top < innerHeight &&
           !node.closest('[data-viewer-placement],.monaco-editor,.composer-surface-chrome') &&
-          !node.querySelector('button') && a.effect.getKeyframes().every(f => !f.transform && +f.opacity >= .7);
+          !node.querySelector('button,a') && a.effect.getKeyframes().every(f => !f.transform && !f.opacity);
       });
+      if(!active.some(a=>a.effect.target.textContent==='OK'))throw Error('Missing short user bubble');
+      const entry=active.find(a=>a.effect.target.querySelector('strong'));
+      if(!entry)throw Error('No readable paragraph');
+      const body=entry.effect.target,emphasis=body.querySelector('strong');
+      const pixel=new OffscreenCanvas(1,1).getContext('2d',{willReadFrequently:true});
+      const sampleAlpha=t=>{
+        entry.currentTime=t;
+        pixel.clearRect(0,0,1,1);
+        pixel.fillStyle=getComputedStyle(body).color;pixel.fillRect(0,0,1,1);
+        if(getComputedStyle(emphasis).color!=='rgb(25, 94, 115)'||getComputedStyle(body).opacity!=='1')
+          throw Error('The fade also changed the highlighted text or surface');
+        return pixel.getImageData(0,0,1,1).data[3]/255;
+      };
+      const duration=entry.effect.getTiming().duration;
+      const start=sampleAlpha(0),middle=sampleAlpha(duration*.4),end=sampleAlpha(duration-1);
+      if(!(start>=.7&&start<middle&&middle<end&&end>.99))throw Error([start,middle,end]);
+      entry.currentTime=0;
       const p = lane1.querySelector('p'), sel = getSelection();
       sel.selectAllChildren(p);
       lane1.scrollTop = 75;
@@ -141,7 +161,16 @@ def exercise(page, file, payload):
     assert page.evaluate("n=>enters.length>n && enters.some(running)", before[0])
     page.wait_for_timeout(620)
     page.evaluate("async () => {select(0);await settle()}")
-    assert page.evaluate("enters.some(a=>running(a) && lane(0).contains(a.effect.target))")
+    assert page.evaluate("""() => {
+      const playing=enters.filter(a=>running(a)&&lane(0).contains(a.effect.target));
+      // Hold the visual phase while sending trusted input across Playwright.
+      for(const a of playing)a.pause();
+      current().querySelector('textarea').focus({preventScroll:true});
+      return playing.length>0;
+    }""")
+    page.keyboard.type("X")
+    assert page.evaluate("""() => document.activeElement.value.includes('X')&&
+        enters.every(a=>!lane(0).contains(a.effect.target)||a.playState==='idle'||a.playState==='finished')""")
     print("PASS isolated slow frame, immediate recovery on normal and previously slow pages")
 
     # Sample the in-progress CSS transitions synchronously at direction changes.

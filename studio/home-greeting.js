@@ -106,7 +106,7 @@ function leafHomeGreeting({ui,panel,watch,closeMenu,blocked,syncSaved}){
   // Codex home title is eligible, never a thread heading or composer placeholder.
   function mount(main){
     let next=null,title=null,logo=null;
-    if(main&&!disposed){
+    if(main&&!disposed&&main.querySelector('[data-feature="game-source"]')){
       for(const area of main.querySelectorAll('[role="main"]')){
         if(area.closest('[hidden],[inert],[data-app-shell-active-page=false],[data-ds-part="thread"],article'))continue;
         const label=area.querySelector('[data-feature="game-source"] > [class~="group/title"]');

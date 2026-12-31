@@ -1512,12 +1512,27 @@
     // A retained page can precede the active match in document order.
     return queryAll(selector).length > 0;
   };
-  const selectorHit = (key) => activeMatch(selectorByKey.get(key)?.selector);
+  // Retained conversations make whole-document CSS queries expensive. Use
+  // the browser's live tag collections for the built-in shell landmarks.
+  // Compatibility selectors and subtree lookups retain their own semantics.
+  const surfaceTags = { "shell-main": "main", "header-tint": "header", "appearance-radio": "input" };
+  const indexedNodes = (key) => {
+    if (!rl09Entry || COMPAT_PROFILE_OVERRIDES?.[key]) return null;
+    // The stock home route requires :has([data-testid="home-icon"]).
+    if (key === "home-route" && !document.querySelector('[data-testid="home-icon"]')) return [];
+    const tag = surfaceTags[key];
+    if (!tag || !document.getElementsByTagName) return null;
+    const selector = selectorByKey.get(key).selector;
+    return Array.from(document.getElementsByTagName(tag)).filter((node) =>
+      node.matches(selector) && !node.closest('[data-app-shell-active-page="false"]'));
+  };
+  const selectorHit = (key) => !!(indexedNodes(key)?.length ?? activeMatch(selectorByKey.get(key)?.selector));
   const stableTestidHit = (testid) => activeMatch(stableTestidSelector(testid));
 
   const partNodes = new Set();
   const composerBorderRestores = new Map();
-  const selectorNodes = (key, root) => queryAll(selectorByKey.get(key)?.selector, root);
+  const selectorNodes = (key, root) => (root ? null : indexedNodes(key)) ??
+    queryAll(selectorByKey.get(key)?.selector, root);
   const genericNodes = (selector, root) => queryAll(selector, root)
     .filter((node) => node && typeof node.setAttribute === "function");
   const genericInputNodes = (root) => genericNodes(
