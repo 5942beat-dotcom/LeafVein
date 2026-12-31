@@ -45,6 +45,25 @@ dialog{position:fixed;inset:0;overflow:hidden;border:0;margin:0;padding:0;max-wi
   color:var(--ink);background:transparent;pointer-events:auto;font:inherit;outline:0;user-select:none}
 dialog::backdrop{background:#27271708}
 :host([data-dark]) dialog::backdrop{background:#0002}
+/* close() releases keyboard focus immediately. Only the outgoing card stays
+   painted; neither it nor the backdrop can capture the next click. */
+.menu:not([open]),.menu:not([open])::backdrop,.menu:not([open]) *{pointer-events:none!important}
+/* Explicitly end in-flight transitions if reduced motion, high contrast or
+   focus mode becomes active. The initial 'all' can keep them running. */
+.menu,.menu .dock,.trigger svg.rhine,.settings-tabs::after,.menu [role=tabpanel]{transition:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :host(:not([data-lv-quiet])) .trigger svg.rhine{transition:transform 120ms ease-out}
+  :host(:not([data-lv-quiet])) .trigger:active svg.rhine{transform:scale(.93);transition-duration:60ms}
+  :host(:not([data-lv-quiet])) .menu{
+    transition:display 110ms allow-discrete,overlay 110ms allow-discrete}
+  :host(:not([data-lv-quiet])) .menu .dock{
+    transform-origin:bottom right;transition:opacity 160ms ease-out,transform 160ms cubic-bezier(.2,.75,.3,1)}
+  :host(:not([data-lv-quiet])) .menu:not([open]) .dock{
+    opacity:0;transform:translateY(6px) scale(.992);transition-duration:110ms;transition-timing-function:ease-in}
+  @starting-style{
+    :host(:not([data-lv-quiet])) .menu[open] .dock{opacity:.18;transform:translateY(6px) scale(.992)}
+  }
+}
 .panel,.dock{background:var(--paper);position:absolute;border:1px solid var(--line);border-radius:8px;
   box-shadow:var(--shadow);isolation:isolate;overflow:hidden;display:flex;flex-direction:column;pointer-events:auto}
 .panel{width:min(352px,calc(100% - 20px));max-height:calc(100% - 20px);z-index:5}

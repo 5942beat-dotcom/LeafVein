@@ -152,7 +152,6 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     return line;
   }
   const track=makeTrack(root);track.id='lv-switch-track';
-  let sweep=null,fromRow=false;
   const menu=el('dialog',root,'menu');
   menu.id='lv-settings';menu.setAttribute('aria-labelledby','lv-settings-title');
   trigger.setAttribute('aria-controls',menu.id);
@@ -190,6 +189,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
       whispers?.close();completion?.close();
     }
     tablist.dataset.active=id;
+    tablist.style.setProperty('--lv-tab',ids.indexOf(id));
     for(const name of ids){
       const tab=get('tab-'+name),active=name===id;
       tab.setAttribute('aria-selected',String(active));
@@ -436,44 +436,10 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   const movie=arrival?.movie||leafMovie(ui,hooks);
   let adopting=!!arrival?.movie;
   watch(ui.dialog,'close',()=>completion?.resume());
-  // One narrow compositor animation, never a transition on a conversation.
-  // A trusted row click can start it before the client restores the pane.
-  function stopSweep(){
-    sweep?.cancel();sweep=null;fromRow=false;
-  }
-  function sweepLine(sample=false){
-    if(disposed||document.hidden||trigger.hidden||quiet||reduced.matches||movie.active()||
-       ui.dialog.open||(!sample&&(!prefs.switchMotion||menu.open))||!track.animate)return;
-    if(sweep?.playState==='running')return;
-    // Only a deliberate preview needs to check whether the menu covers the seam.
-    const covered=sample&&head.getBoundingClientRect().top<track.getBoundingClientRect().bottom;
-    const ray=(covered?localTrack:track).firstElementChild;
-    const end=covered?head.clientWidth+'px':track.style.width;
-    if(!end||end==='0px')return;
-    sweep=ray.animate([
-      {transform:'translateX(calc(-100% - 20px))',opacity:0},
-      {opacity:1,offset:.14},
-      {opacity:1,offset:.69},
-      {transform:'translateX('+end+')',opacity:0}
-    ],{duration:560,easing:'cubic-bezier(.25,.1,.36,1)'});
-  }
-  const threadRow='[data-app-action-sidebar-thread-row]';
-  watch(window,'click',e=>{
-    if(!prefs.switchMotion||!e.isTrusted)return;
-    fromRow=false;
-    if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
-    const row=e.target?.closest?.(threadRow);
-    if(!row||row.getAttribute('data-app-action-sidebar-thread-active')==='true'||
-       e.target.closest('button,a,input,select,textarea,[role="button"],[contenteditable="true"],'+threadRow)!==row)return;
-    fromRow=true;sweepLine();
-  },true);
-  watch(window,'keydown',()=>{fromRow=false},true);
-  function switched(){
-    // The ensuing page mutation belongs to this click. A page activated
-    // from a shortcut instead gets a single sweep at mount time.
-    if(!fromRow)sweepLine();
-    fromRow=false;
-  }
+  const motionFeedback=leafThreadMotion({watch,track,localTrack,head,
+    enabled:sample=>!disposed&&!document.hidden&&document.hasFocus()&&!trigger.hidden&&!quiet&&!reduced.matches&&
+      !movie.active()&&!ui.dialog.open&&(sample||(prefs.switchMotion&&!menu.open))});
+  const {stopSweep,sweepLine}=motionFeedback;
   function message(text){
     if(menu.open){
       clearTimeout(toastTimer);
@@ -495,6 +461,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     const missing=film&&!modes.includes(prefs.mode);
     for(const k of Object.keys(choices))get('mode-'+k).setAttribute('aria-pressed',String(prefs.mode===k));
     for(const k of Object.keys(landings))get('landing-'+k).setAttribute('aria-pressed',String(prefs.landing===k));
+    root.host.toggleAttribute('data-lv-quiet',quiet);
     focus.checked=quiet;
     if(menu.open)whispers?.describe();
     completion?.sync();quietHours?.sync();hotkeys?.sync();themeSlots?.sync();
@@ -505,7 +472,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     tryMotion.disabled=motion.disabled;
     motionHint.textContent=reduced.matches?'系统已减少动态效果，切换动效暂停。':
       quiet?'退出专注模式后恢复动效偏好。':
-      prefs.switchMotion?'光带沿对话栏上沿掠过。':'已关闭，试播不会更改设置。';
+      prefs.switchMotion?'顶部扫光，正文淡入。连切时简化。':'已关闭，试播不会更改设置。';
     if(motion.disabled||!prefs.switchMotion)stopSweep();
     summary.textContent=missing?'找不到选中的影片。请检查 cinema 文件夹。':
       reduced.matches&&film?'系统已减少动态效果。可手动预览影片，水波转场已暂停。':
@@ -553,11 +520,12 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   function close(){
     if(!menu.open)return;
     appearance?.close();whispers?.close();completion?.close();
-    menu.close();trigger.setAttribute('aria-expanded','false');
+    menu.close();menu.inert=true;trigger.setAttribute('aria-expanded','false');
   }
   function open(){
     if(menu.open||disposed||ui.dialog.open||movie.active())return;
-    stopSweep();toast.hidden=true;whispers?.open();appearance?.open();sync();menu.showModal();trigger.setAttribute('aria-expanded','true');
+    stopSweep();toast.hidden=true;whispers?.open();appearance?.open();sync();
+    menu.inert=false;menu.showModal();trigger.setAttribute('aria-expanded','true');
     selectTab(tablist.dataset.active);
   }
   function show(preview){
@@ -732,7 +700,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   syncMeters();sync();
   return {
     greeting,gauge,
-    position,start,switched,suspend,whispers,completion,quiet:()=>quiet,
+    position,start,motionFeedback,suspend,whispers,completion,quiet:()=>quiet,
     syncTone(){appearance?.syncTone();if(health&&!health.controls.hidden)health.syncWindow()},
     opening:{...movie.bridge,...inbox.api,ready,takeShortcut,shortcutDone,takeDesktop:desktopTools.takeDesktop,desktopDone:desktopTools.desktopDone,location:appearance?.location},
     beforeLayout(){suspend();if(quiet)changeFocus(false)},

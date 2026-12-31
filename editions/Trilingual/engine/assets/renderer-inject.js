@@ -1536,8 +1536,20 @@
         .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
     } catch { return []; }
   };
-  const selectorHit = (key) => queryAll(selectorByKey.get(key)?.selector).length > 0;
-  const stableTestidHit = (testid) => queryAll(stableTestidSelector(testid)).length > 0;
+  const activeMatch = (selector) => {
+    if (!selector) return false;
+    if (rl09Entry) {
+      try {
+        const first = document.querySelector(selector);
+        if (!first) return false;
+        if (!first.closest('[data-app-shell-active-page="false"]')) return true;
+      } catch { return false; }
+    }
+    // A retained page can precede the active match in document order.
+    return queryAll(selector).length > 0;
+  };
+  const selectorHit = (key) => activeMatch(selectorByKey.get(key)?.selector);
+  const stableTestidHit = (testid) => activeMatch(stableTestidSelector(testid));
 
   const partNodes = new Set();
   const composerBorderRestores = new Map();
@@ -1686,11 +1698,21 @@
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
-    addPart(desired, "home", selectorNodes("home-route"));
+    const homes = selectorNodes("home-route");
+    addPart(desired, "home", homes);
     addPart(desired, "main", mains);
     const threads = selectorNodes("thread-surface");
     addPart(desired, "thread", threads);
-    return threads;
+    // A known single pane saves two more searches through cached transcripts
+    // in layout.mount. Ambiguous and home layouts still resolve by geometry.
+    return !homes.length && threads.length === 1 && mains.length === 1 && desired.get(threads[0]) === "thread" &&
+      mains[0].contains?.(threads[0]) ? threads[0] : null;
+  };
+  const pageRoot = (mains, thread) => {
+    if (!rl09Entry || mains.length !== 1) return document;
+    const main = mains[0];
+    const page = thread?.closest?.('[data-app-shell-active-page="true"]');
+    return page && main.contains(page) && !COMPAT_PROFILE_OVERRIDES?.message ? page : main;
   };
   // Keep subtree boundaries off the frequently updated public part attribute.
   // Otherwise every message change invalidates dialog scopes and the viewer
@@ -1719,30 +1741,29 @@
   const refreshVisiblePage = () => {
     const desired = new Map();
     const mains = resolvedMainNodes();
-    const threads = collectPage(desired, mains);
+    const thread = collectPage(desired, mains);
     if (!readingPrefs || !(readingPrefs.cjk || readingPrefs.scale !== 100 || readingPrefs.message)) {
       applyParts(desired, pageParts);
-      return;
+      return thread;
     }
     // Messages and the adaptive user bubble need their reading style before
     // first paint. A shared main may also contain many inactive conversations.
-    const main = mains.length === 1 ? mains[0] : null;
-    const page = threads.length === 1 && threads[0].closest('[data-app-shell-active-page="true"]');
-    const root = page && main?.contains(page) ? page : main || document;
+    const root = pageRoot(mains, thread);
     addPart(desired, "header", selectorNodes("header-tint"));
     addPart(desired, "message", resolvedMessageNodes(root));
     addPart(desired, "composer", resolvedComposerNodes(mains[0], root));
     applyParts(desired, readingParts);
+    return thread;
   };
   const refreshParts = () => {
     metrics.partPasses += 1;
     const desired = new Map();
     const mains = resolvedMainNodes();
-    const root = rl09Entry && mains.length === 1 ? mains[0] : document;
     addPart(desired, "root", [document.documentElement]);
     addPart(desired, "sidebar", resolvedSidebarNodes(mains[0]));
     addPart(desired, "header", selectorNodes("header-tint"));
-    collectPage(desired, mains);
+    const thread = collectPage(desired, mains);
+    const root = pageRoot(mains, thread);
     addPart(desired, "project-list", selectorNodes("project-selector"));
     addPart(desired, "message", resolvedMessageNodes(root));
     const composerNodes = resolvedComposerNodes(mains[0], root);
@@ -1755,6 +1776,7 @@
 
     applyParts(desired);
     refreshComposerBorders(composerNodes);
+    return thread;
   };
 
   const predicateNodes = CSS_PREDICATES.map(() => new Set());
@@ -1893,9 +1915,7 @@
       applyTypography(document.documentElement,resolvedShell());
     }}
   }) : null;
-  const mountPrint = () => {
-    leafLayout?.mount();
-  };
+  let deferredParts = false;
   const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {
     if (window[DISABLED_KEY]) return;
     const root = document.documentElement;
@@ -1909,9 +1929,12 @@
     }
     refreshMotion();
     if (partPass) {
-      refreshParts();
+      const restoring = deferredParts;
+      deferredParts = false;
+      if (restoring) syncViewerBoundaries();
+      const thread = refreshParts();
       refreshPredicates();
-      mountPrint();
+      leafLayout?.mount(thread, { restoring });
     }
     if (scopePass) refreshScope();
   };
@@ -2025,16 +2048,26 @@
       }
       return false;
     };
-    const hasElement = (nodes) => {
-      for (const node of nodes) if (node.nodeType === 1) return true;
+    // A bare inline text run inside a message cannot introduce a shell,
+    // toolbar or predicate landmark. Keep attributed and nested nodes on the
+    // structural path, including compatibility selectors supplied by a host.
+    const inlineText = /^(SPAN|EM|STRONG|B|I|BR|WBR)$/;
+    const plainMessages = leafLayout && !Object.keys(COMPAT_PROFILE_OVERRIDES || {}).length;
+    const structuralChange = (record) => {
+      let inMessage;
+      for (const list of [record.addedNodes, record.removedNodes]) {
+        for (const node of list) {
+          if (node.nodeType !== 1) continue;
+          if (!plainMessages || node.firstElementChild || node.attributes.length || !inlineText.test(node.tagName)) return true;
+          inMessage ??= !!record.target.closest?.('[data-ds-part="message"]');
+          if (!inMessage) return true;
+        }
+      }
       return false;
     };
     partObserver = new MutationObserver((records) => {
       const changed = records.some((record) => {
-        // Text streamed into a message or an existing meter cell never
-        // changes the structural selectors. Keep the element insertion path.
-        if (record.type !== "attributes") return !leafLayout ||
-          hasElement(record.addedNodes) || hasElement(record.removedNodes);
+        if (record.type !== "attributes") return !leafLayout || structuralChange(record);
         const current = record.target.getAttribute(record.attributeName);
         if (record.oldValue === current) return false;
         if (record.attributeName !== "class") return true;
@@ -2044,12 +2077,19 @@
       });
       if (!changed) return;
       if (leafLayout && !window[DISABLED_KEY]) {
+        // Keep notifications, timers and root recovery independent. A visible
+        // unfocused window still needs its live layout; a hidden one can catch
+        // up once, before its first visible paint, without replaying navigation.
+        if (document.hidden) {
+          deferredParts = true;
+          return;
+        }
         syncViewerBoundaries();
         if (records.some(changedPage)) {
+          const started = now();
           // Leave toolbars, overlays and predicates to the coalesced pass even
           // with a custom font. No intermediate frame with native text metrics.
-          refreshVisiblePage();
-          mountPrint();
+          leafLayout.mount(refreshVisiblePage(), { started });
         }
       }
       scheduleEnsure({ scope: true, parts: true }, 80);
@@ -2173,6 +2213,10 @@
   }, 30000);
   window[STATE_KEY].timer = timer;
   const visibilityHandler = () => {
+    if (deferredParts && !document.hidden) {
+      scheduler.scope = scheduler.parts = true;
+      flushScheduledEnsure();
+    }
     syncMediaElement();
     syncStreamState();
   };

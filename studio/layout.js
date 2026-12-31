@@ -232,9 +232,10 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(entries.length===1&&entries[0].target===watchedEditor){
       if(geo?.w<800&&main?.isConnected)positionControls();
     }else update();
+    settings?.motionFeedback.fadeThread(pane);
   });
   let watchedStats=null,pane=null,threadPage=null,watchedEditor=null;
-  function mount(){
+  function mount(threadHint,{restoring=false,started}={}){
     if(disposed||!document.body)return;
     const next=document.querySelector('main[data-ds-part="main"]');
     if(!next){
@@ -243,9 +244,9 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       desktop?.metrics?.mount(null);
       trigger.hidden=true;settings?.greeting.mount(null);settings?.gauge.place(null);settings?.suspend();return;
     }
-    const lane=conversation(next);
+    const lane=!studio&&threadHint&&next.contains(threadHint)?threadHint:conversation(next);
     settings?.greeting.mount(next);
-    const editor=studio?null:next.querySelector('[data-ds-part="composer"]');
+    const editor=studio?null:next.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
     desktop?.metrics?.mount(print);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
     const changed=next!==main||pane!==lane||watchedStats!==stats||editor!==watchedEditor||
@@ -258,6 +259,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       const page=thread?lane.closest('[data-app-shell-active-page]'):null;
       const switched=thread&&main?.isConnected&&(main!==next||
         (threadPage?.isConnected&&page&&page!==threadPage));
+      if(pane!==lane)settings?.motionFeedback.clearBody();
       threadPage=page;
       if(!print.isConnected&&!studio)document.body.append(print);
       main=next;pane=lane;watchedStats=stats;watchedEditor=editor;
@@ -274,7 +276,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       if(last){
         geo=last;place(geo);present();
       }else update();
-      if(switched)settings?.switched();
+      if(switched&&!restoring)settings?.motionFeedback.switched(lane,started);
       desktop?.metrics?.routeChanged();
     }else syncAppearance();
     settings?.start();

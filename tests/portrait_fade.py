@@ -53,11 +53,23 @@ def exercise(page, root, package):
         }""")
         assert .35<previous<.65
         if voiced:
+            # A fast change to the next line should replace the complete head
+            # directly, without briefly restoring the resting face.
+            page.evaluate("""()=>{
+              window.faceChanges=[];
+              window.faceWatch=new MutationObserver(rows=>faceChanges.push(...rows.map(r=>r.oldValue)));
+              faceWatch.observe(carrier(),{attributeFilter:['data-lv-expression'],attributeOldValue:true});
+            }""")
             page.mouse.dblclick(1700,395)
         else:
             page.evaluate("sound().play()")
         page.wait_for_function("layer() && layer().getAnimations().some(a=>a.playState==='running')")
         assert page.evaluate("layer()===firstLayer && alpha()>=.34")
+        if voiced:
+            assert page.evaluate("""()=>{
+              faceWatch.disconnect();
+              return faceChanges.length===1 && faceChanges[0]==='7' && carrier().dataset.lvExpression==='3';
+            }""")
         page.wait_for_function("alpha()===1 && !layer().getAnimations().length")
         assert (note.inner_text()!=caption)==voiced and page.evaluate("audit.active()===1")
         # The player releases the source on end, which resets HTMLMediaElement.ended.

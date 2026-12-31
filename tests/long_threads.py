@@ -90,8 +90,14 @@ def shared_threads(page, expected):
       for (const index of [1, 2, 0, 2]) {
         lanes.forEach((lane, i) => lane.dataset.appShellActivePage = String(i === index));
         const lane = lanes[index];
+        // The host can restore scroll synchronously, before public markers.
+        const bubble = lane.querySelector('.rounded-2xl');
+        const earlySize = getComputedStyle(bubble).fontSize;
+        const earlyFont = getComputedStyle(bubble).fontFamily;
         await new Promise(requestAnimationFrame);
         const style = s => getComputedStyle(lane.querySelector(s));
+        if (style('.rounded-2xl').fontSize !== earlySize || style('.rounded-2xl').fontFamily !== earlyFont)
+          throw Error('Bubble text reflowed after scroll restoration');
         result.push([style('article p').fontFamily, style('.rounded-2xl').fontFamily,
           style('.rounded-2xl').fontSize, style('.rounded-2xl').backgroundColor,
           style('code').fontFamily, style('.composer-surface-chrome').fontFamily]);

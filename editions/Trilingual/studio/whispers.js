@@ -190,6 +190,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
     // Paint both opacities from the same expression immediately. The next
     // audio may not be playable yet while the previous light layer fades.
     const pair=pack.expressions?.[id];
+    if(pair&&print.getAttribute('data-lv-expression')===String(id))return;
     if(!pair){
       if(print.hasAttribute('data-lv-expression')){
         print.removeAttribute('data-lv-expression');
@@ -328,7 +329,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   const reducedSpeech=!custom&&pack.speaking?matchMedia('(prefers-reduced-motion: reduce)'):null;
   let lit=false,fade=null;
   function finishFade(){
-    fade?.cancel();fade=null;
+    fade?.motion.cancel();fade=null;
     if(!lit)speakingLayer?.remove();
   }
   function lightPortrait(on,immediate=false){
@@ -340,15 +341,18 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
     if(!changed)return;
     // Another line can start before the last one has faded. Reverse from the
     // displayed opacity without briefly removing the face or restarting at zero.
-    const from=fade?Number(getComputedStyle(speakingLayer).opacity):Number(!on);
+    // Read the eased progress of our own effect. Resolving computed style here
+    // would also flush changes to the new expression and caption.
+    const from=fade?fade.from+(fade.to-fade.from)*(fade.motion.effect.getComputedTiming().progress??0):Number(!on);
     const to=Number(on);
     if(from===to)return finishFade();
-    fade?.cancel();
-    const motion=fade=speakingLayer.animate([{opacity:from},{opacity:to}],{
-      duration:(on?240:360)*Math.sqrt(Math.abs(to-from)),
-      easing:on?'cubic-bezier(.32,0,.25,1)':'ease-in-out',fill:'both'
+    fade?.motion.cancel();
+    const motion=speakingLayer.animate([{opacity:from},{opacity:to}],{
+      duration:(on?180:250)*Math.sqrt(Math.abs(to-from)),
+      easing:on?'cubic-bezier(.25,.05,.3,1)':'ease-in-out',fill:'both'
     });
-    motion.onfinish=()=>{if(fade===motion)finishFade()};
+    fade={motion,from,to};
+    motion.onfinish=()=>{if(fade?.motion===motion)finishFade()};
   }
   if(reducedSpeech)watch(reducedSpeech,'change',()=>{if(reducedSpeech.matches)finishFade()});
   function showSpeaker(){
@@ -462,15 +466,18 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
     }
     if(job.url){URL.revokeObjectURL(job.url);job.url=null}
   }
-  function stop(){
+  function stop(nextPortrait=false){
     const job=current;current=null;
     if(job?.manual)onSample?.(job.scene,false);
     if(job){
       if(!job.fallback&&!job.done)report(job.clip,'已停止');
       clearTimeout(job.finish);clearTimeout(job.cue);release(job);
-      if(job.fromPortrait)face(null);
+      // A following portrait line replaces both complete heads in place.
+      // Still release the old player and its cues before starting another.
+      if(job.fromPortrait&&!nextPortrait)face(null);
     }
-    retry.hidden=note.hidden=sample.hidden=true;
+    if(!nextPortrait||!job?.fromPortrait)note.hidden=true;
+    retry.hidden=sample.hidden=true;
     playLabel(false);
   }
   function finishAfter(job,ms){
@@ -485,7 +492,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   // Window previews use the reminder caption but yield to alerts like menu samples.
   function speak(clip,manual,{portrait:fromPortrait=false,restore=false,printPreview=false,
                               scene=fromPortrait?'portrait':'rest'}={}){
-    stop();
+    stop(fromPortrait);
     const job=current={manual,clip,fromPortrait,scene,printPreview};
     retry.lastChild.textContent='点此播放'+edition();
     retry.setAttribute('aria-label',retry.lastChild.textContent);
