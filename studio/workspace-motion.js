@@ -1,11 +1,18 @@
-// The light follows navigation intent. Only a confirmed pane can fade, and
-// only at its first pre-paint size observation, after host scroll restoration.
+// The light follows navigation intent. Only a confirmed pane can fade, at
+// the first pre-paint layout with messages, after host scroll restoration.
 function leafThreadMotion({watch,track,localTrack,head,enabled}){
   let sweep=null,fromRow=false,rapidClick=false,last=-Infinity,pending=null;
   const fades=new Set();
-  const burstGap=220;
-  function clearBody(){
+  const burstGap=220,arrivalLimit=1000;
+  function clearPending(){
+    if(pending?.observer){
+      pending.observer.disconnect();
+      clearTimeout(pending.timer);
+    }
     pending=null;
+  }
+  function clearBody(){
+    clearPending();
     for(const animation of fades)animation.cancel();
     fades.clear();
   }
@@ -83,13 +90,34 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     'a[href],dialog,button,input,select,textarea,video,iframe,pre > :not(code),code > *';
   const bubble='.rounded-2xl.text-start';
   const textBlock='p,pre,h1,h2,h3,h4,h5,h6,li,[data-markdown-text-style],'+bubble;
+  // A new route may mount an empty viewport before its first batch arrives.
+  // Observe only that empty pane, not a live transcript. No polling and no
+  // second sweep. The first message consumes the opportunity even if busy.
+  function waitForMessages(lane,selector){
+    const ticket={lane,waiting:true};
+    pending=ticket;
+    ticket.timer=setTimeout(()=>{if(pending===ticket)clearPending()},Math.max(0,last+arrivalLimit-performance.now()));
+    ticket.observer=new MutationObserver(()=>{
+      if(pending!==ticket||!lane.querySelector(selector))return;
+      ticket.observer.disconnect();
+      ticket.started=performance.now();
+      // Read geometry after layout, never from the mutation callback.
+      ticket.observer=new ResizeObserver(()=>{
+        if(pending!==ticket)return;
+        ticket.waiting=false;
+        fadeThread(lane);
+      });
+      ticket.observer.observe(lane);
+    });
+    ticket.observer.observe(lane,{childList:true,subtree:true});
+  }
   function fadeThread(lane){
-    if(!lane||pending?.lane!==lane)return;
-    const {started}=pending;
-    pending=null;
+    if(!lane||pending?.lane!==lane||pending.waiting)return;
+    const {started,observer}=pending;
+    clearPending();
     const now=performance.now(),frame=document.timeline?.currentTime;
     if(!enabled(false)||!lane.isConnected||lane.closest('[data-app-shell-active-page="false"]')||
-       now-last>burstGap||!lane.animate)return;
+       now-last>(observer?arrivalLimit:burstGap)||!lane.animate)return;
     // Keep painting headroom on frames where activation alone has taken
     // half a frame and the host is still busy. A later switch starts fresh.
     if(frame!=null&&now-frame>=14&&now-started>=8)return;
@@ -125,6 +153,12 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
       if(style.opacity!=='1')continue;
       blocks.set(block,style.color);
       y=Math.max(y,rect.bottom-10);
+    }
+    // An existing message that was covered, excluded or off-screen must
+    // never be dimmed later by a streaming update.
+    if(!blocks.size&&!observer&&!lane.querySelector(rowSelector)){
+      waitForMessages(lane,rowSelector);
+      return;
     }
     // Read all colors before starting the first effect. Fading only the
     // foreground keeps code highlights and backgrounds intact and avoids

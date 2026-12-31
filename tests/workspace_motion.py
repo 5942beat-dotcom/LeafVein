@@ -278,6 +278,33 @@ def exercise(page, file, payload):
           return enters.slice(count).some(a=>lane(i).contains(a.effect.target));
         }""", index)
         assert switched, index
+    # A blank viewport can precede the first batch by hundreds of milliseconds.
+    # Content should appear immediately. Neither a later stream edit nor a
+    # late first batch after interaction or expiry may restart the transition.
+    for index, action in ((1, "arrive"), (2, "input"), (1, "expiry")):
+        page.wait_for_timeout(580)
+        before = page.evaluate("""async i=>{
+          const initial=[enters.length,lights.length];
+          lane(i).innerHTML='<div class="placeholder"></div>';
+          select(i); await settle();
+          return initial;
+        }""", index)
+        if action == "input":
+            page.keyboard.press("ArrowLeft")
+        page.wait_for_timeout(1100 if action == "expiry" else 480)
+        assert page.evaluate("[enters.length,lights.length]") == [before[0], before[1]+1]
+        result = page.evaluate("""async i=>{
+          const n=enters.length, target=lane(i);
+          target.innerHTML='<article data-message-author-role="assistant"><p>First batch</p></article>';
+          await settle();
+          const first=enters.slice(n).filter(a=>a.effect.target===target.querySelector('p')).length;
+          target.querySelector('article').insertAdjacentHTML('beforeend','<p>Streaming</p>');
+          await settle();
+          return [first,enters.length-n,lights.length];
+        }""", index)
+        expected = int(action == "arrive")
+        assert result == [expected, expected, before[1]+1], (action, result)
+    print("PASS delayed first batch, no replay during streaming, input cancellation and expiry")
     page.evaluate("state().cleanup()")
     assert page.evaluate("!enters.some(running) && !lights.some(running) && !renderErrors.length")
     print("PASS reversible settings, immediate focus and hit testing, edition controls, reduced motion, disposal")
