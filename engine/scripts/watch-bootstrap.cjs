@@ -28,10 +28,11 @@ function launch(args,env,create=spawn){
         handles.push(fd);
         const checked=fs.fstatSync(fd);
         if(!checked.isFile() || checked.nlink!==1 || (prior && (checked.ino!==prior.ino || checked.dev!==prior.dev))) throw Error();
-        fs.ftruncateSync(fd,0);
       }
-    } catch {
-      logs='UNAVAILABLE';
+      // If either log cannot be opened or verified, preserve both previous logs.
+      for(const fd of handles)fs.ftruncateSync(fd,0);
+    } catch (error) {
+      logs=['EPERM','EACCES','EROFS','EBUSY','ENOSPC','EIO'].includes(error?.code)?error.code:'UNAVAILABLE';
     }
     const stdio=logs==='OK'?['ignore',...handles]:'ignore';
     return {child:create(process.execPath,options,{env:childEnv,detached:true,windowsHide:true,stdio}),logs};

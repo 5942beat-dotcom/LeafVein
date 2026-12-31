@@ -16,7 +16,8 @@ namespace LeafVein {
         readonly string package,home,profile,theme,record,script;
         readonly WorkspaceEntry workspace;
         readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=524288,RecursionLimit=20};
-        internal bool LogUnavailable { get; private set; }
+        internal string LogStatus { get; private set; }
+        internal bool LogUnavailable { get { return LogStatus!=null && LogStatus!="OK"; } }
         internal bool MeterEnabled { get; private set; }
         internal bool TrayUnavailable { get; private set; }
         const string OwnerError="无法核实独立窗口归属。请保留原窗口，未另开实例。诊断码 LV-I-OWNER";
@@ -33,6 +34,19 @@ namespace LeafVein {
             foreach (var path in new[]{profile,theme,record,script}) Launcher.CheckPath(path);
         }
         static string Q(string value) {return WorkspaceEntry.Quote(value);}
+        // Old records may omit this field. Never display arbitrary text from running.json.
+        static string LogCode(object value) {
+            string code=value as string;
+            switch(code) {
+                case "OK": case "EPERM": case "EACCES": case "EROFS":
+                case "EBUSY": case "ENOSPC": case "EIO": return code;
+                default: return "UNAVAILABLE";
+            }
+        }
+        void ReadLogStatus(Dictionary<string,object> state) {
+            object status;
+            LogStatus=state.TryGetValue("logStatus",out status)?LogCode(status):null;
+        }
         static string Key(Process owner) {return owner.Id+"-"+owner.StartTime.ToFileTimeUtc();}
         internal static string Arguments(string folder) {
             return "--remote-debugging-address=127.0.0.1 --remote-debugging-port=9437 "+Q("--user-data-dir="+folder);
@@ -171,7 +185,7 @@ namespace LeafVein {
             if (code!=0 || started==null || !started.ContainsKey("pid") || !(started["pid"] is int))
                 throw new IOException("独立窗口已启动，未能创建主题助手。诊断码 LV-I-BOOT");
             int helper=(int)started["pid"];
-            LogUnavailable=!Object.Equals(started["logs"],"OK");
+            LogStatus=LogCode(started["logs"]);
             MeterEnabled=!String.IsNullOrEmpty(cli);
             string created;
             using(var proc=Process.GetProcessById(helper)) {
@@ -181,7 +195,7 @@ namespace LeafVein {
             var state=new Dictionary<string,object>{
                 {"port",9437},{"browserId",id},{"profilePath",profile},{"injectorPid",helper},
                 {"nodePath",workspace.Runtime},{"injectorStartedAt",created},{"injectorPath",script},
-                {"meter",MeterEnabled},{"logStatus",LogUnavailable?"EPERM":"OK"}};
+                {"meter",MeterEnabled},{"logStatus",LogStatus}};
             if (!Matches(state,id) || Identity(app,false)!=id) throw OwnerFailure();
             try {
                 var file=new WorkspaceTheme.ThemeFile(record);
@@ -272,6 +286,7 @@ namespace LeafVein {
                 }
                 if (!verify) return "owned";
                 MeterEnabled=Object.Equals(prior["meter"],true);
+                ReadLogStatus(prior);
                 return VerifyView(app,id,false);
             }
         }
@@ -313,7 +328,7 @@ namespace LeafVein {
                     if (!Matches(prior,id)) throw OwnerFailure();
                     MeterEnabled=Object.Equals(prior["meter"],true);
                     receipt=Wake(app,id);
-                    LogUnavailable=prior.ContainsKey("logStatus") && !Object.Equals(prior["logStatus"],"OK");
+                    ReadLogStatus(prior);
                 }
                 StartTray(app);
                 string state=receipt ?? VerifyView(app,id,cold);
