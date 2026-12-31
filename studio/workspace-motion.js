@@ -16,7 +16,37 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     for(const animation of fades)animation.cancel();
     fades.clear();
   }
+  // The host keeps a hidden loading marker through history fetch and the
+  // virtual list's first measurement. Never change its visibility, scroll
+  // position or accessible status. Draw only in our own non-interactive UI.
+  let openingArea=null,openingSize=null;
+  const status=document.createElement('div');
+  status.className='thread-opening';
+  status.setAttribute('aria-hidden','true');
+  status.textContent='正在打开会话';
+  function clearOpening(){
+    openingSize?.disconnect();
+    openingSize=openingArea=null;
+    status.remove();
+  }
+  function opening(area){
+    if(area===openingArea)return;
+    clearOpening();
+    if(!area||!enabled(false))return;
+    openingArea=area;
+    openingSize=new ResizeObserver(()=>{
+      if(openingArea!==area)return;
+      if(!area.isConnected||!enabled(false)){clearOpening();return}
+      const {left,top,width,height}=area.getBoundingClientRect();
+      if(width<220||height<188){status.remove();return}
+      status.style.left=Math.round(left+width/2)+'px';
+      status.style.top=Math.round(top+Math.min(height*.34,260))+'px';
+      if(!status.isConnected)track.after(status);
+    });
+    openingSize.observe(area);
+  }
   function stopSweep(){
+    clearOpening();
     clearBody();sweep?.cancel();sweep=null;fromRow=rapidClick=false;last=-Infinity;
   }
   function fade(block,color){
@@ -113,6 +143,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   }
   function fadeThread(lane){
     if(!lane||pending?.lane!==lane||pending.waiting)return;
+    if(openingArea){clearPending();return}
     const {started,observer}=pending;
     clearPending();
     const now=performance.now(),frame=document.timeline?.currentTime;
@@ -165,5 +196,5 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // promoting text blocks to composited layers on the first switch.
     for(const [block,color] of blocks)fade(block,color);
   }
-  return {switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow};
+  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow};
 }

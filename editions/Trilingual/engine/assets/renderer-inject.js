@@ -1753,6 +1753,21 @@
     dotLayers = layers;
     return lane;
   };
+  const openingSelector = "[data-thread-opening-pending]";
+  let openingMarker = null;
+  const openingScope = '[data-turn-key], [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant]';
+  const syncOpening = (main, lane) => {
+    if (!leafLayout) return;
+    // The marker itself can be hidden or screen-reader-only. Keep the
+    // loader outside the host, including its inert first measurement pass.
+    const marker = main && !dotRoot && queryAll(openingSelector, main).find(node =>
+      node.parentElement && !node.parentElement.closest(dotExcluded + ', [inert], [aria-hidden="true"], article, .monaco-editor, .cm-editor, .xterm'));
+    const area = marker?.parentElement;
+    const first = area && (lane || area).querySelector(openingScope);
+    const visible = first && !first.closest('[inert], [hidden], [aria-hidden="true"], [data-app-shell-active-page="false"]');
+    openingMarker = marker && !visible ? marker : null;
+    leafLayout.waiting(openingMarker ? (lane && area.contains(lane) ? lane : area) : null);
+  };
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
@@ -1762,6 +1777,7 @@
     const dot = rl09Entry && syncDot(mains.length === 1 ? mains[0] : null);
     const threads = dot ? [dot] : selectorNodes("thread-surface");
     addPart(desired, "thread", threads);
+    syncOpening(mains.length === 1 ? mains[0] : null, threads.length === 1 ? threads[0] : null);
     // A known single pane saves two more searches through cached transcripts
     // in layout.mount. Ambiguous and home layouts still resolve by geometry.
     return !homes.length && threads.length === 1 && mains.length === 1 && desired.get(threads[0]) === "thread" &&
@@ -1814,11 +1830,12 @@
     applyParts(desired, readingParts);
     return thread;
   };
-  // The three stock role selectors otherwise walk the same retained
-  // transcripts four times per flush. Share only this synchronous pass.
+  // A pure active-page flip changes which landmarks are active but not
+  // their identities. Invalidate on child/role edits before filtering records.
+  let roleNodes = null;
   const scanRoles = () => {
     const roles = { mains: [], dialogs: [], menu: false };
-    for (const node of document.querySelectorAll("[role]")) {
+    for (const node of (roleNodes ??= document.querySelectorAll("[role]"))) {
       const role = node.getAttribute("role");
       // CSS predicates also need the main landmarks on inactive pages.
       if (role === "main") roles.mains.push(node);
@@ -1850,7 +1867,9 @@
 
     applyParts(desired);
     refreshComposerBorders(composerNodes);
-    return thread;
+    const composer = mains.length === 1 ?
+      composerNodes.find(node => desired.get(node) === "composer" && mains[0].contains(node)) ?? null : undefined;
+    return { thread, composer };
   };
 
   const predicateNodes = CSS_PREDICATES.map(() => new Set());
@@ -2009,9 +2028,9 @@
       const restoring = deferredParts;
       deferredParts = false;
       if (restoring) syncViewerBoundaries();
-      const thread = refreshParts(roles);
+      const { thread, composer } = refreshParts(roles);
       refreshPredicates(roles);
-      leafLayout?.mount(thread, { restoring });
+      leafLayout?.mount(thread, { restoring, composer });
     }
     if (scopePass) refreshScope(roles);
   };
@@ -2033,6 +2052,7 @@
         root.style.removeProperty(property);
       }
     }
+    openingMarker = roleNodes = null;
     syncDot(null);
     removeParts();
     removePredicates();
@@ -2114,7 +2134,7 @@
       if (left <= 0) return;
       clearTimeout(scheduler.timeout);
       delay = Math.min(left, delay);
-    } else scheduler.pageUntil = page ? now() + navigationDelay : 0;
+    } else scheduler.pageUntil = page ? now() + Math.max(navigationDelay, delay) : 0;
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
   };
   if (typeof MutationObserver === "function") {
@@ -2127,7 +2147,7 @@
     // Align the shared print before the first paint of the new page.
     // Keep normal message and toolbar edits on the existing delayed path.
     const leafSurface = [selectorByKey.get("shell-main")?.selector, selectorByKey.get("thread-surface")?.selector,
-      ".messaging-root.messaging-embedded", dotScroll, "[data-dot-composer]"].filter(Boolean).join(",");
+      ".messaging-root.messaging-embedded", dotScroll, "[data-dot-composer]", openingSelector].filter(Boolean).join(",");
     const changedPage = (record) => {
       if (record.type === "attributes") {
         if (record.attributeName === "class") {
@@ -2135,7 +2155,8 @@
         }
         return (record.attributeName === "data-app-shell-active-page" ||
           record.attributeName === "data-app-shell-main-surface" ||
-          record.attributeName === "data-dot-composer") &&
+          record.attributeName === "data-dot-composer" ||
+          record.attributeName === "data-thread-opening-pending") &&
           record.oldValue !== record.target.getAttribute(record.attributeName);
       }
       for (const node of record.addedNodes) {
@@ -2171,8 +2192,11 @@
       return false;
     };
     partObserver = new MutationObserver((records) => {
+      if (roleNodes && records.some(r => r.type === "childList" || r.attributeName === "role")) roleNodes = null;
       const changed = records.some((record) => {
         if (record.type !== "attributes") return !leafLayout || structuralChange(record);
+        if (record.attributeName === "inert" || record.attributeName === "aria-busy")
+          return !!openingMarker && record.oldValue !== record.target.getAttribute(record.attributeName);
         if (record.attributeName === "hidden") {
           return record.target.classList.contains("messages-scroll") ||
             !!record.target.getElementsByClassName("messages-scroll").length;
@@ -2196,13 +2220,29 @@
           return;
         }
         syncViewerBoundaries();
-        page = records.some(changedPage);
+        page = !!openingMarker && (!openingMarker.isConnected || records.some(r =>
+          r.attributeName === "inert" || r.attributeName === "aria-busy")) || records.some(changedPage);
+        // Do not re-mark every measured row or scan the retained histories
+        // between native loading and the first ready batch. Overlays outside
+        // the opening area, and especially activation changes, still reconcile.
+        if (!page && openingMarker && records.every(r => r.type === "childList" &&
+            openingMarker.parentElement?.contains(r.target))) {
+          const first = openingMarker.parentElement.querySelector(openingScope);
+          if (!first || first.closest("[inert]")) return;
+          page = true;
+        }
         if (page) {
           const started = now();
           // Leave toolbars, overlays and predicates to the coalesced pass even
           // with a custom font. No intermediate frame with native text metrics.
           leafLayout.mount(refreshVisiblePage(), { started });
         }
+      }
+      if (page && openingMarker) {
+        // Bound deferral even when a host fails to signal readiness. The
+        // regular page pass moves this deadline up on normal completion.
+        scheduleEnsure({ scope: true, parts: true, page }, 800);
+        return;
       }
       scheduleEnsure({ scope: true, parts: true, page }, 80);
     });
@@ -2298,7 +2338,7 @@
       attributes: true, attributeOldValue: true,
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
-        "data-app-shell-active-page", "data-codex-composer-root", "type",
+        "data-app-shell-active-page", "data-thread-opening-pending", "inert", "aria-busy", "data-codex-composer-root", "type",
         "data-mention-list-scroll-area", "data-dot-composer", "data-dot-message", "data-dot-header-controls",
         "hidden", "data-role", "data-floating", "data-codex-inactive-chat-pane", "data-floating-chat-surface",
         "data-viewer-placement", "data-dot-sidebar", "data-dot-entity-sidebar", "data-right-panel-composer-overlay-content",

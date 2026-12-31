@@ -244,7 +244,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     settings?.motionFeedback.fadeThread(pane);
   });
   let watchedStats=null,pane=null,threadPage=null,watchedEditor=null;
-  function mount(threadHint,{restoring=false,started}={}){
+  function mount(threadHint,{restoring=false,started,composer}={}){
     if(disposed||!document.body)return;
     const next=document.querySelector('main[data-ds-part="main"]');
     if(!next){
@@ -255,7 +255,13 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     }
     const lane=!studio&&threadHint&&next.contains(threadHint)?threadHint:conversation(next);
     settings?.greeting.mount(next);
-    const editor=studio?null:next.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
+    // The renderer already knows the active composer. On a page flip its
+    // replacement is resolved by the next coalesced pass. No need to walk
+    // the hidden histories for an editor still marked on the outgoing page.
+    const previous=watchedEditor&&next.contains(watchedEditor)&&
+      !watchedEditor.closest('[data-app-shell-active-page="false"]')?watchedEditor:null;
+    const editor=studio?null:started!=null?previous:composer!==undefined?composer:
+      next.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
     desktop?.metrics?.mount(print);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
     const changed=next!==main||pane!==lane||watchedStats!==stats||editor!==watchedEditor||
@@ -288,7 +294,10 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       const last=!studio&&!dialog.open&&measured.get(pane);
       if(last){
         geo=last;place(geo);present();
-      }else update();
+      }else if(!switched||!geo||dialog.open)update();
+      // A newly observed pane receives its first ResizeObserver callback
+      // before paint. Reading dimensions here would force an extra layout
+      // in the middle of the host's virtual-list mount.
       if(switched&&!restoring)settings?.motionFeedback.switched(lane,started);
       desktop?.metrics?.routeChanged();
     }else syncAppearance();
@@ -480,7 +489,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     host.remove();main=null;
   }
   return {
-    print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
+    waiting:settings?.motionFeedback.opening,print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
     serialize:()=>same(saved,model.defaults())?'':JSON.stringify(saved),
     snapshot:()=>model.read(saved),
     load(value){
