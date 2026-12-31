@@ -3,6 +3,41 @@
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
 import path from "node:path";
+import {createHash} from "node:crypto";
+import {createReadStream,promises as fs} from "node:fs";
+
+// Only retry a denied launch with a byte-identical desktop CLI.
+async function digest(file,signal) {
+  signal?.throwIfAborted();
+  const hash=createHash("sha256");
+  for await(const block of createReadStream(file,{signal,highWaterMark:1024*1024})) hash.update(block);
+  return hash.digest("hex");
+}
+async function desktopCopy(cli,signal) {
+  const local=process.env.LOCALAPPDATA;
+  if(!local||!path.isAbsolute(local))return;
+  const root=path.join(local,"OpenAI","Codex","bin");
+  if(!(await fs.lstat(root)).isDirectory())return;
+  const original=await fs.lstat(cli,{bigint:true});
+  if(!original.isFile())return;
+  let expected;
+  for(const dir of await fs.readdir(root,{withFileTypes:true})){
+    signal?.throwIfAborted();
+    if(!dir.isDirectory()||!/^[a-f0-9]{16}$/i.test(dir.name))continue;
+    const file=path.join(root,dir.name,"codex.exe");
+    const info=await fs.lstat(file,{bigint:true}).catch(()=>null);
+    if(!info?.isFile()||info.size!==original.size)continue;
+    // Hash the bundled CLI once, only when a candidate could match.
+    expected??=await digest(cli,signal);
+    try {
+      if(await digest(file,signal)!==expected)continue;
+      // A desktop update can replace the pathname while the stream is open.
+      const current=await fs.lstat(file,{bigint:true});
+      if(current.isFile()&&current.dev===info.dev&&current.ino===info.ino&&
+         current.size===info.size&&current.mtimeNs===info.mtimeNs)return file;
+    } catch {signal?.throwIfAborted()}
+  }
+}
 
 export function usageSnapshot(reply, at=Date.now()) {
   const buckets=reply?.rateLimitsByLimitId;
@@ -19,7 +54,22 @@ export function usageSnapshot(reply, at=Date.now()) {
   return {status:bucket?"ready":"unavailable",at,five:windowFor(300),week:windowFor(10080)};
 }
 
-export function readUsage(cli,signal) {
+export async function readUsage(cli,signal,query=queryUsage) {
+  signal?.throwIfAborted();
+  try{return await query(cli,signal)}
+  catch(error){
+    signal?.throwIfAborted();
+    if(!["EPERM","EACCES"].includes(error?.code))throw error;
+    let copy;
+    try{copy=await desktopCopy(cli,signal)}
+    catch{ /* A missing directory or unreadable source leaves the original launch error. */ }
+    signal?.throwIfAborted();
+    if(!copy)throw error;
+    return query(copy,signal);
+  }
+}
+
+function queryUsage(cli,signal) {
   // A fresh stdio connection on each refresh keeps no auxiliary service or auth cache.
   return new Promise((resolve,reject)=>{
     signal?.throwIfAborted();
@@ -32,17 +82,18 @@ export function readUsage(cli,signal) {
     const abort=()=>finish(null);
     signal?.addEventListener("abort",abort,{once:true});
     let teardown;
-    function finish(value){
+    function finish(value,error){
       if(settled)return;
       settled=true;
       signal?.removeEventListener("abort",abort);
       clearTimeout(timeout);
       lines.close();
       child.stdin.end();
-      if(child.exitCode===null)teardown=setTimeout(()=>{if(child.exitCode===null)child.kill()},2000);
-      if(value)resolve(value);else reject(new Error("Usage not available"));
+      if(child.pid&&child.exitCode===null)teardown=setTimeout(()=>{if(child.exitCode===null)child.kill()},2000);
+      if(value)resolve(value);else reject(error??new Error("Usage not available"));
     }
-    child.once("error",()=>finish(null));
+    // Once a PID exists, a later error must not start a second query.
+    child.once("error",error=>finish(null,child.pid?null:error));
     child.once("close",()=>{finish(null);clearTimeout(teardown)});
     child.stdin.on("error",()=>finish(null));
     child.stdout.on("error",()=>finish(null));
