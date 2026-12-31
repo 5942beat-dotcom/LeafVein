@@ -3,7 +3,7 @@ html[data-dream-skin="active"][data-dream-appearance="light"] { color-scheme:lig
 html[data-dream-skin="active"][data-dream-appearance="dark"] { color-scheme:dark !important }
 /* The opening host can remain under html after adoption. Follow the open
    viewer, not its changing image. Fixed viewers can also be non-modal. */
-html[data-dream-skin="active"]:has(
+html[data-dream-skin="active"][data-dream-dialog]:has(
   .codex-dialog[role="dialog"][data-state="open"]:is(.fixed, :not([aria-modal="false"]))
   :is([data-testid="image-preview-dismiss-area"], [data-image-viewer-canvas], [data-image-preview-toolbar]):not(
     [hidden], [inert], [aria-hidden="true"], [data-state="closed"],

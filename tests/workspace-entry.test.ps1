@@ -233,7 +233,7 @@ if($CheckStore){
   $app=$store.GetMethod('Resolve',$flags).Invoke($null,$null)
   $installed=Split-Path -Parent (Split-Path -Parent $app)
   $pkgName=Split-Path $installed -Leaf
-  $null=$store.GetMethod('VerifyStoreRoot',$flags).Invoke($null,[object[]]@($installed.PSObject.BaseObject,$pkgName.PSObject.BaseObject))
+  $null=$store.GetMethod('VerifyStoreRoot',$flags).Invoke($null,[object[]]@($installed.PSObject.BaseObject,$pkgName.PSObject.BaseObject,$null))
   'PASS store: actual Windows package volume and resolved paths'
   if(!$asm.GetManifestResourceInfo('LeafVein.zip')){
     $package=Split-Path -Parent $asm.Location

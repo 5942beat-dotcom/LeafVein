@@ -1,0 +1,200 @@
+// The light follows navigation intent. Only a confirmed pane can fade, at
+// the first pre-paint layout with messages, after host scroll restoration.
+function leafThreadMotion({watch,track,localTrack,head,enabled}){
+  let sweep=null,fromRow=false,rapidClick=false,last=-Infinity,pending=null;
+  const fades=new Set();
+  const burstGap=220,arrivalLimit=1000;
+  function clearPending(){
+    if(pending?.observer){
+      pending.observer.disconnect();
+      clearTimeout(pending.timer);
+    }
+    pending=null;
+  }
+  function clearBody(){
+    clearPending();
+    for(const animation of fades)animation.cancel();
+    fades.clear();
+  }
+  // The host keeps a hidden loading marker through history fetch and the
+  // virtual list's first measurement. Never change its visibility, scroll
+  // position or accessible status. Draw only in our own non-interactive UI.
+  let openingArea=null,openingSize=null;
+  const status=document.createElement('div');
+  status.className='thread-opening';
+  status.setAttribute('aria-hidden','true');
+  status.textContent='正在打开会话';
+  function clearOpening(){
+    openingSize?.disconnect();
+    openingSize=openingArea=null;
+    status.remove();
+  }
+  function opening(area){
+    if(area===openingArea)return;
+    clearOpening();
+    if(!area||!enabled(false))return;
+    openingArea=area;
+    openingSize=new ResizeObserver(()=>{
+      if(openingArea!==area)return;
+      if(!area.isConnected||!enabled(false)){clearOpening();return}
+      const {left,top,width,height}=area.getBoundingClientRect();
+      if(width<220||height<188){status.remove();return}
+      status.style.left=Math.round(left+width/2)+'px';
+      status.style.top=Math.round(top+Math.min(height*.34,260))+'px';
+      if(!status.isConnected)track.after(status);
+    });
+    openingSize.observe(area);
+  }
+  function stopSweep(){
+    clearOpening();
+    clearBody();sweep?.cancel();sweep=null;fromRow=rapidClick=false;last=-Infinity;
+  }
+  function fade(block,color){
+    // Paint the readable starting color immediately. Holding it through
+    // the first frames avoids interpolating and repainting on every one.
+    const a=block.animate([{color:'color-mix(in srgb, '+color+' 70%, transparent)'},{color}],
+      {id:'lv-thread-enter',delay:36,fill:'backwards',duration:108,easing:'cubic-bezier(.36,.03,.36,1)'});
+    fades.add(a);
+    a.onfinish=a.oncancel=()=>fades.delete(a);
+  }
+  function sweepLine(sample=null){
+    if(!enabled(!!sample)||!track.animate||sweep?.playState==='running')return;
+    // Only a deliberate preview needs to check whether the menu covers the seam.
+    const covered=sample&&head.getBoundingClientRect().top<track.getBoundingClientRect().bottom;
+    const ray=(covered?localTrack:track).firstElementChild;
+    const end=covered?head.clientWidth+'px':track.style.width;
+    if(!end||end==='0px')return;
+    // Preview on the setting's own line, never on a conversation behind
+    // the modal. No preference or message content is changed.
+    if(sample)fade(sample,getComputedStyle(sample).color);
+    sweep=ray.animate([
+      {transform:'translateX(calc(-100% - 20px))',opacity:0},
+      {opacity:1,offset:.1},
+      {opacity:1,offset:.76},
+      {transform:'translateX('+end+')',opacity:0}
+    ],{duration:510,easing:'cubic-bezier(.21,.17,.4,1)'});
+  }
+  const threadRow='[data-app-action-sidebar-thread-row]';
+  watch(window,'click',e=>{
+    if(!e.isTrusted||!enabled(false))return;
+    const waiting=fromRow;
+    fromRow=false;
+    if(e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    const row=e.target?.closest?.(threadRow);
+    if(!row||row.getAttribute('data-app-action-sidebar-thread-active')==='true'||
+       e.target.closest('button,a,input,select,textarea,[role="button"],[contenteditable="true"],'+threadRow)!==row)return;
+    clearBody();
+    // Multiple row clicks may arrive before the shell publishes a single
+    // page. Do not treat that late activation as the first ordinary switch.
+    rapidClick=waiting||performance.now()-last<burstGap;
+    fromRow=true;sweepLine();
+  },true);
+  // Once the user is working in the new page, give selection and input
+  // the final text color immediately. Do not wait for another frame.
+  function interacting(e){
+    if(e.isTrusted&&(pending||fades.size))clearBody();
+  }
+  watch(window,'keydown',e=>{fromRow=false;interacting(e)},true);
+  watch(window,'pointerdown',interacting,true);
+  watch(window,'wheel',interacting,true);
+  watch(window,'blur',stopSweep);
+  watch(window,'pagehide',stopSweep);
+  function switched(lane,started){
+    clearBody();
+    if(!enabled(false)){stopSweep();return}
+    const now=performance.now();
+    if(!fromRow)sweepLine();
+    if(!(fromRow&&rapidClick)&&now-last>=burstGap)pending={lane,started:started??now};
+    fromRow=rapidClick=false;
+    last=now;
+  }
+  const message='[data-message-author-role],[data-local-conversation-user-anchor],[data-local-conversation-final-assistant]';
+  // Leave highlighted tokens and their ancestors at the final color. Even
+  // a short inherited transition can invalidate every nested syntax span.
+  // Plain pre/code pairs still fade like the surrounding paragraphs.
+  const exclude='[data-viewer-placement],[data-browser-sidebar-browser-tab-id],[data-artifact-generation-boundary],'+
+    '[data-app-block-preview],[data-testid="image-preview-dismiss-area"],[data-dot-sidebar],[data-dot-entity-sidebar],'+
+    '[data-right-panel-composer-overlay-content]:not(.contents[data-lv-dot="layer"]),'+
+    '.xterm,.monaco-editor,.cm-editor,[contenteditable]:not([contenteditable=false]),[data-ds-part="composer"],'+
+    '[role="textbox"],[role="dialog"],[role="toolbar"],[role="button"],[role="link"],'+
+    'a[href],dialog,button,input,select,textarea,video,iframe,pre > :not(code),code > *';
+  const bubble='.rounded-2xl.text-start';
+  const textBlock='p,pre,h1,h2,h3,h4,h5,h6,li,[data-markdown-text-style],'+bubble;
+  // A new route may mount an empty viewport before its first batch arrives.
+  // Observe only that empty pane, not a live transcript. No polling and no
+  // second sweep. The first message consumes the opportunity even if busy.
+  function waitForMessages(lane,selector){
+    const ticket={lane,waiting:true};
+    pending=ticket;
+    ticket.timer=setTimeout(()=>{if(pending===ticket)clearPending()},Math.max(0,last+arrivalLimit-performance.now()));
+    ticket.observer=new MutationObserver(()=>{
+      if(pending!==ticket||!lane.querySelector(selector))return;
+      ticket.observer.disconnect();
+      ticket.started=performance.now();
+      // Read geometry after layout, never from the mutation callback.
+      ticket.observer=new ResizeObserver(()=>{
+        if(pending!==ticket)return;
+        ticket.waiting=false;
+        fadeThread(lane);
+      });
+      ticket.observer.observe(lane);
+    });
+    ticket.observer.observe(lane,{childList:true,subtree:true});
+  }
+  function fadeThread(lane){
+    if(!lane||pending?.lane!==lane||pending.waiting)return;
+    if(openingArea){clearPending();return}
+    const {started,observer}=pending;
+    clearPending();
+    const now=performance.now(),frame=document.timeline?.currentTime;
+    if(!enabled(false)||!lane.isConnected||lane.closest('[data-app-shell-active-page="false"]')||
+       now-last>(observer?arrivalLimit:burstGap)||!lane.animate)return;
+    // Keep painting headroom on frames where activation alone has taken
+    // half a frame and the host is still busy. A later switch starts fresh.
+    if(frame!=null&&now-frame>=14&&now-started>=8)return;
+    // Sample the actual viewport. Never traverse a transcript, dim its scroll
+    // container, or touch a sibling editor, preview or a covered paragraph.
+    const box=lane.getBoundingClientRect();
+    const top=Math.max(0,box.top),bottom=Math.min(innerHeight,box.bottom);
+    const x=(Math.max(0,box.left)+Math.min(innerWidth,box.right))/2;
+    // Only the main Dot transcript marked by the layout resolver is eligible.
+    // Keep the bubble background, side panes and composer at native colors.
+    const dot=lane.matches('.messages-scroll[data-role="messages-scroll"][data-ds-part="thread"]')&&
+      !!lane.closest('[data-lv-dot="root"]');
+    const rowSelector=dot?'article.message-row':message;
+    const blockSelector=dot?textBlock+',.message-text':textBlock;
+    const blocks=new Map();
+    for(let y=top+8;y<bottom;y+=Math.max(18,(bottom-top)/48)){
+      const hit=document.elementFromPoint(x,y);
+      if(!hit||hit===lane||!lane.contains(hit))continue;
+      const owner=hit.closest(rowSelector);
+      if(!owner||!lane.contains(owner))continue;
+      const block=hit.closest(blockSelector)||(dot?owner.querySelector('.message-bubble .message-text'):
+        !owner.firstElementChild?owner:
+        owner.hasAttribute('data-local-conversation-user-anchor')&&owner.querySelector(bubble));
+      if(!block||!owner.contains(block)||blocks.has(block)||block.closest(exclude))continue;
+      const rect=block.getBoundingClientRect();
+      if(!rect.height||rect.height>box.height||rect.bottom<=top||rect.top>=bottom||
+         (block.firstElementChild&&block.querySelector(exclude)))continue;
+      // A short right-aligned user bubble may not cross the middle of the
+      // lane. Confirm that the bubble itself is exposed at this height.
+      if(!block.contains(hit)&&!block.contains(document.elementFromPoint((rect.left+rect.right)/2,y)))continue;
+      if([...blocks.keys()].some(node=>node.contains(block)||block.contains(node)))continue;
+      const style=getComputedStyle(block);
+      if(style.opacity!=='1')continue;
+      blocks.set(block,style.color);
+      y=Math.max(y,rect.bottom-10);
+    }
+    // An existing message that was covered, excluded or off-screen must
+    // never be dimmed later by a streaming update.
+    if(!blocks.size&&!observer&&!lane.querySelector(rowSelector)){
+      waitForMessages(lane,rowSelector);
+      return;
+    }
+    // Read all colors before starting the first effect. Fading only the
+    // foreground keeps code highlights and backgrounds intact and avoids
+    // promoting text blocks to composited layers on the first switch.
+    for(const [block,color] of blocks)fade(block,color);
+  }
+  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow};
+}

@@ -25,8 +25,12 @@
 /* Remove floating controls from hit testing and keyboard navigation together.
    Keep dialogs, their own switch track and the opening curtain intact. */
 @container style(--lv-image-preview: open){
-  :host > :is(.trigger,.lv-gauge-rail,.rl09-whisper,.toast,.thread-track){display:none!important}
+  :host > :is(.trigger,.lv-gauge-rail,.rl09-whisper,.toast,.thread-track,.thread-opening){display:none!important}
 }
+.thread-opening{position:absolute;transform:translate(-50%,-50%);pointer-events:none;user-select:none;
+  white-space:nowrap;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:9px}
+.thread-opening::before{content:"";width:15px;height:9px;transform:skew(-31deg);
+  background:repeating-linear-gradient(90deg,var(--accent) 0 3px,transparent 3px 6px)}
 button,input{font:inherit;color:inherit;accent-color:var(--solid)}
 button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;
   min-height:32px;padding:0 10px;cursor:pointer;white-space:nowrap;background:transparent;border:0;border-radius:4px;line-height:1.3}
@@ -45,6 +49,25 @@ dialog{position:fixed;inset:0;overflow:hidden;border:0;margin:0;padding:0;max-wi
   color:var(--ink);background:transparent;pointer-events:auto;font:inherit;outline:0;user-select:none}
 dialog::backdrop{background:#27271708}
 :host([data-dark]) dialog::backdrop{background:#0002}
+/* close() releases keyboard focus immediately. Only the outgoing card stays
+   painted; neither it nor the backdrop can capture the next click. */
+.menu:not([open]),.menu:not([open])::backdrop,.menu:not([open]) *{pointer-events:none!important}
+/* Explicitly end in-flight transitions if reduced motion, high contrast or
+   focus mode becomes active. The initial 'all' can keep them running. */
+.menu,.menu .dock,.trigger svg.rhine,.settings-tabs::after,.menu [role=tabpanel]{transition:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :host(:not([data-lv-quiet])) .trigger svg.rhine{transition:transform 120ms ease-out}
+  :host(:not([data-lv-quiet])) .trigger:active svg.rhine{transform:scale(.93);transition-duration:60ms}
+  :host(:not([data-lv-quiet])) .menu{
+    transition:display 120ms allow-discrete,overlay 120ms allow-discrete}
+  :host(:not([data-lv-quiet])) .menu .dock{
+    transform-origin:bottom right;transition:opacity 175ms ease-out,transform 190ms cubic-bezier(.22,.7,.28,1)}
+  :host(:not([data-lv-quiet])) .menu:not([open]) .dock{
+    opacity:0;transform:translateY(14px) scale(.975);transition-duration:120ms;transition-timing-function:ease-in}
+  @starting-style{
+    :host(:not([data-lv-quiet])) .menu[open] .dock{opacity:.18;transform:translateY(14px) scale(.975)}
+  }
+}
 .panel,.dock{background:var(--paper);position:absolute;border:1px solid var(--line);border-radius:8px;
   box-shadow:var(--shadow);isolation:isolate;overflow:hidden;display:flex;flex-direction:column;pointer-events:auto}
 .panel{width:min(352px,calc(100% - 20px));max-height:calc(100% - 20px);z-index:5}

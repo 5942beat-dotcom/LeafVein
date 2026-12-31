@@ -17,6 +17,7 @@ namespace LeafVein {
         readonly List<Action<DiagnosticReport>> steps = new List<Action<DiagnosticReport>>();
         readonly string run = Guid.NewGuid().ToString("N");
         string stage = "package", mode, client, failure;
+        WorkspaceStore.RootCheck rootCheck;
         bool connection, started, windowUnavailable;
         internal string RunId { get { return run; } }
         internal DesktopDiagnostics(string home) {
@@ -90,6 +91,9 @@ namespace LeafVein {
                 else {
                     stage="store";
                     code = (string)error.Data["StoreCode"];
+                    if (error.Data["StoreVersion"] is Version) client=error.Data["StoreVersion"].ToString();
+                    if (code=="LV-STORE-ROOT" && error.Data["RootCheck"] is WorkspaceStore.RootCheck)
+                        rootCheck=(WorkspaceStore.RootCheck)error.Data["RootCheck"];
                     if (Object.Equals(error.Data["AccessDenied"],true)) {
                         Note("store",code,"failed");
                         code = "LV-STORE-ACCESS";
@@ -139,6 +143,18 @@ namespace LeafVein {
             if (failure=="LV-W-EXIT") return WorkspaceEntry.EarlyExit+"若并非主动关闭，请从开始菜单确认 ChatGPT 能否正常打开。";
             if (failure=="LV-STORE-ABSENT") return "当前用户没有注册商店版 ChatGPT。请在 Microsoft Store 安装或更新 x64 版。";
             if (failure=="LV-STORE-AMBIGUOUS") return "发现多个商店主包。暂时无法确定入口，本次未打开新窗口。";
+            if (rootCheck!=WorkspaceStore.RootCheck.None) {
+                string part;
+                switch (rootCheck) {
+                    case WorkspaceStore.RootCheck.Target: part="安装目录指向"; break;
+                    case WorkspaceStore.RootCheck.Volume: part="安装盘与商店目录"; break;
+                    case WorkspaceStore.RootCheck.Registration: part="当前用户的应用登记"; break;
+                    case WorkspaceStore.RootCheck.Contents: part="应用文件与清单位置"; break;
+                    default: part="安装目录归属"; break;
+                }
+                return part+(failure=="LV-STORE-ACCESS"?"读取被拒。":"未通过核对。")+
+                    "请确认安装盘可用，从开始菜单打开原版 ChatGPT。无需更改权限。反馈时请附本行和摘要中的「最后问题」。";
+            }
             if (failure=="LV-STORE-ACCESS") return "读取商店安装信息被拒。请从开始菜单检查 ChatGPT 能否打开，勿修改应用目录权限。";
             if (stage=="store") return "未通过商店版 ChatGPT 核对。请按摘要中的项目检查客户端版本和安装状态。";
             if (stage=="package") return "程序包或运行环境未通过检查。请到新的本机目录完整解压，保留原文件。";

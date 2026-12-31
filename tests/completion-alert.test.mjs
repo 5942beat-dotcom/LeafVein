@@ -145,6 +145,80 @@ test('a running child stays quiet when older thread metadata expires',()=>{
   assert.deepEqual(notices,[]);
 });
 
+function activity(agentThreadId,kind='started',threadId='main'){
+  return {threadId,turnId:'t',item:{type:'subAgentActivity',kind,agentThreadId,id:'a',
+    get agentPath(){throw Error('agent names are not needed')}}};
+}
+
+test('native agent activity identifies children even without a thread start or spawn result',()=>{
+  const p=playback();
+  p.turn(0,'main','inProgress');
+  p.send(1,'item/started',activity('a'));
+  p.turn(1,'a','inProgress');
+  p.turn(2,'b','inProgress');
+  p.send(3,'item/completed',activity('b'));
+  p.send(17,'item/completed',{threadId:'main',turnId:'t',item:{type:'agentMessage',phase:'commentary'}});
+  p.turn(21,'a','completed');
+  p.advance(27);
+  assert.deepEqual(p.played,[]);
+  p.turn(32,'b','completed');
+  p.advance(39);
+  assert.deepEqual(p.played,[]);
+  p.turn(50,'main','completed');
+  assert.deepEqual(p.played,[[50,'complete']]);
+});
+
+test('a late native completion withdraws only the matching queued child, preserving approval',()=>{
+  const p=playback();
+  parallelFinish(p);
+  p.send(24,'item/completed',activity('chat','completed'));
+  assert.equal(p.timers.size,0);
+  p.turn(26,'chat','inProgress','second');
+  p.send(27,'item/commandExecution/requestApproval',{threadId:'chat',turnId:'second'},'local',22);
+  assert.deepEqual(p.played,[[27,'approval']]);
+  p.end();
+  p.turn(43,'chat','completed','second');
+  p.turn(50,'main','completed');
+  assert.deepEqual(p.played,[[27,'approval'],[50,'complete']]);
+});
+
+test('messaging a parent, invalid activity and another host cannot silence the user',()=>{
+  const {send,turn,notices}=session();
+  turn(0,'main','inProgress');
+  send(1,'item/completed',activity('main','interacted','child'));
+  send(2,'item/completed',activity('main','started','child'),'remote');
+  send(3,'item/started',activity('main'));
+  send(4,'item/started',activity('main','started',' '));
+  send(5,'item/completed',activity('main','failed','child'));
+  send(6,'item/started',activity('main','started','child').item);
+  turn(20,'main','completed');
+  assert.deepEqual(notices,[[20,'local','main','complete']]);
+});
+
+test('typed thread replies restore child identity without inspecting transcripts or unrelated results',()=>{
+  for(const requestMethod of ['thread/start','thread/read','thread/resume','thread/list']){
+    const {state,turn,notices}=session();
+    const thread={id:'child',parentThreadId:'main',get turns(){throw Error('no history')}};
+    const result=requestMethod==='thread/list'?{data:[thread,{id:'main'}]}:{thread};
+    state.receive({type:'mcp-response',hostId:'local',requestMethod,message:{id:1,result}},0);
+    turn(1,'main','inProgress');
+    turn(2,'child','inProgress');
+    turn(21,'child','completed');
+    turn(40,'main','completed');
+    assert.deepEqual(notices,[[40,'local','main','complete']],requestMethod);
+  }
+  const {state,turn,notices}=session();
+  for(const requestMethod of [undefined,'account/read','thread/fork']){
+    state.receive({type:'mcp-response',hostId:'local',requestMethod,get message(){throw Error('unrelated response')}},0);
+  }
+  const thread={id:'main',parentThreadId:'other'};
+  state.receive({type:'mcp-response',hostId:'local',requestMethod:'thread/read',message:{error:{},result:{thread}}},0);
+  state.receive({type:'mcp-response',hostId:'local',requestMethod:'thread/list',message:{result:{data:'bad'}}},0);
+  turn(1,'main','inProgress');
+  turn(21,'main','completed');
+  assert.deepEqual(notices,[[21,'local','main','complete']]);
+});
+
 // Drive the actual window listener, playback queue and timers without wall time.
 function playback(){
   let now=0,nextId=0,active=null;

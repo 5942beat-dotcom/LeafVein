@@ -1536,12 +1536,65 @@
         .filter((node) => !node.closest?.('[data-app-shell-active-page="false"]'));
     } catch { return []; }
   };
-  const selectorHit = (key) => queryAll(selectorByKey.get(key)?.selector).length > 0;
-  const stableTestidHit = (testid) => queryAll(stableTestidSelector(testid)).length > 0;
+  const activeMatch = (selector) => {
+    if (!selector) return false;
+    if (rl09Entry) {
+      try {
+        const first = document.querySelector(selector);
+        if (!first) return false;
+        if (!first.closest('[data-app-shell-active-page="false"]')) return true;
+      } catch { return false; }
+    }
+    // A retained page can precede the active match in document order.
+    return queryAll(selector).length > 0;
+  };
+  // Live tag collections walk every retained conversation again after
+  // childList edits. Keep the few shell candidates in document order and
+  // recheck their selector and active page every time they are consumed.
+  const shellTags = new Map();
+  let roleNodes = null;
+  const roleLandmarks = '[role="main"],[role="menu"],[role="dialog"]';
+  const landmarkSelector = 'main,header,input,' + roleLandmarks;
+  const dropLandmarks = () => {
+    shellTags.clear();
+    roleNodes = null;
+  };
+  const changedLandmarks = (records) => {
+    // Check removals against the short lists, not the detached transcript.
+    // An insertion also covers a connected node moving to a different page.
+    if (records.some(r => r.type === "childList" && r.removedNodes.length)) {
+      const detached = node => node.getRootNode() !== document;
+      if (roleNodes?.some(detached)) return true;
+      for (const list of shellTags.values()) if (list.some(detached)) return true;
+    }
+    return records.some(record => {
+      if (record.type !== "childList") return record.attributeName === "role";
+      for (const node of record.addedNodes) {
+        if (node.nodeType === 1 && (node.matches(landmarkSelector) ||
+          (node.firstElementChild && node.querySelector(landmarkSelector)))) return true;
+      }
+      return false;
+    });
+  };
+  const surfaceTags = { "shell-main": "main", "header-tint": "header", "appearance-radio": "input" };
+  const indexedNodes = (key) => {
+    if (!rl09Entry || COMPAT_PROFILE_OVERRIDES?.[key]) return null;
+    // The stock home route requires :has([data-testid="home-icon"]).
+    if (key === "home-route" && !document.querySelector('[data-testid="home-icon"]')) return [];
+    const tag = surfaceTags[key];
+    if (!tag || !document.getElementsByTagName) return null;
+    const selector = selectorByKey.get(key).selector;
+    if (!partObserver || !shellTags.has(tag)) shellTags.set(tag, Array.from(document.getElementsByTagName(tag)));
+    return shellTags.get(tag).filter((node) =>
+      node.matches(selector) && !node.closest('[data-app-shell-active-page="false"]'));
+  };
+  const selectorHit = (key) => !!(indexedNodes(key)?.length ?? activeMatch(selectorByKey.get(key)?.selector));
+  const stableTestidHit = (testid) => activeMatch(stableTestidSelector(testid));
 
   const partNodes = new Set();
   const composerBorderRestores = new Map();
-  const selectorNodes = (key, root) => queryAll(selectorByKey.get(key)?.selector, root);
+  const selectorNodes = (key, root) => (root ? null : indexedNodes(key)) ??
+    queryAll(selectorByKey.get(key)?.selector, root);
   const genericNodes = (selector, root) => queryAll(selector, root)
     .filter((node) => node && typeof node.setAttribute === "function");
   const genericInputNodes = (root) => genericNodes(
@@ -1577,6 +1630,7 @@
     return local.length || root === document ? local : selectorNodes(key);
   };
   const resolvedComposerNodes = (main, root) => {
+    if (dotRoot) return queryAll("[data-dot-composer]", dotRoot);
     const exact = onPage("composer-chrome", root);
     if (exact.length) return exact;
     for (const input of genericInputNodes(main || document)) {
@@ -1665,6 +1719,9 @@
   const syncViewerBoundaries = () => {
     const inactive = '[data-app-shell-active-page="false"]';
     const dialogs = document.querySelectorAll(".codex-dialog");
+    // No viewer selector on ordinary documents. An unguarded root :has()
+    // makes syntax highlighting in an unrelated pane invalidate the shell.
+    document.documentElement.toggleAttribute("data-dream-dialog", dialogs.length > 0);
     if (!dialogs.length && !inactiveViewers.size) return;
     const next = new Set();
     for (const dialog of dialogs) {
@@ -1683,14 +1740,80 @@
     }
   };
   const readingParts = new Set([...pageParts, "message", "header", "composer"]);
+  // Dot shares the shell with Codex but embeds a second messaging root for
+  // its timeline. A generic messaging thread, floating chat or panel is not
+  // enough to opt in. Never read the composer value or any message text.
+  const dotScroll = '.messages-scroll[data-role="messages-scroll"]';
+  const dotMarker = '[data-dot-composer], [data-dot-header-controls], article.message-row[data-dot-message="true"]';
+  const dotExcluded = '[data-app-shell-active-page="false"], [data-codex-inactive-chat-pane]:not([data-codex-inactive-chat-pane="false"]), ' +
+    '[data-floating], [data-floating-chat-surface], [data-viewer-placement], [data-browser-sidebar-browser-tab-id], ' +
+    '[data-dot-sidebar], [data-dot-entity-sidebar], [role="dialog"], dialog, aside, [hidden], ' +
+    '[data-right-panel-composer-overlay-content]:not(.contents)';
+  let dotRoot = null;
+  let dotLayers = new Set();
+  const syncDot = (main) => {
+    const layers = new Set();
+    let lane = null;
+    dotRoot = null;
+    if (main && (main.classList.contains("messaging-root") || main.querySelector(".messaging-root"))) {
+      for (const scroll of main.getElementsByClassName("messages-scroll")) {
+        if (!scroll.matches(dotScroll) || scroll.closest(dotExcluded)) continue;
+        const pane = scroll.closest("main.thread-pane");
+        const root = pane?.closest(".messaging-root.messaging-embedded");
+        if (!root || !main.contains(root) || !pane.querySelector(dotMarker)) continue;
+        dotRoot = root;
+        lane = scroll;
+        // Clear only layers on the path to this transcript. A sidebar,
+        // popup or second chat in the same workspace owns its own background.
+        for (let el = lane; el && el !== main; el = el.parentElement) {
+          if (el.matches(".thread-pane, .messaging-root.messaging-embedded, .contents[data-right-panel-composer-overlay-content]") ||
+              (el.parentElement === main && el.classList.contains("electron:before:bg-surface"))) layers.add(el);
+        }
+        const backing = main.closest("[data-app-shell-page-surface]")?.querySelector(":scope > [data-app-shell-surface-backing]");
+        if (backing) layers.add(backing);
+        break;
+      }
+    }
+    for (const el of dotLayers) if (!layers.has(el)) el.removeAttribute("data-lv-dot");
+    for (const el of layers) setAttribute(el, "data-lv-dot", el === dotRoot ? "root" : "layer");
+    dotLayers = layers;
+    return lane;
+  };
+  const openingSelector = "[data-thread-opening-pending]";
+  let openingMarker = null;
+  const openingScope = '[data-turn-key], [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant]';
+  const syncOpening = (main, lane) => {
+    if (!leafLayout) return;
+    // The marker itself can be hidden or screen-reader-only. Keep the
+    // loader outside the host, including its inert first measurement pass.
+    const marker = main && !dotRoot && queryAll(openingSelector, main).find(node =>
+      node.parentElement && !node.parentElement.closest(dotExcluded + ', [inert], [aria-hidden="true"], article, .monaco-editor, .cm-editor, .xterm'));
+    const area = marker?.parentElement;
+    const first = area && (lane || area).querySelector(openingScope);
+    const visible = first && !first.closest('[inert], [hidden], [aria-hidden="true"], [data-app-shell-active-page="false"]');
+    openingMarker = marker && !visible ? marker : null;
+    leafLayout.waiting(openingMarker ? (lane && area.contains(lane) ? lane : area) : null);
+  };
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
     // onto the same element.
-    addPart(desired, "home", selectorNodes("home-route"));
+    const homes = selectorNodes("home-route");
+    addPart(desired, "home", homes);
     addPart(desired, "main", mains);
-    const threads = selectorNodes("thread-surface");
+    const dot = rl09Entry && syncDot(mains.length === 1 ? mains[0] : null);
+    const threads = dot ? [dot] : selectorNodes("thread-surface");
     addPart(desired, "thread", threads);
-    return threads;
+    syncOpening(mains.length === 1 ? mains[0] : null, threads.length === 1 ? threads[0] : null);
+    // A known single pane saves two more searches through cached transcripts
+    // in layout.mount. Ambiguous and home layouts still resolve by geometry.
+    return !homes.length && threads.length === 1 && mains.length === 1 && desired.get(threads[0]) === "thread" &&
+      mains[0].contains?.(threads[0]) ? threads[0] : null;
+  };
+  const pageRoot = (mains, thread) => {
+    if (!rl09Entry || mains.length !== 1) return document;
+    const main = mains[0];
+    const page = thread?.closest?.('[data-app-shell-active-page="true"]');
+    return page && main.contains(page) && !COMPAT_PROFILE_OVERRIDES?.message ? page : main;
   };
   // Keep subtree boundaries off the frequently updated public part attribute.
   // Otherwise every message change invalidates dialog scopes and the viewer
@@ -1704,61 +1827,84 @@
     if (part === "sidebar" || part === "dialog") setAttribute(node, BOUNDARY_ATTR, part);
     else if (node.hasAttribute?.(BOUNDARY_ATTR)) node.removeAttribute(BOUNDARY_ATTR);
   };
+  // The immediate page pass only owns the three surface markers. Leave
+  // message and toolbar reconciliation to the coalesced pass.
+  const pageNodes = new Set();
   const applyParts = (desired, subset) => {
-    for (const node of partNodes) {
+    for (const node of subset ? pageNodes : partNodes) {
       if (!desired.has(node) && (!subset || subset.has(node.getAttribute(PART_ATTR)))) {
         syncPart(node);
         partNodes.delete(node);
+        pageNodes.delete(node);
       }
     }
     for (const [node, part] of desired) {
       syncPart(node, part);
       partNodes.add(node);
+      if (pageParts.has(part)) pageNodes.add(node);
+      else pageNodes.delete(node);
     }
   };
   const refreshVisiblePage = () => {
     const desired = new Map();
     const mains = resolvedMainNodes();
-    const threads = collectPage(desired, mains);
+    const thread = collectPage(desired, mains);
     if (!readingPrefs || !(readingPrefs.cjk || readingPrefs.scale !== 100 || readingPrefs.message)) {
       applyParts(desired, pageParts);
-      return;
+      return thread;
     }
     // Messages and the adaptive user bubble need their reading style before
     // first paint. A shared main may also contain many inactive conversations.
-    const main = mains.length === 1 ? mains[0] : null;
-    const page = threads.length === 1 && threads[0].closest('[data-app-shell-active-page="true"]');
-    const root = page && main?.contains(page) ? page : main || document;
+    const root = pageRoot(mains, thread);
     addPart(desired, "header", selectorNodes("header-tint"));
     addPart(desired, "message", resolvedMessageNodes(root));
     addPart(desired, "composer", resolvedComposerNodes(mains[0], root));
     applyParts(desired, readingParts);
+    return thread;
   };
-  const refreshParts = () => {
+  // A pure page flip changes visibility, not the identity of these roles.
+  const scanRoles = () => {
+    const roles = { mains: [], dialogs: [], menu: false };
+    roleNodes ??= Array.from(document.querySelectorAll("[role]")).filter(node => node.matches(roleLandmarks));
+    for (const node of roleNodes) {
+      const role = node.getAttribute("role");
+      // CSS predicates also need the main landmarks on inactive pages.
+      if (role === "main") roles.mains.push(node);
+      if ((role === "dialog" || role === "menu") && !node.closest('[data-app-shell-active-page="false"]')) {
+        if (role === "dialog") roles.dialogs.push(node);
+        else roles.menu = true;
+      }
+    }
+    return roles;
+  };
+  const refreshParts = (roles) => {
     metrics.partPasses += 1;
     const desired = new Map();
     const mains = resolvedMainNodes();
-    const root = rl09Entry && mains.length === 1 ? mains[0] : document;
     addPart(desired, "root", [document.documentElement]);
     addPart(desired, "sidebar", resolvedSidebarNodes(mains[0]));
     addPart(desired, "header", selectorNodes("header-tint"));
-    collectPage(desired, mains);
+    const thread = collectPage(desired, mains);
+    const root = pageRoot(mains, thread);
     addPart(desired, "project-list", selectorNodes("project-selector"));
     addPart(desired, "message", resolvedMessageNodes(root));
     const composerNodes = resolvedComposerNodes(mains[0], root);
     addPart(desired, "composer", composerNodes);
     addPart(desired, "composer-toolbar", resolvedToolbarNodes(composerNodes, root));
-    addPart(desired, "dialog", selectorNodes("overlay-dialog"));
+    addPart(desired, "dialog", roles?.dialogs ?? selectorNodes("overlay-dialog"));
     const homeHero = selectorNodes("game-source")[0] ??
       selectorNodes("home-icon")[0]?.parentElement;
     addPart(desired, "home-hero", homeHero ? [homeHero] : []);
 
     applyParts(desired);
     refreshComposerBorders(composerNodes);
+    const composer = mains.length === 1 ?
+      composerNodes.find(node => desired.get(node) === "composer" && mains[0].contains(node)) ?? null : undefined;
+    return { thread, composer };
   };
 
   const predicateNodes = CSS_PREDICATES.map(() => new Set());
-  const refreshPredicates = () => {
+  const refreshPredicates = (roles) => {
     if (!CSS_PREDICATES.length) return;
     const startedAt = now();
     metrics.predicatePasses += 1;
@@ -1767,7 +1913,8 @@
       // every element repeats subtree searches, even when the landmark is absent.
       const candidates = new Set();
       for (const branch of branches) {
-        for (const leaf of document.querySelectorAll(branch.selector)) {
+        const leaves = roles && branch.selector === '[role="main"]' ? roles.mains : document.querySelectorAll(branch.selector);
+        for (const leaf of leaves) {
           if (branch.relation === "sibling" || branch.relation === "adjacent") {
             for (let ancestor = leaf; ancestor; ancestor = ancestor.parentElement) {
               for (let sibling = ancestor.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
@@ -1813,6 +1960,7 @@
     for (const node of [...composerBorderRestores.keys()]) restoreComposerBorders(node);
     for (const node of partNodes) syncPart(node);
     partNodes.clear();
+    pageNodes.clear();
     for (const node of document.querySelectorAll(`[${PART_ATTR}],[${BOUNDARY_ATTR}]`)) syncPart(node);
   };
 
@@ -1824,9 +1972,9 @@
     return tokens.some((token) => token !== "config" && active.has(token));
   };
 
-  const detectScope = () => {
-    const overlay = selectorHit("overlay-menu") || selectorHit("overlay-dialog") ||
-      selectorHit("overlay-popper");
+  const detectScope = (roles) => {
+    const overlay = (roles ? roles.menu || roles.dialogs.length > 0 :
+      selectorHit("overlay-menu") || selectorHit("overlay-dialog")) || selectorHit("overlay-popper");
     let baseState = "thread";
     if (selectorHit("settings-panel") || selectorHit("appearance-radio") ||
       stableTestidHit("theme-preview")) baseState = "settings";
@@ -1848,9 +1996,9 @@
     };
   };
 
-  const refreshScope = () => {
+  const refreshScope = (roles) => {
     metrics.routePasses += 1;
-    const scope = detectScope();
+    const scope = detectScope(roles);
     const state = window[STATE_KEY];
     if (state?.installToken === installToken) state.scope = scope;
     return scope;
@@ -1893,9 +2041,7 @@
       applyTypography(document.documentElement,resolvedShell());
     }}
   }) : null;
-  const mountPrint = () => {
-    leafLayout?.mount();
-  };
+  let deferredParts = false;
   const ensure = ({ root: rootPass = true, scope: scopePass = false, parts: partPass = false } = {}) => {
     if (window[DISABLED_KEY]) return;
     const root = document.documentElement;
@@ -1908,12 +2054,17 @@
       if (!partPass) leafLayout?.syncAppearance();
     }
     refreshMotion();
+    const roles = rl09Entry && scopePass && partPass && !Object.keys(COMPAT_PROFILE_OVERRIDES || {}).length
+      ? scanRoles() : null;
     if (partPass) {
-      refreshParts();
-      refreshPredicates();
-      mountPrint();
+      const restoring = deferredParts;
+      deferredParts = false;
+      if (restoring) syncViewerBoundaries();
+      const { thread, composer } = refreshParts(roles);
+      refreshPredicates(roles);
+      leafLayout?.mount(thread, { restoring, composer });
     }
-    if (scopePass) refreshScope();
+    if (scopePass) refreshScope(roles);
   };
 
   const cleanup = () => {
@@ -1933,6 +2084,9 @@
         root.style.removeProperty(property);
       }
     }
+    openingMarker = null;
+    dropLandmarks();
+    syncDot(null);
     removeParts();
     removePredicates();
     for (const node of inactiveViewers) node.removeAttribute("data-lv-inactive-viewer");
@@ -1983,21 +2137,37 @@
     return true;
   };
 
-  const scheduler = { timeout: null, root: false, scope: false, parts: false };
+  const scheduler = { timeout: null, root: false, scope: false, parts: false, pageUntil: 0 };
   const flushScheduledEnsure = () => {
     if (scheduler.timeout) clearTimeout(scheduler.timeout);
     scheduler.timeout = null;
+    scheduler.pageUntil = 0;
     const pending = { root: scheduler.root, scope: scheduler.scope, parts: scheduler.parts };
     scheduler.root = false;
     scheduler.scope = false;
     scheduler.parts = false;
+    if (leafLayout && pending.parts && document.hidden) {
+      deferredParts = true;
+      if (pending.root) ensure({ root: true });
+      return;
+    }
     ensure(pending);
   };
-  const scheduleEnsure = ({ root = false, scope = false, parts = false } = {}, delay = 64) => {
+  const navigationDelay = 180;
+  const scheduleEnsure = ({ root = false, scope = false, parts = false, page = false } = {}, delay = 64) => {
     scheduler.root ||= root;
     scheduler.scope ||= scope;
     scheduler.parts ||= parts;
-    if (scheduler.timeout) return;
+    // Page landmarks and reading styles have already been applied. During
+    // navigation bursts, coalesce the deeper scan until a pause or the
+    // existing navigation deadline. Never push back a pending root repair.
+    if (scheduler.timeout) {
+      if (!page || scheduler.root || !scheduler.pageUntil) return;
+      const left = scheduler.pageUntil - now();
+      if (left <= 0) return;
+      clearTimeout(scheduler.timeout);
+      delay = Math.min(left, delay);
+    } else scheduler.pageUntil = page ? now() + Math.max(navigationDelay, delay) : 0;
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
   };
   if (typeof MutationObserver === "function") {
@@ -2005,18 +2175,21 @@
     // SPA route changes are observable as DOM mutations even when Chromium's
     // Navigation API emits no event. Keep verification scope and public parts
     // derived from the same post-mutation tree.
-    const predicateClass = /codex-dialog|main-surface|MainContentSurface|thread-scroll-container|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    const predicateClass = /codex-dialog|main-surface|MainContentSurface|thread-scroll-container|messaging-root|messaging-embedded|messages-scroll|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
     // A cached page can become visible without inserting even one DOM node.
     // Align the shared print before the first paint of the new page.
     // Keep normal message and toolbar edits on the existing delayed path.
-    const leafSurface = ["shell-main", "thread-surface"].map(key => selectorByKey.get(key)?.selector).filter(Boolean).join(",");
+    const leafSurface = [selectorByKey.get("shell-main")?.selector, selectorByKey.get("thread-surface")?.selector,
+      ".messaging-root.messaging-embedded", dotScroll, "[data-dot-composer]", openingSelector].filter(Boolean).join(",");
     const changedPage = (record) => {
       if (record.type === "attributes") {
         if (record.attributeName === "class") {
           return record.target.matches(leafSurface) && record.oldValue !== record.target.getAttribute("class");
         }
         return (record.attributeName === "data-app-shell-active-page" ||
-          record.attributeName === "data-app-shell-main-surface") &&
+          record.attributeName === "data-app-shell-main-surface" ||
+          record.attributeName === "data-dot-composer" ||
+          record.attributeName === "data-thread-opening-pending") &&
           record.oldValue !== record.target.getAttribute(record.attributeName);
       }
       for (const node of record.addedNodes) {
@@ -2025,16 +2198,42 @@
       }
       return false;
     };
-    const hasElement = (nodes) => {
-      for (const node of nodes) if (node.nodeType === 1) return true;
+    // Skip plain inline text and code tokens only under the stock contract.
+    // Nested nodes and host-supplied compatibility selectors still reconcile.
+    const inlineText = /^(SPAN|EM|STRONG|B|I|BR|WBR)$/;
+    const plainMessages = leafLayout && !Object.keys(COMPAT_PROFILE_OVERRIDES || {}).length;
+    const structuralChange = (record) => {
+      let inMessage, inCode;
+      for (const list of [record.addedNodes, record.removedNodes]) {
+        for (const node of list) {
+          if (node.nodeType !== 1) continue;
+          if (!plainMessages || node.firstElementChild || !inlineText.test(node.tagName)) return true;
+          if (node.attributes.length) {
+            // Highlighting writes leaf spans in bursts. A real toolbar,
+            // message, dialog or page marker must still reach reconciliation.
+            if (node.tagName !== "SPAN" || !node.classList.length ||
+                predicateClass.test(node.className) || /ComposerLayout|_footer_|composer-surface-chrome/.test(node.className) ||
+                node.attributes.length !== (node.hasAttribute("style") ? 2 : 1)) return true;
+            inCode ??= !!record.target.closest?.("pre code, .monaco-editor, .cm-editor, .xterm");
+            if (!inCode) return true;
+            continue;
+          }
+          inMessage ??= !!record.target.closest?.('[data-ds-part="message"]');
+          if (!inMessage) return true;
+        }
+      }
       return false;
     };
     partObserver = new MutationObserver((records) => {
       const changed = records.some((record) => {
-        // Text streamed into a message or an existing meter cell never
-        // changes the structural selectors. Keep the element insertion path.
-        if (record.type !== "attributes") return !leafLayout ||
-          hasElement(record.addedNodes) || hasElement(record.removedNodes);
+        if (record.type !== "attributes") return !leafLayout || structuralChange(record);
+        if (record.attributeName === "inert" || record.attributeName === "aria-busy")
+          return !!openingMarker && record.oldValue !== record.target.getAttribute(record.attributeName);
+        if (record.attributeName === "hidden") {
+          return record.target.classList.contains("messages-scroll") ||
+            !!record.target.getElementsByClassName("messages-scroll").length;
+        }
+        if (record.attributeName === "data-role" && !record.target.classList.contains("messages-scroll")) return false;
         const current = record.target.getAttribute(record.attributeName);
         if (record.oldValue === current) return false;
         if (record.attributeName !== "class") return true;
@@ -2043,16 +2242,42 @@
         return structuralClasses(record.oldValue) !== structuralClasses(current);
       });
       if (!changed) return;
+      if (leafLayout && (shellTags.size || roleNodes) && changedLandmarks(records)) dropLandmarks();
+      let page = false;
       if (leafLayout && !window[DISABLED_KEY]) {
+        // Keep notifications, timers and root recovery independent. A visible
+        // unfocused window still needs its live layout; a hidden one can catch
+        // up once, before its first visible paint, without replaying navigation.
+        if (document.hidden) {
+          deferredParts = true;
+          return;
+        }
         syncViewerBoundaries();
-        if (records.some(changedPage)) {
+        page = !!openingMarker && (!openingMarker.isConnected || records.some(r =>
+          r.attributeName === "inert" || r.attributeName === "aria-busy")) || records.some(changedPage);
+        // Do not re-mark every measured row or scan the retained histories
+        // between native loading and the first ready batch. Overlays outside
+        // the opening area, and especially activation changes, still reconcile.
+        if (!page && openingMarker && records.every(r => r.type === "childList" &&
+            openingMarker.parentElement?.contains(r.target))) {
+          const first = openingMarker.parentElement.querySelector(openingScope);
+          if (!first || first.closest("[inert]")) return;
+          page = true;
+        }
+        if (page) {
+          const started = now();
           // Leave toolbars, overlays and predicates to the coalesced pass even
           // with a custom font. No intermediate frame with native text metrics.
-          refreshVisiblePage();
-          mountPrint();
+          leafLayout.mount(refreshVisiblePage(), { started });
         }
       }
-      scheduleEnsure({ scope: true, parts: true }, 80);
+      if (page && openingMarker) {
+        // Bound deferral even when a host fails to signal readiness. The
+        // regular page pass moves this deadline up on normal completion.
+        scheduleEnsure({ scope: true, parts: true, page }, 800);
+        return;
+      }
+      scheduleEnsure({ scope: true, parts: true, page }, 80);
     });
   }
 
@@ -2067,11 +2292,11 @@
     ? window.navigation : null;
   const navigationHandler = navigationApi ? () => {
     metrics.navigationEvents += 1;
-    scheduleEnsure({ scope: true, parts: true }, 180);
+    scheduleEnsure({ scope: true, parts: true }, navigationDelay);
   } : null;
 
   window[STATE_KEY] = {
-    ensure,
+    ensure(options) { dropLandmarks(); return ensure(options); },
     rl09Usage,
     opening:leafLayout?.opening,
     cleanup,
@@ -2146,20 +2371,24 @@
       attributes: true, attributeOldValue: true,
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
-        "data-app-shell-active-page", "data-codex-composer-root", "type",
-        "data-mention-list-scroll-area",
+        "data-app-shell-active-page", "data-thread-opening-pending", "inert", "aria-busy", "data-codex-composer-root", "type",
+        "data-mention-list-scroll-area", "data-dot-composer", "data-dot-message", "data-dot-header-controls",
+        "hidden", "data-role", "data-floating", "data-codex-inactive-chat-pane", "data-floating-chat-surface",
+        "data-viewer-placement", "data-dot-sidebar", "data-dot-entity-sidebar", "data-right-panel-composer-overlay-content",
       ],
     });
   };
   observeAttributes(document.documentElement);
   const observeBody = () => {
     observeAttributes(document.body);
-    observePartTree(document.body);
+    // Some desktop portals are direct children of html, next to body.
+    observePartTree(leafLayout ? document.documentElement : document.body);
   };
   if (document.body) observeBody();
   else if (typeof document.addEventListener === "function") {
     bodyReadyHandler = () => {
       if (!window[DISABLED_KEY]) {
+        dropLandmarks();
         observeBody();
         if (leafLayout) syncViewerBoundaries();
         scheduleEnsure({ scope: true, parts: true }, 0);
@@ -2173,6 +2402,10 @@
   }, 30000);
   window[STATE_KEY].timer = timer;
   const visibilityHandler = () => {
+    if (deferredParts && !document.hidden) {
+      scheduler.scope = scheduler.parts = true;
+      flushScheduledEnsure();
+    }
     syncMediaElement();
     syncStreamState();
   };

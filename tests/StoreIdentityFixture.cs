@@ -32,6 +32,8 @@ namespace Windows.Management.Deployment {
         } }
         public StoreFixture[] FindPackageForUser(string user, string fullName) {
             if (user != "" || fullName != StoreFixture.Full || StoreFixture.scenario == "notHere") return new StoreFixture[0];
+            if (StoreFixture.scenario == "deniedVolumeRegistration")
+                throw new UnauthorizedAccessException(@"C:\Users\private\example");
             if (StoreFixture.scenario == "many") return new[] { new StoreFixture(), new StoreFixture() };
             return new[] { new StoreFixture() };
         }
@@ -74,6 +76,20 @@ namespace Windows.Management.Deployment {
         public string Path { get { return root; } }
 
         static int failed;
+        static void CheckRootFailure(string test, string expected) {
+            scenario=test;
+            try {
+                WorkspaceStore.Resolve();
+                throw new Exception("Unexpectedly accepted " + test);
+            } catch (InvalidOperationException error) {
+                Require(Object.Equals(error.Data["StoreCode"],"LV-STORE-ROOT") &&
+                    Convert.ToString(error.Data["RootCheck"])==expected &&
+                    Convert.ToString(error.Data["StoreVersion"])=="1.2.3.4" &&
+                    Object.Equals(error.Data["AccessDenied"],true)==(test=="deniedVolumeRegistration") &&
+                    !error.Message.Contains(root) && !error.Message.Contains(Private),
+                    test+" reports "+expected+" without a path");
+            }
+        }
         static void Check(string test, params string[] parts) {
             scenario=test;
             string message="";
@@ -230,10 +246,16 @@ namespace Windows.Management.Deployment {
             CheckOptional(physical);
             CheckReplacements(physical);
             Check("registered-root");
-            Check("unregistered","LV-W-STORE-ROOT");
-            Check("offline","LV-W-STORE-ROOT");
-            Check("notHere","LV-W-STORE-ROOT");
-            Check("many","LV-W-STORE-ROOT");
+            CheckRootFailure("unregistered","Volume");
+            CheckRootFailure("offline","Volume");
+            CheckRootFailure("notHere","Registration");
+            CheckRootFailure("many","Registration");
+            CheckRootFailure("deniedVolumeRegistration","Registration");
+            string manifest=physical+@"\AppxManifest.xml";
+            File.Move(manifest,manifest+".saved");
+            try { CheckRootFailure("missing-manifest","Contents"); }
+            finally { File.Move(manifest+".saved",manifest); }
+            Check("registered-again");
             Check("SignatureKind","主包身份","SignatureKind");
             Check("IsDevelopmentMode","主包身份","IsDevelopmentMode");
             scenario="registered-root";
@@ -245,10 +267,10 @@ namespace Windows.Management.Deployment {
                 Console.WriteLine("PASS redirected root still checks file signature");
             }
             root=args[3];
-            Check("wrong-target","LV-W-STORE-ROOT");
+            CheckRootFailure("wrong-target","Volume");
             CheckUsage("wrong-target");
             root=args[4];
-            Check("wrong-package","LV-W-STORE-ROOT");
+            CheckRootFailure("wrong-package","Target");
             CheckUsage("wrong-package");
             root=args[5];
             Check("linked-app","应用文件");

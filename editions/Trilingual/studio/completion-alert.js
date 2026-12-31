@@ -1,5 +1,5 @@
-// Local task-finish reminders. The event adapter reads only notification method,
-// status metadata and identifiers; it never reads message or tool text.
+// Local task-finish reminders. Only inspect event names, status and identifiers.
+// Never read message or tool text, agent names or thread history.
 const leafCompletionAlertDefaults=Object.freeze({enabled:false,threshold:15,backgroundOnly:true,sound:true,volume:35});
 const leafCompletionThresholds=[15,30,60];
 const leafCompletionParentWaitMs=2500;
@@ -39,6 +39,10 @@ function leafCompletionClassify(message){
     return {kind:isRequest?'approval-requested':'approval-resolved',requestId};
   }
   if(method==='thread/started')return {kind:'thread'};
+  // Native agents can emit activity instead of the legacy spawn tool.
+  // Interactions can target the parent, so they do not establish ownership.
+  if((method==='item/started'||method==='item/completed')&&p.item?.type==='subAgentActivity'&&
+     (p.item.kind==='started'||p.item.kind==='completed'))return {kind:'activity'};
   if(method==='item/completed'&&p.item?.type==='collabAgentToolCall'&&
      p.item.tool==='spawnAgent'&&['completed','failed'].includes(p.item.status))return {kind:'spawn'};
   // A command, tool or assistant message can finish many times in a turn.
@@ -95,6 +99,9 @@ function leafCompletionMachine(cancelApproval,cancelCompletions,releasePeer){
     const active=runs.get(key);
     if(active)active.child=true;
   }
+  function observeThread(host,thread){
+    if(thread)markChild(host,thread.id,thread.parentThreadId??thread.source?.subAgent?.thread_spawn?.parent_thread_id);
+  }
   function retire(key){
     const run=runs.get(key);
     if(!run)return;
@@ -115,17 +122,36 @@ function leafCompletionMachine(cancelApproval,cancelCompletions,releasePeer){
   }
   function reset(){runs.clear();seen.clear();earlyResolutions.clear();children.clear()}
   function receive(message,now,prefs,context={}){
+    const host=message?.hostId??'';
+    if(typeof host!=='string'||host.length>256)return null;
+    // On reattachment the host can include the relationship in its reply
+    // without re-emitting thread/started. Never request or infer missing data.
+    if(message?.type==='mcp-response'){
+      const method=message.requestMethod;
+      if(!['thread/start','thread/read','thread/resume','thread/list'].includes(method))return null;
+      const reply=message.message;
+      if(!reply||reply.error!=null)return null;
+      if(method==='thread/list'){
+        const page=reply.result?.data;
+        if(Array.isArray(page)){
+          for(let i=0;i<Math.min(page.length,historyLimit);i++)observeThread(host,page[i]);
+        }
+      }else observeThread(host,reply.result?.thread);
+      return null;
+    }
     const event=leafCompletionClassify(message);
     if(!event)return null;
     const p=(message.type==='mcp-request'?message.request:message).params??{};
-    const host=message.hostId??'',thread=p.threadId??p.thread?.id??'';
+    const thread=p.threadId??p.thread?.id??'';
     const ids=[p.turnId,p.turn?.id,p.taskId,p.task?.id].filter(x=>x!=null);
     const id=ids[0]??'';
-    if([host,thread,id].some(x=>typeof x!=='string'||x.length>256)||ids.some(x=>x!==id))return null;
-    if(p.thread?.id===thread){
-      markChild(host,thread,p.thread.parentThreadId??p.thread.source?.subAgent?.thread_spawn?.parent_thread_id);
-    }
+    if([thread,id].some(x=>typeof x!=='string'||x.length>256)||ids.some(x=>x!==id))return null;
+    if(p.thread?.id===thread)observeThread(host,p.thread);
     if(event.kind==='thread')return null;
+    if(event.kind==='activity'){
+      markChild(host,p.item.agentThreadId,p.threadId);
+      return null;
+    }
     const key=JSON.stringify([host,thread]);
     if(event.kind==='spawn'){
       const {senderThreadId,receiverThreadIds,status}=p.item;

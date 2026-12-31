@@ -42,15 +42,17 @@ export function nightLayoutCss(css) {
 
 // Stop every wallpaper rule at the native tool boundary. Cards, menus and
 // overlays in those panes can use the exact same classes as the thread.
-const toolBoundaries = `
+// A normal Dot page can use the right-panel portal as a display:contents
+// wrapper. Only reading rules may cross a verified active Dot wrapper.
+const toolBoundaries = (reading = false) => `
     [data-viewer-placement], [data-browser-sidebar-browser-tab-id], [data-artifact-generation-boundary],
-    [data-app-block-preview], [data-testid="image-preview-dismiss-area"], [data-right-panel-composer-overlay-content],
+    [data-app-block-preview], [data-testid="image-preview-dismiss-area"], [data-right-panel-composer-overlay-content]${reading ? ':not(.contents[data-lv-dot="layer"])' : ''},
     .xterm, .monaco-editor, .cm-editor`;
 export function workspaceStyle(css) {
   // Inside @scope, "html …" would look for a second html below the root.
   const rules = css.replaceAll('html[data-dream-skin="active"]', ':scope[data-dream-skin="active"]')
     .replace(/^:root \{/gm, ':scope {');
-  return `@scope (html) to (pre, ${toolBoundaries}) {\n${rules}\n}`;
+  return `@scope (html) to (pre, ${toolBoundaries()}) {\n${rules}\n}`;
 }
 
 // Only built-in reading rules may reach a conversation's pre. Keep wallpaper
@@ -60,7 +62,7 @@ export function workspaceStyle(css) {
 function readingStyle(css) {
   return `@layer dreamskin-accessibility {
     @scope (html[data-dream-skin="active"][data-dream-ui="wallpaper-only"]) to (
-      ${toolBoundaries},
+      ${toolBoundaries(true)},
       dialog, [role="dialog"], [role="menu"], [popover], [contenteditable="true"]
     ) {\n${css}\n}
   }`;

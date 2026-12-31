@@ -105,18 +105,25 @@ function leafHomeGreeting({ui,panel,watch,closeMenu,blocked,syncSaved}){
   // Keep the native project picker and its listeners intact. Only the dedicated
   // Codex home title is eligible, never a thread heading or composer placeholder.
   function mount(main){
-    let next=null,title=null,logo=null;
-    if(main&&!disposed){
+    let next=null,title=null,logo=null,kind='';
+    if(main&&!disposed&&main.querySelector('[data-feature="game-source"]')){
       for(const area of main.querySelectorAll('[role="main"]')){
         if(area.closest('[hidden],[inert],[data-app-shell-active-page=false],[data-ds-part="thread"],article'))continue;
         const label=area.querySelector('[data-feature="game-source"] > [class~="group/title"]');
         if(!label||label.closest('[hidden],[inert],[data-app-shell-active-page=false],[data-ds-part="thread"],[contenteditable=true],article'))continue;
         const glyph=area.querySelector('[data-testid="home-icon"]');
         if(!glyph&&!label.closest('[class~="group/home-composer-layout"]'))continue;
-        next=area;title=label.parentElement;logo=glyph;break;
+        next=area;title=label.parentElement;logo=glyph;
+        // A project picker can appear inside an existing title. Limit this
+        // check to the one home label, even on a cached page.
+        kind=label.firstElementChild?'project':'plain';
+        break;
       }
     }
-    if(next===home&&hero===title&&mark===logo&&(!hero||saved.kind==='none'||line.parentNode===hero))return;
+    if(next===home&&hero===title&&mark===logo&&(!hero||saved.kind==='none'||line.parentNode===hero)){
+      if(hero&&hero.dataset.lvGreeting!==kind)hero.dataset.lvGreeting=kind;
+      return;
+    }
     release();
     if(next&&home!==next)draw();
     home=next;hero=title;mark=logo;
@@ -125,7 +132,7 @@ function leafHomeGreeting({ui,panel,watch,closeMenu,blocked,syncSaved}){
       if(hero.hasAttribute('data-lv-greeting')){
         for(const stale of hero.querySelectorAll(':scope > button.lv-home-line'))stale.remove();
       }
-      hero.setAttribute('data-lv-greeting','');
+      hero.dataset.lvGreeting=kind;
       mark?.setAttribute('data-lv-home-icon','');
     }
     paint();schedule(true);

@@ -29,7 +29,7 @@ node tools/studio.mjs dist
 - 原版工作区优先核实并持有主应用的 AppExecLink，确认子进程归属、完整包名和主应用身份后才放行管道。缺少可用别名时保留已核实的直接路径。只有直接创建明确被拒且没有子进程和本次回执，才允许再核实一次商店入口。等待登录、身份不符或超时均不再启动。
 - 遇到商店安装根目录带重解析标记时，使用 [Windows 存储卷登记](https://learn.microsoft.com/en-us/uwp/api/windows.management.deployment.packagevolume)和[句柄最终路径](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfinalpathnamebyhandlew)核对同一用户和完整包名。目标必须是受信卷上该包的精确目录，清单、app 子目录和客户端文件不接受链接，保留 App ID、清单与签名检查。
 - 比对完整命令时允许尾部空格和制表符。发现空命令行时，丢弃整次进程快照，间隔 200 毫秒最多重读 8 次。持续缺失或出现不合法参数时拒绝连接，保持创建时间、会话和端口检查。
-- 启动助手用单次管道回执代替落盘的引导结果。独立窗口只在可选日志写入报 `EPERM`、`EACCES` 或 `EROFS` 时关闭本次日志输出，`running.json` 中的 `logStatus` 记录短码。
+- 启动助手用单次管道回执代替落盘的引导结果。独立窗口先打开并核对两份可选日志，再逐份清空。任一文件打开或核验失败时保留已有内容，助手仍可启动。日志不可用时，`running.json` 中的 `logStatus` 只记录 `EPERM`、`EACCES`、`EROFS`、`EBUSY`、`ENOSPC`、`EIO` 或 `UNAVAILABLE`。检查入口核实窗口归属后才显示原因。
 - 原版工作区用独占临时文件测试状态目录。仅当助手收到 `EPERM`、`EACCES` 或 `EROFS` 且随包启动器可写时，启用 `LV-W-RELAY`。启动器为本次启动或请求建立[限定用户的本地管道](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)，拒绝网络连接并[核对助手 PID](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeclientprocessid)。助手只回传单字节状态。启动器复核归属，原子更新原目录中的 `status.json`，结束本次请求后关闭管道。唤回必须收到新的确认，不凭上次状态接管。无可用回传路径时在启动前返回 `LV-W-STORAGE`。
 - 重新打开时核对窗口与助手的身份，等待同一请求的确认。短暂的状态文件占用可重试，持续占用时不报告成功，不断开已有连接。`workspace-v1/errors.log` 记录阶段和短码，`uv` 是运行库错误号。 该文件为可选诊断。文件被占用时报告 LV-W-LOG，仍需本次请求的有效状态。Node 无法写入时由启动器先检查代存条件，通过专用通道接收状态。
 - 按[Windows 包标识规则](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview)比较包名和包系列名，忽略大小写，严格核对应用 ID、签名及入口。启动时缺少本机授权或无法验证额度组件就跳过查询。显示设置与本机授权相互独立。

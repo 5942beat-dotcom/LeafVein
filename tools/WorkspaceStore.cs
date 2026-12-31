@@ -64,25 +64,32 @@ namespace LeafVein {
             return result;
         }
 
-        static string VerifyStoreRoot(string root, string fullName) {
+        internal enum RootCheck { None, Target, Volume, Registration, Contents }
+
+        static string VerifyStoreRoot(string root, string fullName, out RootCheck check) {
             // A directory named WindowsApps is not proof. The final directory
             // must be the precise package on an online volume where Windows
             // also registers that package for the current user.
+            check = RootCheck.Target;
             string resolved = FinalPath(root);
             if (!Same(Path.GetFileName(root), fullName) || !Same(Path.GetFileName(resolved), fullName))
                 throw new InvalidDataException();
+            check = RootCheck.Volume;
             foreach (var volume in new PackageManager().FindPackageVolumes()) {
                 if (volume.IsOffline) continue;
                 var store = volume.PackageStorePath;
                 if (String.IsNullOrEmpty(store) || !Same(Path.GetFileName(store.TrimEnd('\\')), "WindowsApps") ||
                     !Same(Path.Combine(store, fullName), resolved)) continue;
+                check = RootCheck.Registration;
                 var installed = volume.FindPackageForUser(String.Empty, fullName).SingleOrDefault();
                 if (installed == null || !Same(installed.Id.FullName, fullName) ||
                     !Same(installed.InstalledLocation.Path, root)) continue;
+                check = RootCheck.Contents;
                 if (!Same(FinalPath(Path.Combine(root, "app")), Path.Combine(resolved, "app")) ||
                     !Same(FinalPath(Path.Combine(root, Client)), Path.Combine(resolved, Client)) ||
                     !Same(FinalPath(Path.Combine(root, "AppxManifest.xml")), Path.Combine(resolved, "AppxManifest.xml")))
                     throw new InvalidDataException();
+                check = RootCheck.None;
                 return resolved;
             }
             throw new InvalidDataException();
@@ -220,16 +227,14 @@ namespace LeafVein {
             }, x => x != null, "缺少版本号");
 
             string manifest;
-            string stage = "商店版 ChatGPT 应用文件";
+            RootCheck check = RootCheck.None;
             try {
                 var root = package.InstalledLocation.Path;
                 physicalRoot = root;
                 var attributes = File.GetAttributes(root);
                 if ((attributes & FileAttributes.Directory) == 0) throw new InvalidDataException();
                 if ((attributes & FileAttributes.ReparsePoint) != 0) {
-                    stage = "商店版 ChatGPT 安装目录归属（LV-W-STORE-ROOT）";
-                    physicalRoot = VerifyStoreRoot(root, fullName);
-                    stage = "商店版 ChatGPT 应用文件";
+                    physicalRoot = VerifyStoreRoot(root, fullName, out check);
                 }
                 exe = Path.Combine(root, Client);
                 manifest = Path.Combine(root, "AppxManifest.xml");
@@ -237,7 +242,13 @@ namespace LeafVein {
                     !LocalFile(manifest) || !LocalFile(exe))
                     throw new InvalidDataException();
             } catch (Exception error) {
-                throw Failure(stage, AccessDenied(error), error);
+                // Preserve the old script hint. The desktop only receives a fixed
+                // checkpoint and the validated numeric version, never a path.
+                var failure = Failure(check == RootCheck.None ? "商店版 ChatGPT 应用文件" :
+                    "商店版 ChatGPT 安装目录归属（LV-W-STORE-ROOT）", AccessDenied(error), error);
+                failure.Data["StoreVersion"] = version;
+                if (check != RootCheck.None) failure.Data["RootCheck"] = check;
+                throw failure;
             }
             return ReadManifest(() => File.OpenRead(manifest), name, publisher, version);
         }
@@ -312,9 +323,10 @@ namespace LeafVein {
                 FileIdentity info;
                 const FileAttributes mask = FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device;
                 // 商店目录可能拒绝打开目录句柄。仅对系统登记的商店目录使用注册信息和路径复核，包内目录与文件仍持有句柄。
+                RootCheck rootCheck;
                 if (openError == 5 && registeredRoot != null &&
                     (File.GetAttributes(path) & mask) == FileAttributes.Directory &&
-                    Same(VerifyStoreRoot(registeredRoot, Path.GetFileName(registeredRoot)), physicalRoot))
+                    Same(VerifyStoreRoot(registeredRoot, Path.GetFileName(registeredRoot), out rootCheck), physicalRoot))
                     return default(FileIdentity);
                 if (handle.IsInvalid || !GetFileInformationByHandle(handle, out info) ||
                     (info.Attributes & mask) != kind) throw new InvalidDataException();

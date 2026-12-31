@@ -40,7 +40,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   let reading=false;
   // The shell also owns preview tabs. Keep the print, settings and editor in
   // the same coordinates as the conversation rather than the full workspace.
-  function conversation(root){
+  function conversation(root,activating){
     if(studio)return root;
     const surfaces=root.querySelectorAll('[data-ds-part="thread"],[data-ds-part="home"]');
     if(surfaces.length===1)return surfaces[0];
@@ -50,8 +50,13 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(surfaces.length)return surfaces[0]; // Observe a page that is still being laid out.
     // The composer can mount before the scroll area. Its first full-width
     // ancestor on the left is a better boundary than the input itself.
+    // A loading shell has no real boundary yet. Leave the previous gutters
+    // in place until the scroller mounts or the normal editor pass runs.
+    if(activating)return null;
+    const editor=root.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
+    if(!editor)return null;
     const edge=root.getBoundingClientRect().left+root.clientLeft;
-    for(let n=root.querySelector('[data-ds-part="composer"]')?.parentElement;n&&n!==root;n=n.parentElement){
+    for(let n=editor.parentElement;n&&n!==root;n=n.parentElement){
       if(n.clientWidth&&Math.abs(n.getBoundingClientRect().left-edge)<2)return n;
     }
     return null;
@@ -84,6 +89,15 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     const compact=!studio&&(w<=1120||matchMedia('(max-width:1440px)').matches);
     const paperTop=valid?Math.max(0,(area.top-top)/scale):null;
     const areaBox={left,top,w,h,scale,start,end,compact,paperTop};
+    // Dot's responsive transcript can be wider than the Codex column.
+    // Reserve the actual column, including its horizontal offset and padding.
+    if(valid&&pane.matches('.messages-scroll')){
+      const column=pane.querySelector('.message-list')?.getBoundingClientRect();
+      if(column?.width){
+        areaBox.leftEnd=Math.max(0,(column.left-left)/scale-8);
+        areaBox.rightStart=Math.min(w,(column.right-left)/scale+8);
+      }
+    }
     if(!studio)place(areaBox);
     const num=n=>parseFloat(n)||0;
     function strip(name){
@@ -232,9 +246,10 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(entries.length===1&&entries[0].target===watchedEditor){
       if(geo?.w<800&&main?.isConnected)positionControls();
     }else update();
+    settings?.motionFeedback.fadeThread(pane);
   });
   let watchedStats=null,pane=null,threadPage=null,watchedEditor=null;
-  function mount(){
+  function mount(threadHint,{restoring=false,started,composer}={}){
     if(disposed||!document.body)return;
     const next=document.querySelector('main[data-ds-part="main"]');
     if(!next){
@@ -243,12 +258,18 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       desktop?.metrics?.mount(null);
       trigger.hidden=true;settings?.greeting.mount(null);settings?.gauge.place(null);settings?.suspend();return;
     }
-    const lane=conversation(next);
+    const lane=!studio&&threadHint&&next.contains(threadHint)?threadHint:conversation(next,started!=null);
     settings?.greeting.mount(next);
-    const editor=studio?null:next.querySelector('[data-ds-part="composer"]');
+    // The renderer already knows the active composer. On a page flip its
+    // replacement is resolved by the next coalesced pass. No need to walk
+    // the hidden histories for an editor still marked on the outgoing page.
+    const previous=watchedEditor&&next.contains(watchedEditor)&&
+      !watchedEditor.closest('[data-app-shell-active-page="false"]')?watchedEditor:null;
+    const editor=studio?null:started!=null?previous:composer!==undefined?composer:
+      next.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
     desktop?.metrics?.mount(print);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
-    const changed=next!==main||pane!==lane||watchedStats!==stats||editor!==watchedEditor||
+    const changed=next!==main||pane!==lane||watchedStats!==stats||
       !host.isConnected||!print.isConnected;
     if(!host.isConnected)document.body.append(host);
     if(changed){
@@ -256,8 +277,13 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       // survives scroll-area replacement and changes on actual navigation.
       const thread=lane?.dataset.dsPart==='thread';
       const page=thread?lane.closest('[data-app-shell-active-page]'):null;
-      const switched=thread&&main?.isConnected&&(main!==next||
-        (threadPage?.isConnected&&page&&page!==threadPage));
+      // The shell can evict the outgoing page in the same commit as the
+      // switch. A trusted row activation confirms that navigation, but a
+      // replacement scroller on the same page still isn't a switch.
+      const requested=settings?.motionFeedback.requested();
+      const switched=thread&&main&&((main!==next&&(main.isConnected||requested))||
+        (threadPage&&page&&page!==threadPage&&(threadPage.isConnected||requested)));
+      if(pane!==lane)settings?.motionFeedback.clearBody();
       threadPage=page;
       if(!print.isConnected&&!studio)document.body.append(print);
       main=next;pane=lane;watchedStats=stats;watchedEditor=editor;
@@ -273,10 +299,24 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       const last=!studio&&!dialog.open&&measured.get(pane);
       if(last){
         geo=last;place(geo);present();
-      }else update();
-      if(switched)settings?.switched();
+      }else if(started==null||!geo||dialog.open||(lane&&!thread))update();
+      // A new thread or loading shell receives its first ResizeObserver callback
+      // before paint. Reading dimensions here would force an extra layout
+      // in the middle of the host's virtual-list mount.
+      if(switched&&!restoring)settings?.motionFeedback.switched(lane,started);
       desktop?.metrics?.routeChanged();
-    }else syncAppearance();
+    }else{
+      // A late editor should not reset the pane observation or force the
+      // just-mounted history through another measurement and paint.
+      if(editor!==watchedEditor){
+        if(watchedEditor&&watchedEditor!==pane&&watchedEditor!==main)sizeWatcher.unobserve(watchedEditor);
+        watchedEditor=editor;
+        if(editor&&editor!==pane&&editor!==main)sizeWatcher.observe(editor,{box:'border-box'});
+        else if(geo?.w<800)positionControls();
+        desktop?.metrics?.routeChanged();
+      }
+      syncAppearance();
+    }
     settings?.start();
   }
   function remember(prev){
@@ -465,7 +505,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     host.remove();main=null;
   }
   return {
-    print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
+    waiting:settings?.motionFeedback.opening,print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
     serialize:()=>same(saved,model.defaults())?'':JSON.stringify(saved),
     snapshot:()=>model.read(saved),
     load(value){

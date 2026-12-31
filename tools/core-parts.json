@@ -21,6 +21,7 @@
     "studio/greetings.js",
     "studio/greeting-editor.js",
     "studio/home-greeting.js",
+    "studio/workspace-motion.js",
     "studio/workspace-settings.js"
   ],
   "editions/Trilingual/studio/settings.js": [
@@ -30,6 +31,7 @@
     "studio/greetings.js",
     "studio/greeting-editor.js",
     "studio/home-greeting.js",
+    "studio/workspace-motion.js",
     "editions/Trilingual/studio/workspace-settings.js"
   ],
   "studio/layout-ui.js": [

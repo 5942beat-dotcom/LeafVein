@@ -37,9 +37,15 @@ function leafFilmPlate(ui){
     percent.textContent=value+'%';
   }
   progress(0);
-  const paper=el('div',screen,'film-paper');
+  // The entry and exit have different centres. Keep their transforms on
+  // separate layers so neither disqualifies the other for compositing.
+  const water=el('div',screen,'film-water');
+  const still=el('div',water,'film-still');
+  const iris=el('div',still,'film-iris');
+  const paper=el('div',iris,'film-paper');
   const glint=el('div',screen,'wave-light');
-  el('div',screen,'film-crest').setAttribute('aria-hidden','true');
+  const crest=el('div',screen,'film-crest');
+  crest.setAttribute('aria-hidden','true');
   const tools=el('div',screen,'projection-tools');
   const sound=button(tools,'toggle-sound','切换本次声音 · M','silent');
   const invitation=el('span',sound,'invite','开启声音');
@@ -56,7 +62,7 @@ function leafFilmPlate(ui){
   el('kbd',skip,'','Esc');
   const track=el('div',screen,'movie-track');
   const fill=el('div',track);
-  return {screen,seal,progress,status,tools,sound,paintSound,skip,track,fill,paper,glint,mist};
+  return {screen,seal,progress,status,tools,sound,paintSound,skip,track,fill,water,still,iris,paper,crest,glint,mist};
 }
 
 // This layer is behind the film and outside its modal. On a slow boot the
@@ -138,7 +144,7 @@ function leafArrival(css,modes){
 // A short-lived local movie. The browser gets bytes only for the requested
 // cut. Skipping it invalidates pending chunks and immediately frees the player.
 function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
-  const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,paper,glint,mist}=leafFilmPlate(ui);
+  const {screen,seal,progress,tools,sound,paintSound,skip,track,fill,water,still,iris,paper,crest,glint,mist}=leafFilmPlate(ui);
   const motion=matchMedia('(prefers-reduced-motion: no-preference)');
   const lap=2800,loadLimit=8000;
   screen.style.setProperty('--film-lap',lap+'ms');
@@ -228,9 +234,7 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     prev.mark?.finish();
     clearTimeout(prev.timer);
     clearTimeout(prev.paintTimer);
-    cancelAnimationFrame(prev.waterFrame);
-    screen.removeAttribute('data-unsealing');
-    screen.style.removeProperty('--unseal');
+    closeIris(prev);
     prev.observer?.disconnect();
     for(const effect of prev.effects||[])effect.cancel();
     const v=prev.video;
@@ -319,18 +323,37 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     }
     try{window.__leafVeinOpeningReady?.('')}catch{stop(problem)}
   }
-  // A soft expanding hole reveals the real surface under the film.
+  // A static circular cut can move on the compositor even while the shell
+  // restores a long conversation. Keep the one real video stationary. At
+  // perspective 1px, z = 1 - k projects the inner layer at exactly 1/k
+  // throughout the outer layer's scale animation, with no per-frame script.
+  function expand(outer,inner,origin,k,timing,effects){
+    outer.style.transformOrigin=inner.style.transformOrigin=origin;
+    const wave=outer.animate([{transform:'scale(1)'},{transform:'scale('+k+')'}],timing);
+    effects.push(wave,inner.animate([
+      {transform:'perspective(1px) translateZ(0px)'},
+      {transform:'perspective(1px) translateZ('+(1-k)+'px)'}
+    ],timing));
+    return wave;
+  }
   function aperture(frame,effects){
-    const ring='linear-gradient(black,black),radial-gradient(circle closest-side,black '+frame.core*100+'%,transparent 100%)';
-    const diameters=[.1,frame.diameter];
+    const origin=frame.x+'px '+frame.y+'px';
+    // Keep the soft edge resolvable on the small static mask, including in
+    // split windows. The glint follows exactly the same two diameters.
+    const factor=Math.min(64,Math.max(1,frame.diameter*(1-frame.core)/2));
+    const diameters=[frame.diameter/factor,frame.diameter];
+    const ring='radial-gradient(circle '+diameters[0]/2+'px at '+origin+',transparent '+frame.core*100+'%,black 100%)';
     const timing={
       delay:frame.start*1000,duration:(frame.end-frame.start)*1000,
       // Keep the 4K movie unmasked until the handoff actually begins.
       easing:'cubic-bezier(.333333,0,.666667,1)',fill:'forwards'
     };
-    const wave=paper.animate(diameters.map(d=>({maskImage:ring,maskSize:'100% 100%,'+d+'px '+d+'px',
-      maskPosition:'0 0,'+(frame.x-d/2)+'px '+(frame.y-d/2)+'px'})),timing);
-    effects.push(wave);
+    const wave=expand(water,still,origin,factor,timing,effects);
+    // Do not mask the movie before the bead moves. Apply the gradient
+    // once at the cue instead of resizing a viewport mask on every frame.
+    effects.push(water.animate([{maskImage:ring},{maskImage:ring}],{
+      delay:timing.delay,duration:0,fill:'forwards'
+    }));
     // Fine lines on the moving waterline. One set of keyframes keeps the
     // reflected light and the aperture concentric during a live resize.
     const edge=frame.core*100;
@@ -357,8 +380,9 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     const x=seal.offsetLeft+seal.offsetWidth/2,y=seal.offsetTop+seal.offsetHeight/2;
     screen.style.setProperty('--spring-x',x+'px');
     screen.style.setProperty('--spring-y',y+'px');
-    screen.style.setProperty('--well',seal.offsetWidth*99/220);
-    screen.style.setProperty('--shore',Math.ceil(Math.hypot(Math.max(x,w-x),Math.max(y,h-y)))+2);
+    current.spring={origin:x+'px '+y+'px',well:seal.offsetWidth*99/220,
+      shore:Math.ceil(Math.hypot(Math.max(x,w-x),Math.max(y,h-y)))+2};
+    if(current.iris)unseal(current);
     const f=leafFrame(w,h,current.frame,current.mode,v.videoWidth,v.videoHeight);
     Object.assign(v.style,{width:f.width+'px',height:f.height+'px',left:f.left+'px',top:f.top+'px'});
     paper.dataset.wing=f.wing;
@@ -368,7 +392,7 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
     // A deliberate preview may still play the film with reduced motion.
     // Keep its framing and skip the extra full-screen effects in that case.
     if(!motion.matches||!Number.isFinite(duration)||!duration||!screen.animate)return;
-    const live=current.live&&CSS.supports('mask-composite','exclude')&&v.duration>=f.end;
+    const live=current.live&&CSS.supports('mask-image','radial-gradient(transparent,black)')&&v.duration>=f.end;
     const effects=current.effects=[
       fill.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration,fill:'both'})
     ];
@@ -410,29 +434,32 @@ function leafMovie(ui,{watch,finished,prepareMark,offline=false}){
       effect.currentTime=time;
     }
   }
+  function closeIris(current){
+    for(const effect of current.iris||[])effect.cancel();
+    current.iris=null;
+    screen.removeAttribute('data-unsealing');
+  }
   function unseal(current){
-    if(!motion.matches)return;
-    // Chromium can advance a composited reflection while the video clip is
-    // still waiting for its next paint. Commit both from one sampled radius.
+    // Resizing changes the dial's position. Keep its existing timeline and
+    // retire the old effects without letting their finish events win.
+    const elapsed=current.iris?.[0].currentTime||0;
+    if(!motion.matches||!screen.animate||!current.spring?.well){closeIris(current);return}
+    for(const effect of current.iris||[])effect.cancel();
+    const effects=current.iris=[];
+    const {origin,well,shore}=current.spring;
     const short=current.mode==='short';
     const gather=short?95:165, spread=short?510:730;
     screen.style.setProperty('--gather',gather+'ms');
     screen.style.setProperty('--spread',spread+'ms');
-    screen.style.setProperty('--unseal','0');
+    screen.style.setProperty('--well',well+'px');
     screen.setAttribute('data-unsealing','');
-    const start=document.timeline.currentTime??performance.now();
-    const step=now=>{
-      if(current!==job)return;
-      const t=(now-start-gather)/spread;
-      if(t>=1||!motion.matches){
-        screen.removeAttribute('data-unsealing');
-        screen.style.removeProperty('--unseal');
-        return;
-      }
-      if(t>0)screen.style.setProperty('--unseal',t*(1.5-.5*t*t));
-      current.waterFrame=requestAnimationFrame(step);
+    const timing={delay:gather,duration:spread,fill:'both',easing:'cubic-bezier(.333333,.5,.666667,1)'};
+    const wave=expand(iris,paper,origin,shore/well,timing,effects);
+    effects.push(crest.animate([well,shore].map(r=>({transform:'scale('+r/460.8+')'})),timing));
+    wave.onfinish=()=>{
+      if(current===job&&effects===current.iris)closeIris(current);
     };
-    current.waterFrame=requestAnimationFrame(step);
+    if(elapsed)for(const effect of effects)effect.currentTime=elapsed;
   }
   async function run(current,allowAudio){
     const v=current.video;
