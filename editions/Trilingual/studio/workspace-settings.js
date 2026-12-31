@@ -184,16 +184,19 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   const {workspace,appearance:appearancePanel,opening,alerts,tools}=panels;
   function selectTab(id){
     if(!ids.includes(id))id='workspace';
+    const previous=tablist.dataset.active;
     if(menu.open&&!appearancePanel.hidden&&id!=='appearance')appearance?.cancel();
     if(menu.open&&!alerts.hidden&&id!=='alerts'){
       whispers?.close();completion?.close();
     }
     tablist.dataset.active=id;
     tablist.style.setProperty('--lv-tab',ids.indexOf(id));
+    if(previous&&id!==previous)body.style.setProperty('--lv-tab-in',ids.indexOf(id)>ids.indexOf(previous)?'9px':'-9px');
     for(const name of ids){
       const tab=get('tab-'+name),active=name===id;
       tab.setAttribute('aria-selected',String(active));
       tab.tabIndex=active?0:-1;
+      tab.autofocus=active;
       panels[name].hidden=!active;
     }
     body.scrollTop=0;
@@ -525,8 +528,14 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   function open(){
     if(menu.open||disposed||ui.dialog.open||movie.active())return;
     stopSweep();toast.hidden=true;whispers?.open();appearance?.open();sync();
-    menu.inert=false;menu.showModal();trigger.setAttribute('aria-expanded','true');
-    selectTab(tablist.dataset.active);
+    // Let the native modal focus the selected tab directly. Focusing
+    // the close button first forces a second style pass on long pages.
+    body.style.removeProperty('--lv-tab-in');
+    menu.inert=false;menu.showModal();
+    body.scrollTop=0;
+    const tab=get('tab-'+tablist.dataset.active);
+    if(root.activeElement!==tab)tab.focus({preventScroll:true});
+    trigger.setAttribute('aria-expanded','true');
   }
   function show(preview){
     if(prefs.mode==='off'||(reduced.matches&&!preview))return;
@@ -671,7 +680,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   layout.onclick=enable;
   focus.onchange=()=>changeFocus(focus.checked);
   motion.onchange=()=>{prefs.switchMotion=motion.checked;save('switchMotion')};
-  tryMotion.onclick=()=>sweepLine(true);
+  tryMotion.onclick=()=>sweepLine(motionHint);
   live.onchange=()=>{prefs.live=live.checked;save('live')};
   sound.onchange=()=>{prefs.sound=sound.checked;save('sound')};
   slider.oninput=()=>{prefs.volume=slider.valueAsNumber;sync()};

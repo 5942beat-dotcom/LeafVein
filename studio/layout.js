@@ -266,8 +266,12 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       // survives scroll-area replacement and changes on actual navigation.
       const thread=lane?.dataset.dsPart==='thread';
       const page=thread?lane.closest('[data-app-shell-active-page]'):null;
-      const switched=thread&&main?.isConnected&&(main!==next||
-        (threadPage?.isConnected&&page&&page!==threadPage));
+      // The shell can evict the outgoing page in the same commit as the
+      // switch. A trusted row activation confirms that navigation, but a
+      // replacement scroller on the same page still isn't a switch.
+      const requested=settings?.motionFeedback.requested();
+      const switched=thread&&main&&((main!==next&&(main.isConnected||requested))||
+        (threadPage&&page&&page!==threadPage&&(threadPage.isConnected||requested)));
       if(pane!==lane)settings?.motionFeedback.clearBody();
       threadPage=page;
       if(!print.isConnected&&!studio)document.body.append(print);

@@ -82,9 +82,11 @@ def exercise(page, file, payload):
           throw Error('The fade also changed the highlighted text or surface');
         return pixel.getImageData(0,0,1,1).data[3]/255;
       };
-      const duration=entry.effect.getTiming().duration;
-      const start=sampleAlpha(0),middle=sampleAlpha(duration*.4),end=sampleAlpha(duration-1);
-      if(!(start>=.7&&start<middle&&middle<end&&end>.99))throw Error([start,middle,end]);
+      const duration=entry.effect.getComputedTiming().endTime;
+      const start=sampleAlpha(0),early=sampleAlpha(50),middle=sampleAlpha(duration*.5),end=sampleAlpha(duration-1);
+      // Leave more than a single faint frame while keeping the text readable.
+      if(!(start>=.7&&start<early&&early<.9&&early<middle&&middle<end&&end>.99&&duration<=220))
+        throw Error([start,early,middle,end,duration]);
       entry.currentTime=0;
       const p = lane1.querySelector('p'), sel = getSelection();
       sel.selectAllChildren(p);
@@ -237,6 +239,25 @@ def exercise(page, file, payload):
         }""")
     page.keyboard.press("Escape")
     assert page.evaluate("!ui('settings').open && layout().activeElement===ui('trigger')")
+    # When reopening a native modal the initial focus must already be on its
+    # intended control, not a stop at the dismiss button followed by a jump.
+    page.wait_for_timeout(250)
+    focused = page.evaluate("""() => {
+      const log=[],dialog=ui('settings');
+      const watch=e=>log.push(e.target.id);
+      dialog.addEventListener('focusin',watch);
+      ui('trigger').click();
+      dialog.removeEventListener('focusin',watch);
+      const first=ui('tab-workspace')||dialog.querySelector('.tones [aria-pressed=true]')||ui('edit');
+      return [log.length,layout().activeElement===first,dialog.matches(':modal'),
+          dialog.querySelector('.content').scrollTop];
+    }""")
+    assert focused == [1, True, True, 0], focused
+    page.wait_for_timeout(230)
+    page.locator("#lv-switch-preview").click()
+    assert page.evaluate("""() => enters.at(-1).effect.target===ui('motion-hint') &&
+        lights.at(-1).effect.target.classList.contains('thread-ray')""")
+    page.keyboard.press("Escape")
     page.emulate_media(reduced_motion="reduce")
     page.evaluate("() => ui('trigger').click()")
     assert page.evaluate("ui('settings').open && !ui('settings').querySelector('.dock').getAnimations().length")
@@ -244,7 +265,20 @@ def exercise(page, file, payload):
     assert page.evaluate("getComputedStyle(ui('settings')).display==='none'")
     page.emulate_media(reduced_motion="no-preference")
     page.wait_for_timeout(250)
-    page.evaluate("async () => {select(0);await settle();state().cleanup()}")
+    # A trusted navigation may evict its source at the same time as mounting
+    # its destination. It must not make the next normal visit look like a burst.
+    for index in (1, 2):
+        page.wait_for_timeout(580)
+        page.locator("#other").click()
+        switched = page.evaluate("""async i=>{
+          const count=enters.length;
+          select(i);
+          if(i===1)pages[0].remove();
+          await settle();
+          return enters.slice(count).some(a=>lane(i).contains(a.effect.target));
+        }""", index)
+        assert switched, index
+    page.evaluate("state().cleanup()")
     assert page.evaluate("!enters.some(running) && !lights.some(running) && !renderErrors.length")
     print("PASS reversible settings, immediate focus and hit testing, edition controls, reduced motion, disposal")
 
