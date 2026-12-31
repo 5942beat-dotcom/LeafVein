@@ -136,6 +136,52 @@ def exercise(page, file, payload):
       return centered&&held&&!waiting();
     }""")
     assert result
+    # A previous marker must not consume the intent for a second click.
+    # The shared frame can have a contents portal ahead of its real panel.
+    page.evaluate("""()=>{
+      select(0);
+      const main=current();
+      const portal=document.createElement('div');
+      portal.style.display='contents';portal.dataset.appShellActivePage='true';
+      main.prepend(portal);
+      empty.setAttribute('data-app-shell-focus-area','main');
+    }""")
+    page.locator('#other').click()
+    assert page.evaluate("""async()=>{
+      empty.replaceChildren();
+      empty.insertAdjacentHTML('afterbegin','<div style="height:0"><span hidden data-thread-opening-pending></span></div>');
+      await frame();await frame();
+      const box=empty.getBoundingClientRect(),w=sampleWait();
+      return w&&w.opacity>0&&Math.abs(w.left+w.right-box.left-box.right)<2&&w.bottom<box.bottom;
+    }""")
+    page.locator('#other').click()
+    assert page.evaluate("""async()=>{
+      await frame();
+      const held=sampleWait()?.opacity>0;
+      empty.replaceChildren();
+      const lane=window.activeLane=document.createElement('div');
+      lane.className='thread-scroll-container';
+      lane.innerHTML='<div data-thread-user-message-navigation-content>'+
+        '<div hidden><div data-turn-key="held"><p>Cached</p></div></div>'+
+        '<div data-virtualized-turn class="absolute" style="top:4000px"><div data-turn-key="stored"><p>Away</p></div></div>'+
+        '<div data-virtualized-turn></div></div>';
+      empty.append(lane);
+      await frame();await frame();
+      return held&&sampleWait()?.opacity>0;
+    }""")
+    assert page.evaluate("""async()=>{
+      const slot=activeLane.querySelector('[data-virtualized-turn].absolute');
+      slot.style.top='';slot.classList.remove('absolute');
+      await frame();
+      return !waiting()&&slot.querySelector('p').getBoundingClientRect().height>0;
+    }""")
+    # A press without a click is reversible. It must never create a label.
+    page.locator('#other').hover()
+    page.mouse.down()
+    assert page.evaluate("dom().querySelector('.thread-track[data-pressed]')&&!waiting()")
+    page.mouse.move(1100,500)
+    page.mouse.up()
+    assert page.evaluate("!dom().querySelector('.thread-track[data-pressed]')&&!waiting()")
     page.emulate_media(reduced_motion='reduce')
     page.locator('#other').click()
     assert page.evaluate("!waiting()")

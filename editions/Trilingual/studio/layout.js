@@ -256,7 +256,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       sizeWatcher.disconnect();main=pane=watchedStats=threadPage=watchedEditor=null;
       if(!studio)print.remove();
       desktop?.metrics?.mount(null);
-      trigger.hidden=true;settings?.greeting.mount(null);settings?.gauge.place(null);settings?.suspend();return;
+      trigger.hidden=true;settings?.greeting.mount(null);settings?.gauge.place(null);settings?.suspend(true);return;
     }
     const lane=!studio&&threadHint&&next.contains(threadHint)?threadHint:conversation(next,started!=null);
     settings?.greeting.mount(next);
