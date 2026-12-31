@@ -40,7 +40,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
   let reading=false;
   // The shell also owns preview tabs. Keep the print, settings and editor in
   // the same coordinates as the conversation rather than the full workspace.
-  function conversation(root){
+  function conversation(root,activating){
     if(studio)return root;
     const surfaces=root.querySelectorAll('[data-ds-part="thread"],[data-ds-part="home"]');
     if(surfaces.length===1)return surfaces[0];
@@ -50,8 +50,13 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     if(surfaces.length)return surfaces[0]; // Observe a page that is still being laid out.
     // The composer can mount before the scroll area. Its first full-width
     // ancestor on the left is a better boundary than the input itself.
+    // A loading shell has no real boundary yet. Leave the previous gutters
+    // in place until the scroller mounts or the normal editor pass runs.
+    if(activating)return null;
+    const editor=root.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
+    if(!editor)return null;
     const edge=root.getBoundingClientRect().left+root.clientLeft;
-    for(let n=root.querySelector('[data-ds-part="composer"]')?.parentElement;n&&n!==root;n=n.parentElement){
+    for(let n=editor.parentElement;n&&n!==root;n=n.parentElement){
       if(n.clientWidth&&Math.abs(n.getBoundingClientRect().left-edge)<2)return n;
     }
     return null;
@@ -253,7 +258,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       desktop?.metrics?.mount(null);
       trigger.hidden=true;settings?.greeting.mount(null);settings?.gauge.place(null);settings?.suspend();return;
     }
-    const lane=!studio&&threadHint&&next.contains(threadHint)?threadHint:conversation(next);
+    const lane=!studio&&threadHint&&next.contains(threadHint)?threadHint:conversation(next,started!=null);
     settings?.greeting.mount(next);
     // The renderer already knows the active composer. On a page flip its
     // replacement is resolved by the next coalesced pass. No need to walk
@@ -264,7 +269,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       next.querySelector('[data-ds-part="composer"]:not([data-app-shell-active-page="false"] *)');
     desktop?.metrics?.mount(print);
     const stats=print.querySelector(':scope > .rl09-usage > .rl09-stats');
-    const changed=next!==main||pane!==lane||watchedStats!==stats||editor!==watchedEditor||
+    const changed=next!==main||pane!==lane||watchedStats!==stats||
       !host.isConnected||!print.isConnected;
     if(!host.isConnected)document.body.append(host);
     if(changed){
@@ -294,13 +299,24 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       const last=!studio&&!dialog.open&&measured.get(pane);
       if(last){
         geo=last;place(geo);present();
-      }else if(!switched||!geo||dialog.open)update();
-      // A newly observed pane receives its first ResizeObserver callback
+      }else if(started==null||!geo||dialog.open||(lane&&!thread))update();
+      // A new thread or loading shell receives its first ResizeObserver callback
       // before paint. Reading dimensions here would force an extra layout
       // in the middle of the host's virtual-list mount.
       if(switched&&!restoring)settings?.motionFeedback.switched(lane,started);
       desktop?.metrics?.routeChanged();
-    }else syncAppearance();
+    }else{
+      // A late editor should not reset the pane observation or force the
+      // just-mounted history through another measurement and paint.
+      if(editor!==watchedEditor){
+        if(watchedEditor&&watchedEditor!==pane&&watchedEditor!==main)sizeWatcher.unobserve(watchedEditor);
+        watchedEditor=editor;
+        if(editor&&editor!==pane&&editor!==main)sizeWatcher.observe(editor,{box:'border-box'});
+        else if(geo?.w<800)positionControls();
+        desktop?.metrics?.routeChanged();
+      }
+      syncAppearance();
+    }
     settings?.start();
   }
   function remember(prev){

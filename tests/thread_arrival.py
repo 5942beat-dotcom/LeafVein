@@ -91,6 +91,19 @@ def exercise(page, fixture, script):
     page.wait_for_function("state().scope.overlay")
     page.evaluate("view(1).querySelector('[role=dialog]').removeAttribute('role')")
     page.wait_for_function("!state().scope.overlay")
+    # An inserted subtree can introduce new shell controls and overlay roles
+    # long after the cached pages have settled. Removing its ancestor must
+    # also drop the old landmarks without another navigation.
+    page.evaluate("""()=>{
+      const box=document.createElement('section');
+      box.id='controls';
+      box.innerHTML='<header class="app-header-tint"></header><input name="appearance-theme"><div role="menu"></div>';
+      document.documentElement.append(box);
+    }""")
+    page.wait_for_function("""() => state().scope.overlay && state().scope.baseState==='settings' &&
+      document.querySelector('#controls header').dataset.dsPart==='header'""")
+    page.evaluate("document.getElementById('controls').remove()")
+    page.wait_for_function("!state().scope.overlay && state().scope.baseState==='thread'")
     page.evaluate("start(2,true)")
     page.wait_for_function("!!waiting()")
     page.evaluate("select(1)")

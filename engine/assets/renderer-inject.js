@@ -1512,9 +1512,34 @@
     // A retained page can precede the active match in document order.
     return queryAll(selector).length > 0;
   };
-  // Retained conversations make whole-document CSS queries expensive. Use
-  // the browser's live tag collections for the built-in shell landmarks.
-  // Compatibility selectors and subtree lookups retain their own semantics.
+  // Live tag collections walk every retained conversation again after
+  // childList edits. Keep the few shell candidates in document order and
+  // recheck their selector and active page every time they are consumed.
+  const shellTags = new Map();
+  let roleNodes = null;
+  const roleLandmarks = '[role="main"],[role="menu"],[role="dialog"]';
+  const landmarkSelector = 'main,header,input,' + roleLandmarks;
+  const dropLandmarks = () => {
+    shellTags.clear();
+    roleNodes = null;
+  };
+  const changedLandmarks = (records) => {
+    // Check removals against the short lists, not the detached transcript.
+    // An insertion also covers a connected node moving to a different page.
+    if (records.some(r => r.type === "childList" && r.removedNodes.length)) {
+      const detached = node => node.getRootNode() !== document;
+      if (roleNodes?.some(detached)) return true;
+      for (const list of shellTags.values()) if (list.some(detached)) return true;
+    }
+    return records.some(record => {
+      if (record.type !== "childList") return record.attributeName === "role";
+      for (const node of record.addedNodes) {
+        if (node.nodeType === 1 && (node.matches(landmarkSelector) ||
+          (node.firstElementChild && node.querySelector(landmarkSelector)))) return true;
+      }
+      return false;
+    });
+  };
   const surfaceTags = { "shell-main": "main", "header-tint": "header", "appearance-radio": "input" };
   const indexedNodes = (key) => {
     if (!rl09Entry || COMPAT_PROFILE_OVERRIDES?.[key]) return null;
@@ -1523,7 +1548,8 @@
     const tag = surfaceTags[key];
     if (!tag || !document.getElementsByTagName) return null;
     const selector = selectorByKey.get(key).selector;
-    return Array.from(document.getElementsByTagName(tag)).filter((node) =>
+    if (!partObserver || !shellTags.has(tag)) shellTags.set(tag, Array.from(document.getElementsByTagName(tag)));
+    return shellTags.get(tag).filter((node) =>
       node.matches(selector) && !node.closest('[data-app-shell-active-page="false"]'));
   };
   const selectorHit = (key) => !!(indexedNodes(key)?.length ?? activeMatch(selectorByKey.get(key)?.selector));
@@ -1692,7 +1718,7 @@
     const layers = new Set();
     let lane = null;
     dotRoot = null;
-    if (main) {
+    if (main && (main.classList.contains("messaging-root") || main.querySelector(".messaging-root"))) {
       for (const scroll of main.getElementsByClassName("messages-scroll")) {
         if (!scroll.matches(dotScroll) || scroll.closest(dotExcluded)) continue;
         const pane = scroll.closest("main.thread-pane");
@@ -1764,24 +1790,29 @@
     if (part === "sidebar" || part === "dialog") setAttribute(node, BOUNDARY_ATTR, part);
     else if (node.hasAttribute?.(BOUNDARY_ATTR)) node.removeAttribute(BOUNDARY_ATTR);
   };
+  // The immediate page pass only owns the three surface markers. Leave
+  // message and toolbar reconciliation to the coalesced pass.
+  const pageNodes = new Set();
   const applyParts = (desired, subset) => {
-    for (const node of partNodes) {
+    for (const node of subset ? pageNodes : partNodes) {
       if (!desired.has(node) && (!subset || subset.has(node.getAttribute(PART_ATTR)))) {
         syncPart(node);
         partNodes.delete(node);
+        pageNodes.delete(node);
       }
     }
     for (const [node, part] of desired) {
       syncPart(node, part);
       partNodes.add(node);
+      if (pageParts.has(part)) pageNodes.add(node);
+      else pageNodes.delete(node);
     }
   };
-  // A pure active-page flip changes which landmarks are active but not
-  // their identities. Invalidate on child/role edits before filtering records.
-  let roleNodes = null;
+  // A pure page flip changes visibility, not the identity of these roles.
   const scanRoles = () => {
     const roles = { mains: [], dialogs: [], menu: false };
-    for (const node of (roleNodes ??= document.querySelectorAll("[role]"))) {
+    roleNodes ??= Array.from(document.querySelectorAll("[role]")).filter(node => node.matches(roleLandmarks));
+    for (const node of roleNodes) {
       const role = node.getAttribute("role");
       // CSS predicates also need the main landmarks on inactive pages.
       if (role === "main") roles.mains.push(node);
@@ -1875,6 +1906,7 @@
     for (const node of [...composerBorderRestores.keys()]) restoreComposerBorders(node);
     for (const node of partNodes) syncPart(node);
     partNodes.clear();
+    pageNodes.clear();
     for (const node of document.querySelectorAll(`[${PART_ATTR}],[${BOUNDARY_ATTR}]`)) syncPart(node);
   };
 
@@ -1995,7 +2027,8 @@
         root.style.removeProperty(property);
       }
     }
-    openingMarker = roleNodes = null;
+    openingMarker = null;
+    dropLandmarks();
     syncDot(null);
     removeParts();
     for (const node of inactiveViewers) node.removeAttribute("data-lv-inactive-viewer");
@@ -2135,7 +2168,6 @@
       return false;
     };
     partObserver = new MutationObserver((records) => {
-      if (roleNodes && records.some(r => r.type === "childList" || r.attributeName === "role")) roleNodes = null;
       const changed = records.some((record) => {
         if (record.type !== "attributes") return !leafLayout || structuralChange(record);
         if (record.attributeName === "inert" || record.attributeName === "aria-busy")
@@ -2153,6 +2185,7 @@
         return structuralClasses(record.oldValue) !== structuralClasses(current);
       });
       if (!changed) return;
+      if (leafLayout && (shellTags.size || roleNodes) && changedLandmarks(records)) dropLandmarks();
       let page = false;
       if (leafLayout && !window[DISABLED_KEY]) {
         // Keep notifications, timers and root recovery independent. A visible
@@ -2207,7 +2240,7 @@
   } : null;
 
   window[STATE_KEY] = {
-    ensure,
+    ensure(options) { dropLandmarks(); return ensure(options); },
     rl09Usage,
     opening:leafLayout?.opening,
     cleanup,
@@ -2299,6 +2332,7 @@
   else if (typeof document.addEventListener === "function") {
     bodyReadyHandler = () => {
       if (!window[DISABLED_KEY]) {
+        dropLandmarks();
         observeBody();
         if (leafLayout) syncViewerBoundaries();
         scheduleEnsure({ scope: true, parts: true }, 0);
