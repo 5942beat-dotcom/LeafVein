@@ -6,7 +6,7 @@ PORT_FILE="$HOME/Library/Application Support/Antigravity/DevToolsActivePort"
 PLUGIN_DIR="$HOME/.gemini/config/plugins/rhinelab-dew"
 
 echo ""
-echo "  晨露 / Morning Dew 1.0.1 · macOS 启动器"
+echo "  晨露 / Morning Dew · macOS 启动器"
 echo "  Google Antigravity 桌面端（Apple Silicon）"
 echo ""
 

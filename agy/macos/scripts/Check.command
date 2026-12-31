@@ -1,67 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="/Applications/Antigravity.app"
 PLUGIN_DIR="$HOME/.gemini/config/plugins/rhinelab-dew"
 DATA_DIR="$HOME/.gemini/antigravity/sidecar_data/rhinelab-dew/opening/data"
 PORT_FILE="$HOME/Library/Application Support/Antigravity/DevToolsActivePort"
 
 echo ""
-echo "  晨露 / Morning Dew 1.0.1 · macOS 环境与状态自检"
+echo "  晨露 / Morning Dew · macOS 环境与状态自检"
 echo "  =============================================="
 echo ""
 
+status=0
 if [ -d "$APP" ]; then
   VER="$(/usr/bin/plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null || echo '未知')"
   SIG="$(/usr/bin/codesign -dvv "$APP" 2>&1 | grep -m1 'TeamIdentifier=' || echo '未签名')"
   echo "  [OK] Antigravity.app    版本 $VER ($SIG)"
 else
   echo "  [!!] Antigravity.app    未找到"
+  status=1
 fi
 
 NODE_BIN=""
-for cand in "/opt/homebrew/bin/node" "$(command -v node 2>/dev/null || true)" "$HOME/Library/Application Support/Antigravity/bin/agy-node"; do
-  if [ -n "$cand" ] && [ -x "$cand" ]; then NODE_BIN="$cand"; break; fi
+for cand in "/opt/homebrew/bin/node" "$(command -v node 2>/dev/null || true)" "/usr/local/bin/node" "$HOME/Library/Application Support/Antigravity/bin/agy-node"; do
+  if [ -n "$cand" ] && [ -x "$cand" ] && NVER="$("$cand" -e 'if (Number.parseInt(process.versions.node, 10)<22 || typeof WebSocket!=="function") process.exit(1);console.log("v"+process.versions.node)' 2>/dev/null)"; then
+    NODE_BIN="$cand"
+    break
+  fi
 done
 if [ -n "$NODE_BIN" ]; then
-  NVER="$("$NODE_BIN" -e 'console.log("v"+process.versions.node)' 2>/dev/null || echo '未知')"
   echo "  [OK] Node 运行环境      $NVER ($NODE_BIN)"
 else
-  echo "  [!!] Node 运行环境      未找到 Node 22+ 或 agy-node"
+  echo "  [!!] Node 运行环境      未找到支持 WebSocket 的 Node 22+ 或 agy-node"
+  status=1
 fi
 
-if [ -f "$PLUGIN_DIR/plugin.json" ]; then
-  PVER="$(/usr/bin/env python3 -c "import json; print(json.load(open('$PLUGIN_DIR/plugin.json'))['version'])")"
-  echo "  [OK] 晨露插件           已安装 v$PVER ($PLUGIN_DIR)"
-else
-  echo "  [!!] 晨露插件           未安装 ($PLUGIN_DIR)"
-fi
+/usr/bin/env python3 "$ROOT/maintenance.py" check || status=1
 
 if [ -x "$PLUGIN_DIR/native/DewAudio" ] && [ "$("$PLUGIN_DIR/native/DewAudio" --inspect 2>/dev/null)" = "ok" ]; then
   echo "  [OK] 开屏音频助手       native/DewAudio (CoreAudio / AVFoundation)"
 else
   echo "  [!!] 开屏音频助手       异常或缺失"
+  status=1
 fi
 
-if [ -x "$PLUGIN_DIR/native/DewLocation.app/Contents/MacOS/DewLocation" ]; then
-  LOC="$("$PLUGIN_DIR/native/DewLocation.app/Contents/MacOS/DewLocation" --inspect 2>/dev/null || echo 'error')"
+LOC_BIN="$PLUGIN_DIR/native/DewLocation.app/Contents/MacOS/DewLocation"
+if [ -x "$LOC_BIN" ] && LOC="$("$LOC_BIN" --inspect 2>/dev/null)" && [[ "$LOC" == *'"inspect":true'* ]]; then
   echo "  [OK] 单次定位助手       native/DewLocation.app ($LOC)"
 else
   echo "  [!!] 单次定位助手       异常或缺失"
+  status=1
 fi
-
-MP4_CNT="$(find "$PLUGIN_DIR/media" -name '*.mp4' 2>/dev/null | wc -l | tr -d ' ')"
-MP3_CNT="$(find "$PLUGIN_DIR/audio/completion" -name '*.mp3' 2>/dev/null | wc -l | tr -d ' ')"
-WAV_CNT="$(find "$PLUGIN_DIR/audio/completion" -name '*.wav' 2>/dev/null | wc -l | tr -d ' ')"
-echo "  [OK] 影音素材           开屏影片 ${MP4_CNT}/6 支 · 完成/审批语音 ${MP3_CNT}/11 条（48k 双声道 WAV ${WAV_CNT}/11 条）"
 
 AGY_BIN=""
 for cand in "$DATA_DIR/usage-macos/agy" "/Applications/Gemini.app/Contents/Helpers/agy" "/opt/homebrew/bin/agy" "/usr/local/bin/agy"; do
   if [ -x "$cand" ]; then AGY_BIN="$cand"; break; fi
 done
 if [ -n "$AGY_BIN" ]; then
-  AGY_VER="$("$AGY_BIN" --version 2>/dev/null || echo '未知')"
-  echo "  [OK] 额度查询 CLI       v$AGY_VER ($AGY_BIN)"
+  echo "  [信息] 额度查询 CLI       已找到候选文件，查询时另行核验签名 ($AGY_BIN)"
 else
   echo "  [--] 额度查询 CLI       未检测到（其余主题/提醒功能不受影响）"
 fi
@@ -82,3 +79,4 @@ if [ -f "$DATA_DIR/notification.log" ]; then
   echo "  [INFO] 最近播报日志     $(tail -n 1 "$DATA_DIR/notification.log")"
 fi
 echo ""
+exit "$status"

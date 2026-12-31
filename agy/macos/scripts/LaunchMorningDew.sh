@@ -29,7 +29,7 @@ if /usr/bin/pgrep -x "Antigravity" >/dev/null 2>&1; then
   fi
 fi
 
-CHOICE="$(/usr/bin/osascript -e 'button returned of (display dialog "为显示晨露双环、开屏、壁纸与语音提醒，本次启动将为官方 Antigravity 开启随机本机回环调试端口（127.0.0.1）。完全退出后连接结束。\n\n仅在可信个人电脑使用，勿转发端口。" with title "晨露 · Morning Dew 1.0.1" buttons {"取消", "同意并启动"} default button "同意并启动" cancel button "取消")' 2>/dev/null || echo '取消')"
+CHOICE="$(/usr/bin/osascript -e 'button returned of (display dialog "为显示晨露双环、开屏、壁纸与语音提醒，本次启动将为官方 Antigravity 开启随机本机回环调试端口（127.0.0.1）。完全退出后连接结束。\n\n仅在可信个人电脑使用，勿转发端口。" with title "晨露 · Morning Dew" buttons {"取消", "同意并启动"} default button "同意并启动" cancel button "取消")' 2>/dev/null || echo '取消')"
 
 if [ "$CHOICE" != "同意并启动" ]; then
   exit 0

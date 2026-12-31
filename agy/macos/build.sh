@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build code-only macOS Apple Silicon (arm64 / macOS 14.0+) Morning Dew 1.0.1 package.
+# Build code-only macOS Apple Silicon (arm64 / macOS 14.0+) Morning Dew 1.0.2 package.
 # Contains zero copyrighted media, zero Google binaries, and zero user data.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-VERSION="1.0.1"
-MAC_REVISION="1.0.1-r3"
+VERSION="1.0.2"
+MAC_REVISION="1.0.2-preview.1"
 TARGET_ARCH="arm64"
 MIN_MACOS="14.0"
 BUILD_DIR="$SCRIPT_DIR/build"
@@ -102,6 +102,7 @@ cp "$BUILD_DIR/DewAudio" "$STAGE_DIR/native/DewAudio"
 cp -R "$BUILD_DIR/DewLocation.app" "$STAGE_DIR/native/DewLocation.app"
 cp -R "$LAUNCHER_APP" "$STAGE_DIR/Antigravity · 晨露.app"
 cp "$SCRIPT_DIR/install.py" "$STAGE_DIR/scripts/install.py"
+cp "$SCRIPT_DIR/scripts/maintenance.py" "$STAGE_DIR/scripts/maintenance.py"
 cp "$SCRIPT_DIR/usage-macos.mjs" "$STAGE_DIR/scripts/usage-macos.mjs"
 cp "$SCRIPT_DIR/alerts-macos.mjs" "$STAGE_DIR/scripts/alerts-macos.mjs"
 cp "$SCRIPT_DIR/scripts/Install.command" "$STAGE_DIR/Install.command"

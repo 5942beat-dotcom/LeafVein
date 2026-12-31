@@ -29,11 +29,10 @@ export function createAlertLogger(dataDir) {
       fs.mkdirSync(dataDir, {recursive: true})
       const entry = `${new Date().toISOString()} ${sanitizeToken(line, 240)}\n`
       const st = fs.lstatSync(logFile, {throwIfNoEntry: false})
-      if (!st || !st.isFile() || st.isSymbolicLink() || st.size > LOG_LIMIT) {
-        fs.writeFileSync(logFile, entry, {encoding: 'utf8', mode: 0o600})
-      } else {
-        fs.appendFileSync(logFile, entry, {encoding: 'utf8'})
-      }
+      if (st && (!st.isFile() || st.isSymbolicLink() || st.nlink !== 1)) return
+      const {O_WRONLY, O_CREAT, O_APPEND, O_TRUNC, O_NOFOLLOW = 0} = fs.constants
+      const flag = O_WRONLY | O_CREAT | O_NOFOLLOW | (st?.size > LOG_LIMIT ? O_TRUNC : O_APPEND)
+      fs.writeFileSync(logFile, entry, {encoding: 'utf8', mode: 0o600, flag})
     } catch {
       // Never let a logging error block playback or sidecar operation.
     }

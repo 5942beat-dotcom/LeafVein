@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Regression tests for Morning Dew 1.0.1 macOS alert playback, stereo WAV
+"""Regression tests for Morning Dew macOS alert playback, stereo WAV
 preparation, direct upgrade preservation, and privacy-safe notification logging.
 
-Run: python3 agy/macos/test_notifications.py [/path/to/MorningDew-1.0.1-Voice-win-x64.zip]
+Run: python3 agy/macos/test_notifications.py [/path/to/MorningDew-1.0.2-Voice-win-x64.zip]
 """
 
 import json
@@ -70,6 +70,7 @@ class AlertPlayerTests(unittest.TestCase):
 import assert from 'node:assert/strict';
 import {{EventEmitter}} from 'node:events';
 import fs from 'node:fs';
+import path from 'node:path';
 import {{createAlertPlayer}} from {json.dumps(ALERTS_MJS.as_uri())};
 
 const calls = [];
@@ -98,7 +99,7 @@ player.enqueue({{kind: 'approval', voice: 'zh', volume: 40}});
 await new Promise(r => setTimeout(r, 150));
 assert.equal(calls.length, 4);
 assert.deepEqual(
-  calls.map(c => c.args[2].split('/').pop()),
+  calls.map(c => path.basename(c.args[2])),
   ['approval-01.wav', 'approval-02.wav', 'approval-03.wav', 'approval-01.wav']
 );
 assert.equal(calls[0].cmd, '/usr/bin/afplay');
@@ -195,14 +196,17 @@ class UpgradeAndStereoWavTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "darwin", "macOS only")
     def test_stereo_wav_lead_in_and_direct_upgrade_preserves_user_data(self):
         if not self.official_zip:
-            self.skipTest("Provide MorningDew-1.0.1-Voice-win-x64.zip as argv[1] to run upgrade & WAV tests")
+            self.skipTest("Provide MorningDew-1.0.2-Voice-win-x64.zip as argv[1] to run upgrade & WAV tests")
         with tempfile.TemporaryDirectory(prefix="dew-upgrade-test-") as td:
             fake_home = Path(td) / "home"
             fake_home.mkdir()
+            env = dict(os.environ, HOME=str(fake_home), USERPROFILE=str(fake_home))
+            env.pop("ANTIGRAVITY_EXECUTABLE_DATA_DIR", None)
 
-            # 1. Initial install from official 1.0.1 Voice ZIP
+            # 1. Initial install from an official Voice ZIP
             subprocess.run(
                 [sys.executable, str(INSTALL_PY), str(self.official_zip), "--home", str(fake_home)],
+                env=env,
                 check=True,
                 text=True,
                 capture_output=True,
@@ -219,7 +223,7 @@ class UpgradeAndStereoWavTests(unittest.TestCase):
                     body = w.readframes(w.getnframes() - 31200)
                     self.assertTrue(any(body), f"{wav_path.name} audio body must not be empty")
 
-            # 2. Simulate user settings, custom wallpaper, and an older 1.0.1-r1 plugin missing alerts-macos.mjs
+            # 2. Simulate user settings, custom wallpaper, and an installation missing alerts-macos.mjs
             data_dir = fake_home / ".gemini/antigravity/sidecar_data/rhinelab-dew/opening/data"
             data_dir.mkdir(parents=True, exist_ok=True)
             user_settings = {"mode": "full", "voice": "zh", "ext": {"completionEnabled": True, "completionSound": True}}
@@ -232,6 +236,7 @@ class UpgradeAndStereoWavTests(unittest.TestCase):
             # 3. Direct --upgrade without providing the 118 MiB ZIP again
             res = subprocess.run(
                 [sys.executable, str(INSTALL_PY), "--upgrade", "--home", str(fake_home)],
+                env=env,
                 check=True,
                 text=True,
                 capture_output=True,

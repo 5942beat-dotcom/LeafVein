@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated end-to-end tests for Morning Dew 1.0.1 macOS installer & native helpers."""
+"""Isolated end-to-end tests for Morning Dew macOS installer & native helpers."""
 
 import json
 import os
@@ -9,6 +9,8 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+
+from install import verify_source_zip
 
 MACOS_DIR = Path(__file__).resolve().parent
 INSTALL_PY = MACOS_DIR / "install.py"
@@ -20,7 +22,7 @@ def run_cmd(cmd, env=None, check=True):
 
 def main() -> int:
     if len(sys.argv) != 2:
-        print("Usage: python3 agy/macos/test_install.py /path/to/MorningDew-1.0.1-Voice-win-x64.zip", file=sys.stderr)
+        print("Usage: python3 agy/macos/test_install.py /path/to/MorningDew-1.0.2-Voice-win-x64.zip", file=sys.stderr)
         return 2
     official_zip = Path(sys.argv[1]).expanduser().resolve()
     if not official_zip.is_file():
@@ -31,25 +33,31 @@ def main() -> int:
         tmp = Path(td)
         fake_home = tmp / "home"
         fake_home.mkdir()
+        version, edition = verify_source_zip(official_zip)
+        voices = ["ja", "zh", "en"] if edition == "voice" else ["ja"]
+        os.environ.update(HOME=str(fake_home), USERPROFILE=str(fake_home))
+        os.environ.pop("ANTIGRAVITY_EXECUTABLE_DATA_DIR", None)
+        if Path.home().resolve() != fake_home.resolve():
+            raise RuntimeError("HOME is not isolated")
 
         # 1. Verify tampered ZIP is rejected by SHA-256 check
         bad_zip = tmp / "tampered.zip"
         with zipfile.ZipFile(bad_zip, "w") as zf:
             zf.writestr("rhinelab-dew/plugin.json", "{}")
         res_bad = run_cmd([sys.executable, str(INSTALL_PY), str(bad_zip), "--home", str(fake_home)], check=False)
-        assert res_bad.returncode != 0, "Expected tampered zip to fail SHA-256 verification"
+        assert res_bad.returncode != 0 and "SHA-256" in res_bad.stderr, "Expected tampered zip to fail SHA-256 verification"
         print("[PASS] Tampered ZIP rejected")
 
-        # 2. Full isolated install from verified official 1.0.1 ZIP
+        # 2. Full isolated install from verified official ZIP
         res_ok = run_cmd([sys.executable, str(INSTALL_PY), str(official_zip), "--home", str(fake_home)])
         assert "安装成功" in res_ok.stdout, res_ok.stdout
-        print("[PASS] Isolated 1.0.1 install succeeded")
+        print(f"[PASS] Isolated {version} {edition} install succeeded")
 
         plugin = fake_home / ".gemini/config/plugins/rhinelab-dew"
         pjson = json.loads((plugin / "plugin.json").read_text("utf-8"))
         sjson = json.loads((plugin / "sidecars/opening/sidecar.json").read_text("utf-8"))
-        assert pjson["name"] == "rhinelab-dew" and pjson["version"] == "1.0.1"
-        assert sjson["args"] == ["--no-warnings", "main.mjs", "1.0.1"]
+        assert pjson["name"] == "rhinelab-dew" and pjson["version"] == version
+        assert sjson["args"] == ["--no-warnings", "main.mjs", version]
         assert not (plugin / "native/DewAudio.exe").exists()
         assert not (plugin / "native/LocationDialog.ps1").exists()
         assert (plugin / "native/DewAudio").is_file()
@@ -61,9 +69,9 @@ def main() -> int:
         run_cmd([sjson["command"], "--check", str(plugin / "wallpaper.js")])
         assert (fake_home / "Applications/Antigravity · 晨露.app/Contents/MacOS/LaunchMorningDew").is_file()
         assert (fake_home / ".gemini/morning-dew-mac/Studio-AGY.html").is_file()
-        print("[PASS] Manifests, 1.0.1 wallpaper overview fix, and bundle layout verified")
+        print("[PASS] Manifests, wallpaper overview fix, and bundle layout verified")
 
-        # 3. Verify all 6 trilingual MP4 tracks via bridge.mjs + DewAudio handshake + watchdog
+        # 3. Verify all available MP4 tracks via bridge.mjs + DewAudio handshake + watchdog
         node_bin = sjson["command"]
         bridge_url = (plugin / "sidecars/opening/bridge.mjs").as_uri()
         usage_url = (plugin / "sidecars/opening/usage.mjs").as_uri()
@@ -86,7 +94,7 @@ assert.equal(n.phase, 'ready');
 assert.equal(n.rows['gemini-5h'].fraction, 0.8);
 
 const bin = {json.dumps(str(plugin / 'native/DewAudio'))};
-for (const [mode, voice] of [['short','ja'],['full','ja'],['short','zh'],['full','zh'],['short','en'],['full','en']]) {{
+for (const mode of ['short','full']) for (const voice of {json.dumps(voices)}) {{
   const r = await new Promise(resolve => {{
     const p = spawn(bin, [mode, voice], {{stdio:['pipe','pipe','pipe']}});
     let out = '';
@@ -98,7 +106,7 @@ for (const [mode, voice] of [['short','ja'],['full','ja'],['short','zh'],['full'
 }}
 """
         run_cmd([node_bin, "--input-type=module", "-e", test_js])
-        print("[PASS] bridge.mjs, usage.mjs proxy parser, and all 6 DewAudio tracks verified")
+        print("[PASS] bridge.mjs, usage.mjs proxy parser, and all expected DewAudio tracks verified")
 
         # 4. Verify DewAudio 1.8s watchdog exits cleanly without EOF
         t0 = time.monotonic()
@@ -124,12 +132,16 @@ for (const [mode, voice] of [['short','ja'],['full','ja'],['short','zh'],['full'
         print("[PASS] DewLocation.app --inspect verified")
 
         # 6. Verify Check.command runs cleanly in isolated HOME
-        env = dict(os.environ, HOME=str(fake_home))
-        chk = run_cmd(["bash", str(fake_home / ".gemini/morning-dew-mac/Check.command")], env=env)
-        assert "v1.0.1" in chk.stdout and "6/6" in chk.stdout and "11/11" in chk.stdout
+        chk = run_cmd(["bash", str(fake_home / ".gemini/morning-dew-mac/Check.command")])
+        assert f"v{version}" in chk.stdout and "Sidecar" in chk.stdout
+        if edition == "voice":
+            assert "6/6" in chk.stdout and chk.stdout.count("11/11") == 2
+        else:
+            assert not (plugin / "audio/completion").exists()
+            assert "2/2" in chk.stdout and "0/0" in chk.stdout and "无需转换" in chk.stdout
         print("[PASS] Check.command verified")
 
-    print("\nALL MACOS 1.0.1 INSTALL & HELPER TESTS PASSED!")
+    print("\nALL MACOS INSTALL & HELPER TESTS PASSED!")
     return 0
 
 

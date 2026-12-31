@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Morning Dew 1.0.1 macOS installer, upgrader & local adapter (Apple Silicon / macOS 14+).
+"""Morning Dew macOS installer, upgrader & local adapter (Apple Silicon / macOS 14+).
 
-Extracts the user's verified official MorningDew-1.0.1-Voice-win-x64.zip or
-MorningDew-1.0.1-win-x64.zip locally (or reuses existing installed media via
+Extracts the user's verified official MorningDew-1.0.2-Voice-win-x64.zip or
+MorningDew-1.0.2-win-x64.zip locally (or reuses existing installed media via
 --upgrade), converts completion voice clips to 48 kHz stereo WAV with 650 ms
 USB audio wake-up lead-in, wires the independent macOS /usr/bin/afplay alert
 player, and installs ~/.gemini/config/plugins/rhinelab-dew,
@@ -10,11 +10,11 @@ player, and installs ~/.gemini/config/plugins/rhinelab-dew,
 """
 
 import argparse
-import datetime
 import hashlib
 import json
 import os
 import platform
+import plistlib
 import re
 import shutil
 import subprocess
@@ -25,26 +25,32 @@ import wave
 import zipfile
 from pathlib import Path
 
-VERSION = "1.0.1"
-MAC_REVISION = "1.0.1-r3"
+if Path(__file__).resolve().parent.name == "scripts":  # Built Mac package
+    import maintenance
+else:  # Source checkout
+    from scripts import maintenance
+
+VERSION = "1.0.2"
+MAC_REVISION = "1.0.2-preview.1"
 LEAD_IN_FRAMES = 31200   # 650 ms @ 48 kHz for USB audio device wake-up
 TRAIL_FRAMES = 12000     # 250 ms @ 48 kHz clean tail
 
-OFFICIAL_ZIPS = {
-    "voice": {
-        "filename": f"MorningDew-{VERSION}-Voice-win-x64.zip",
-        "sha256": "30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",
-        "url": f"https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v{VERSION}/MorningDew-{VERSION}-Voice-win-x64.zip",
-        "label": "三语版（含中/日/英配音）",
+# A legacy archive remains a 1.0.1 plugin, even under the new Mac adapter.
+ZIP_HASHES = {
+    "1.0.1": {
+        "voice": "30f63ce517abc1012e8c6bbd49fd7127a898dc66d196bd95d1d8e996b8bc7f03",
+        "effects": "8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59",
     },
-    "effects": {
-        "filename": f"MorningDew-{VERSION}-win-x64.zip",
-        "sha256": "8b6558823782fa4c68895797d0691fd3faf2fd974c77a0d0ec3e5bb1879c5c59",
-        "url": f"https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v{VERSION}/MorningDew-{VERSION}-win-x64.zip",
-        "label": "纯音效版（无人声）",
+    "1.0.2": {
+        "voice": "4e1c65e32d982914423c1c0437504f53030dee3ba1b7323faa3be4243c4e9287",
+        "effects": "4bf2c5fd841711f066398ada414f969cd7656e4f8ffd37c6eb4b50b3c4dc0255",
     },
 }
-SHA_TO_EDITION = {v["sha256"]: k for k, v in OFFICIAL_ZIPS.items()}
+EDITION_LABELS = {"voice": "三语版（含中/日/英配音）", "effects": "纯音效版（无人声）"}
+
+
+def zip_name(version: str, edition: str) -> str:
+    return f"MorningDew-{version}{'-Voice' if edition == 'voice' else ''}-win-x64.zip"
 
 
 def sha256_file(path: Path) -> str:
@@ -65,10 +71,13 @@ def replace_once(text: str, old: str, new: str, label: str) -> str:
     return text.replace(old, new, 1)
 
 
-def replace_idempotent(text: str, old: str, new: str, label: str, marker: str | None = None) -> str:
-    check = marker if marker is not None else new
-    if check in text:
-        return text
+def replace_idempotent(text: str, old: str, new: str, label: str) -> str:
+    # A partial marker can also occur in other rules. Accept only one complete
+    # replacement, with no extra unpatched occurrence elsewhere in the file.
+    if new in text:
+        if text.count(new) == 1 and old not in text.replace(new, "", 1):
+            return text
+        raise RuntimeError(f"Ambiguous patched target for {label}")
     return replace_once(text, old, new, label)
 
 
@@ -121,20 +130,22 @@ def safe_extract_zip(zip_path: Path, dest: Path) -> None:
 
 
 def download_official_zip(edition: str, cache_dir: Path) -> Path:
-    spec = OFFICIAL_ZIPS[edition]
+    filename = zip_name(VERSION, edition)
+    expected = ZIP_HASHES[VERSION][edition]
+    url = f"https://github.com/5942beat-dotcom/LeafVein/releases/download/agy-v{VERSION}/{filename}"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    target = cache_dir / spec["filename"]
+    target = cache_dir / filename
     if target.is_file():
         digest = sha256_file(target)
-        if digest == spec["sha256"]:
+        if digest == expected:
             print(f"[OK] 复用本机缓存并校验通过: {target}")
             return target
         target.unlink()
 
-    print(f"正在下载官方 {spec['label']}: {spec['url']}")
+    print(f"正在下载官方 {EDITION_LABELS[edition]}: {url}")
     tmp = target.with_suffix(".zip.part")
     req = urllib.request.Request(
-        spec["url"],
+        url,
         headers={"User-Agent": f"MorningDew-macOS-Installer/{MAC_REVISION}"},
     )
     with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
@@ -155,30 +166,28 @@ def download_official_zip(edition: str, cache_dir: Path) -> Path:
                 )
     print()
     digest = sha256_file(tmp)
-    if digest != spec["sha256"]:
+    if digest != expected:
         tmp.unlink(missing_ok=True)
         raise RuntimeError(
-            f"下载文件 SHA-256 校验失败！\n  期望: {spec['sha256']}\n  实际: {digest}"
+            f"下载文件 SHA-256 校验失败！\n  期望: {expected}\n  实际: {digest}"
         )
     tmp.replace(target)
     print(f"[OK] 官方安装包 SHA-256 核验通过: {digest}")
     return target
 
 
-def verify_source_zip(zip_path: Path) -> str:
+def verify_source_zip(zip_path: Path) -> tuple[str, str]:
     if not zip_path.is_file() or zip_path.is_symlink():
         raise RuntimeError(f"找不到普通安装包文件: {zip_path}")
     digest = sha256_file(zip_path)
-    edition = SHA_TO_EDITION.get(digest)
-    if not edition:
-        expected_lines = "\n".join(
-            f"  - {v['filename']}: {v['sha256']}" for v in OFFICIAL_ZIPS.values()
-        )
-        raise RuntimeError(
-            f"安装包 SHA-256 与官方 agy-v{VERSION} 不一致，已拒绝安装。\n"
-            f"  当前文件: {zip_path}\n  实际摘要: {digest}\n  官方摘要:\n{expected_lines}"
-        )
-    return edition
+    for version, editions in ZIP_HASHES.items():
+        for edition, expected in editions.items():
+            if digest == expected:
+                return version, edition
+    raise RuntimeError(
+        f"安装包 SHA-256 与官方 1.0.2 或 1.0.1 安装包不一致，已拒绝安装。\n"
+        f"  当前文件: {zip_path}\n  实际摘要: {digest}"
+    )
 
 
 def prepare_stereo_completion_wavs(plugin_dir: Path) -> int:
@@ -311,7 +320,6 @@ def patch_main_mjs(main_path: Path) -> None:
         "const macAlerts=process.platform==='darwin'&&!previewOnly?createAlertPlayer({root,data,effectsOnly,getOptions:()=>options}):null\n"
         "const installClips=()=>'globalThis.__rhineDewMacAlerts='+(process.platform==='darwin'&&!previewOnly)+';'+extKey+'?.setClips?.('+JSON.stringify(completionClips)+');'",
         "main.mjs init macAlerts",
-        marker="const macAlerts=",
     )
 
     # 4. Stop alert playback on voice change or disabling alerts in publish()
@@ -323,7 +331,6 @@ def patch_main_mjs(main_path: Path) -> None:
         "  if(voiceChanged||alertsOff)macAlerts?.stop(voiceChanged?'voice-changed':'disabled')\n"
         "  options=selected",
         "main.mjs stop alerts in publish",
-        marker="macAlerts?.stop(voiceChanged",
     )
 
     # 5. Handle alert-play / alert-stop / alert-diag binding messages in onAction()
@@ -350,7 +357,6 @@ def patch_main_mjs(main_path: Path) -> None:
         "    return\n"
         "  }",
         "main.mjs alert actions",
-        marker="msg?.action==='alert-play'",
     )
 
     # 6. Clear alertPulse timer in release() and link closed handler, and add 1s sidecar poll when alerts enabled
@@ -359,7 +365,6 @@ def patch_main_mjs(main_path: Path) -> None:
         "  clearInterval(entry.heartbeat)\n  const link=entry.link",
         "  clearInterval(entry.heartbeat)\n  clearInterval(entry.alertPulse)\n  const link=entry.link",
         "main.mjs release alertPulse",
-        marker="clearInterval(entry.alertPulse)\n  const link=entry.link",
     )
     main_js = replace_idempotent(
         main_js,
@@ -370,21 +375,18 @@ def patch_main_mjs(main_path: Path) -> None:
         "    void link.value(panel+'?.ping?.()').catch(()=>{})\n"
         "  },1000)",
         "main.mjs alertPulse timer",
-        marker="entry.alertPulse=setInterval",
     )
     main_js = replace_idempotent(
         main_js,
         "    link.once('closed',()=>{\n      clearInterval(entry.heartbeat)",
         "    link.once('closed',()=>{\n      clearInterval(entry.heartbeat)\n      clearInterval(entry.alertPulse)",
         "main.mjs closed clear alertPulse",
-        marker="link.once('closed',()=>{\n      clearInterval(entry.heartbeat)\n      clearInterval(entry.alertPulse)",
     )
     main_js = replace_idempotent(
         main_js,
         "    browser.on('Target.targetDestroyed',({targetId})=>{\n      clearInterval(pages.get(targetId)?.heartbeat)",
         "    browser.on('Target.targetDestroyed',({targetId})=>{\n      clearInterval(pages.get(targetId)?.heartbeat)\n      clearInterval(pages.get(targetId)?.alertPulse)",
         "main.mjs targetDestroyed clear alertPulse",
-        marker="clearInterval(pages.get(targetId)?.alertPulse)",
     )
 
     # 7. Stop alert player cleanly in shutdown()
@@ -393,13 +395,12 @@ def patch_main_mjs(main_path: Path) -> None:
         "  stopping=true\n  quota.clear()",
         "  stopping=true\n  macAlerts?.stop('shutdown')\n  quota.clear()",
         "main.mjs shutdown stop alerts",
-        marker="macAlerts?.stop('shutdown')",
     )
 
     main_path.write_text(main_js, "utf-8")
 
 
-def patch_dew_ext_js(ext_path: Path) -> None:
+def patch_dew_ext_js(ext_path: Path, version: str) -> None:
     ext_js = ext_path.read_text("utf-8")
 
     # 1. POSIX path sanitization + macOS fonts (idempotent)
@@ -430,20 +431,22 @@ def patch_dew_ext_js(ext_path: Path) -> None:
         '"Sarasa Mono SC","SF Mono",Menlo,"Cascadia Mono",Consolas,monospace',
     )
 
-    # 2. Independent macOS native afplay playback + background transition guard + diag log
+    # 2. Independent macOS native afplay playback + diagnostics
+    legacy_state = "    let wasBgDuringRun = false, lastBgAt = 0\n" if version == "1.0.1" else ""
+    # In 1.0.2, closing the panel must cancel an audition immediately.
+    # Keep preview playback owned by the renderer's cancelPreview().
+    automatic_only = "!preview && " if version == "1.0.2" else ""
     ext_js = replace_idempotent(
         ext_js,
         "    let state = 'idle', routeKey = null, hasRoute = false, startedAt = null, disposed = false\n"
         "    let approvalCard = null",
         "    let state = 'idle', routeKey = null, hasRoute = false, startedAt = null, disposed = false\n"
-        "    let wasBgDuringRun = false, lastBgAt = 0\n"
-        "    let approvalCard = null\n"
+        f"{legacy_state}    let approvalCard = null\n"
         "    const sendMacAlert = payload => {\n"
         "      if (globalThis.__rhineDewMacAlerts !== true || typeof globalThis.__rhineDewEvent1 !== 'function') return false\n"
         "      try { globalThis.__rhineDewEvent1(JSON.stringify(payload)); return true } catch { return false }\n"
         "    }",
         "dew-agy-ext.js mac alert bridge helpers",
-        marker="const sendMacAlert =",
     )
 
     ext_js = replace_idempotent(
@@ -456,13 +459,13 @@ def patch_dew_ext_js(ext_path: Path) -> None:
         "      const item = playback = { ...audioPrefs, kind, preview }\n"
         "      const clip = pickClip(item)\n"
         "      if (!clip) return playChime(item)\n"
-        "      if (sendMacAlert({ action: 'alert-play', kind, preview: !!preview, voice: item.voice, volume: item.volume })) {\n"
+        f"      if ({automatic_only}sendMacAlert("
+        "{ action: 'alert-play', kind, preview: !!preview, voice: item.voice, volume: item.volume })) {\n"
         "        item.macNative = true\n"
         "        item.timeout = globalThis.setTimeout?.(() => finish(item), 180)\n"
         "        return\n"
         "      }",
         "dew-agy-ext.js route voice to mac sidecar",
-        marker="action: 'alert-play'",
     )
 
     ext_js = replace_idempotent(
@@ -503,73 +506,76 @@ def patch_dew_ext_js(ext_path: Path) -> None:
         "      else completions++\n"
         "    }",
         "dew-agy-ext.js emit diagnostics",
-        marker="result: 'skip:background-only'",
     )
 
-    ext_js = replace_idempotent(
-        ext_js,
-        "      if (!hasRoute) { routeKey = snap.routeKey; hasRoute = true }\n"
-        "      else if (routeKey !== snap.routeKey) {\n"
-        "        routeKey = snap.routeKey; state = 'idle'; startedAt = null; waitingApproval = false; approvalCard = null\n"
-        "      }\n"
-        "      if (!snap.approvalOpen) { waitingApproval = false; approvalCard = null }\n"
-        "      if (snap.busy && startedAt === null) startedAt = now\n"
-        "      const elapsedMs = startedAt === null ? 0 : Math.max(0, now - startedAt)\n"
-        "      const background = !!snap.hidden || snap.focused === false\n"
-        "      if (snap.approvalOpen) {\n"
-        "        // The host can replace a card in one DOM mutation without an empty tick.\n"
-        "        // Track its element only. Never read the request text or arguments.\n"
-        "        const fresh = snap.card ? snap.card !== approvalCard : state !== 'approval'\n"
-        "        approvalCard = snap.card || null\n"
-        "        if (fresh) waitingApproval = false\n"
-        "        state = 'approval'\n"
-        "        if (fresh) emit('approval', elapsedMs, background)\n"
-        "      } else if (snap.busy) {\n"
-        "        state = 'running'\n"
-        "      } else {\n"
-        "        const complete = startedAt !== null && elapsedMs >= minMs\n"
-        "        state = 'idle'; startedAt = null\n"
-        "        if (complete) emit('complete', elapsedMs, background)\n"
-        "      }",
-        "      if (!hasRoute) { routeKey = snap.routeKey; hasRoute = true }\n"
-        "      else if (routeKey !== snap.routeKey) {\n"
-        "        routeKey = snap.routeKey; state = 'idle'; startedAt = null; wasBgDuringRun = false; lastBgAt = 0; waitingApproval = false; approvalCard = null\n"
-        "      }\n"
-        "      if (!snap.approvalOpen) { waitingApproval = false; approvalCard = null }\n"
-        "      const background = !!snap.hidden || snap.focused === false\n"
-        "      if (snap.busy && startedAt === null) { startedAt = now; wasBgDuringRun = background; lastBgAt = background ? now : 0 }\n"
-        "      if (snap.busy && background) { wasBgDuringRun = true; lastBgAt = now }\n"
-        "      const elapsedMs = startedAt === null ? 0 : Math.max(0, now - startedAt)\n"
-        "      if (snap.approvalOpen) {\n"
-        "        const fresh = snap.card ? snap.card !== approvalCard : state !== 'approval'\n"
-        "        approvalCard = snap.card || null\n"
-        "        if (fresh) waitingApproval = false\n"
-        "        state = 'approval'\n"
-        "        if (fresh) emit('approval', elapsedMs, background)\n"
-        "      } else if (snap.busy) {\n"
-        "        state = 'running'\n"
-        "      } else {\n"
-        "        const hadRun = startedAt !== null\n"
-        "        const bgAtFinish = background || (wasBgDuringRun && (now - lastBgAt) <= 2500)\n"
-        "        const complete = hadRun && elapsedMs >= minMs\n"
-        "        state = 'idle'; startedAt = null; wasBgDuringRun = false; lastBgAt = 0\n"
-        "        if (complete) emit('complete', elapsedMs, bgAtFinish)\n"
-        "        else if (hadRun && elapsedMs >= 1000) sendMacAlert({ action: 'alert-diag', kind: 'complete', result: 'skip:min-sec', elapsedSec: Math.round(elapsedMs / 1000), background: bgAtFinish })\n"
-        "      }",
-        "dew-agy-ext.js background transition guard",
-        marker="const bgAtFinish =",
-    )
+    # 1.0.2 owns the complete state machine (draft permission lock, manual
+    # stop, 600 ms recheck and background-only at both timestamps). Do not
+    # substitute the legacy 2.5 s grace period on this path.
+    if version == "1.0.1":
+        ext_js = replace_idempotent(
+            ext_js,
+            "      if (!hasRoute) { routeKey = snap.routeKey; hasRoute = true }\n"
+            "      else if (routeKey !== snap.routeKey) {\n"
+            "        routeKey = snap.routeKey; state = 'idle'; startedAt = null; waitingApproval = false; approvalCard = null\n"
+            "      }\n"
+            "      if (!snap.approvalOpen) { waitingApproval = false; approvalCard = null }\n"
+            "      if (snap.busy && startedAt === null) startedAt = now\n"
+            "      const elapsedMs = startedAt === null ? 0 : Math.max(0, now - startedAt)\n"
+            "      const background = !!snap.hidden || snap.focused === false\n"
+            "      if (snap.approvalOpen) {\n"
+            "        // The host can replace a card in one DOM mutation without an empty tick.\n"
+            "        // Track its element only. Never read the request text or arguments.\n"
+            "        const fresh = snap.card ? snap.card !== approvalCard : state !== 'approval'\n"
+            "        approvalCard = snap.card || null\n"
+            "        if (fresh) waitingApproval = false\n"
+            "        state = 'approval'\n"
+            "        if (fresh) emit('approval', elapsedMs, background)\n"
+            "      } else if (snap.busy) {\n"
+            "        state = 'running'\n"
+            "      } else {\n"
+            "        const complete = startedAt !== null && elapsedMs >= minMs\n"
+            "        state = 'idle'; startedAt = null\n"
+            "        if (complete) emit('complete', elapsedMs, background)\n"
+            "      }",
+            "      if (!hasRoute) { routeKey = snap.routeKey; hasRoute = true }\n"
+            "      else if (routeKey !== snap.routeKey) {\n"
+            "        routeKey = snap.routeKey; state = 'idle'; startedAt = null; wasBgDuringRun = false; lastBgAt = 0; waitingApproval = false; approvalCard = null\n"
+            "      }\n"
+            "      if (!snap.approvalOpen) { waitingApproval = false; approvalCard = null }\n"
+            "      const background = !!snap.hidden || snap.focused === false\n"
+            "      if (snap.busy && startedAt === null) { startedAt = now; wasBgDuringRun = background; lastBgAt = background ? now : 0 }\n"
+            "      if (snap.busy && background) { wasBgDuringRun = true; lastBgAt = now }\n"
+            "      const elapsedMs = startedAt === null ? 0 : Math.max(0, now - startedAt)\n"
+            "      if (snap.approvalOpen) {\n"
+            "        const fresh = snap.card ? snap.card !== approvalCard : state !== 'approval'\n"
+            "        approvalCard = snap.card || null\n"
+            "        if (fresh) waitingApproval = false\n"
+            "        state = 'approval'\n"
+            "        if (fresh) emit('approval', elapsedMs, background)\n"
+            "      } else if (snap.busy) {\n"
+            "        state = 'running'\n"
+            "      } else {\n"
+            "        const hadRun = startedAt !== null\n"
+            "        const bgAtFinish = background || (wasBgDuringRun && (now - lastBgAt) <= 2500)\n"
+            "        const complete = hadRun && elapsedMs >= minMs\n"
+            "        state = 'idle'; startedAt = null; wasBgDuringRun = false; lastBgAt = 0\n"
+            "        if (complete) emit('complete', elapsedMs, bgAtFinish)\n"
+            "        else if (hadRun && elapsedMs >= 1000) sendMacAlert({ action: 'alert-diag', kind: 'complete', result: 'skip:min-sec', elapsedSec: Math.round(elapsedMs / 1000), background: bgAtFinish })\n"
+            "      }",
+            "dew-agy-ext.js background transition guard",
+        )
 
     ext_path.write_text(ext_js, "utf-8")
 
 
-def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, edition: str) -> int:
+def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, version: str, edition: str) -> int:
     # 1. plugin.json
     pjson_path = plugin_dir / "plugin.json"
     pjson = json.loads(pjson_path.read_text("utf-8"))
     if pjson.get("name") != "rhinelab-dew":
         raise RuntimeError(f"插件标识不匹配: {pjson}")
-    pjson["version"] = VERSION
+    if version not in ZIP_HASHES or pjson.get("version") != version or edition not in ZIP_HASHES[version]:
+        raise RuntimeError("插件版本或版型不在支持范围内。")
     pjson["description"] = (
         "用 Option + Shift + D（Alt + Shift + D）打开晨露设置。"
         + (
@@ -585,8 +591,9 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
     sidecar_dir = plugin_dir / "sidecars" / "opening"
     sjson_path = sidecar_dir / "sidecar.json"
     sjson = json.loads(sjson_path.read_text("utf-8"))
+    if sjson.get("args") != ["--no-warnings", "main.mjs", version]:
+        raise RuntimeError("插件与 Sidecar 版本不一致。")
     sjson["command"] = node_cmd
-    sjson["args"] = ["--no-warnings", "main.mjs", VERSION]
     sjson["description"] = "在本机 AGY 工作区显示开屏和壁纸，支持独立系统音频队列的任务完成与审批提醒（macOS 适配）。"
     sjson_path.write_text(json.dumps(sjson, ensure_ascii=False, indent=2) + "\n", "utf-8")
 
@@ -598,14 +605,12 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "import fs from 'node:fs'\nimport path from 'node:path'",
         "import fs from 'node:fs'\nimport os from 'node:os'\nimport path from 'node:path'",
         "bridge.mjs os import",
-        marker="import os from 'node:os'",
     )
     bridge = replace_idempotent(
         bridge,
         "path.join(process.env.USERPROFILE,'.gemini','antigravity','sidecar_data','rhinelab-dew','opening','data')",
         "path.join(process.env.USERPROFILE || os.homedir(),'.gemini','antigravity','sidecar_data','rhinelab-dew','opening','data')",
         "bridge.mjs data dir",
-        marker="process.env.USERPROFILE || os.homedir()",
     )
     bridge = replace_idempotent(
         bridge,
@@ -629,7 +634,6 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "  return {port,route}\n"
         "}",
         "bridge.mjs endpoints",
-        marker="function devToolsPortFile()",
     )
     bridge_path.write_text(bridge, "utf-8")
 
@@ -649,45 +653,76 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "const bin=process.platform==='win32'?'DewAudio.exe':'DewAudio'\n"
         "  return spawn(path.join(root,'native',bin),[mode,voice],{stdio:['pipe','pipe','ignore'],windowsHide:true,shell:false})",
         "sound.mjs helper binary",
-        marker="DewAudio.exe':'DewAudio'",
     )
     sound_path.write_text(sound_js, "utf-8")
 
     # 7. sidecars/opening/location.mjs (idempotent)
     loc_path = sidecar_dir / "location.mjs"
     loc_js = loc_path.read_text("utf-8")
-    loc_js = replace_idempotent(
-        loc_js,
-        "async function showDialog(root,dark,signal){\n  if(process.platform!=='win32')throw Error('Windows only');",
-        "async function showDialog(root,dark,signal){\n"
-        "  if(process.platform==='darwin'){\n"
-        "    const bin=path.resolve(root,'native','DewLocation.app','Contents','MacOS','DewLocation');\n"
-        "    const st=await fs.lstat(bin);\n"
-        "    if(!st.isFile()||st.isSymbolicLink())throw Error('Missing macOS location helper');\n"
-        "    const args=dark?['--dark']:[];\n"
-        "    signal.throwIfAborted();\n"
-        "    return new Promise((resolve,reject)=>{\n"
-        "      const child=spawn(bin,args,{shell:false,cwd:path.dirname(bin),\n"
-        "        stdio:['ignore','pipe','ignore'],signal,timeout:140000,\n"
-        "        env:Object.fromEntries(Object.entries(process.env).filter(([key])=>\n"
-        "          /^(HOME|USER|LOGNAME|TMPDIR|PATH|LANG|LC_ALL|LC_CTYPE|__CF_USER_TEXT_ENCODING)$/.test(key)))});\n"
-        "      let output='';\n"
-        "      child.stdout.setEncoding('utf8');\n"
-        "      child.stdout.on('data',data=>{\n"
-        "        if(output.length+data.length>512){child.kill();return}\n"
-        "        output+=data;\n"
-        "      });\n"
-        "      child.once('error',reject);\n"
-        "      child.once('close',code=>{\n"
-        "        if(code!==0)return resolve({status:'unavailable'});\n"
-        "        try{resolve(JSON.parse(output))}catch{resolve({status:'unavailable'})}\n"
-        "      });\n"
-        "    });\n"
-        "  }\n"
-        "  if(process.platform!=='win32')throw Error('Unsupported platform');",
-        "location.mjs showDialog",
-        marker="DewLocation.app",
-    )
+    if version == "1.0.2":
+        # Only change the executable and its launch options. The upstream
+        # readiness, cancellation and bounded result protocol stays intact.
+        loc_js = replace_idempotent(
+            loc_js,
+            "async function showDialog(root,dark,signal,onShown){\n"
+            "  if(process.platform!=='win32')throw Error('Windows only');\n"
+            "  const script=path.resolve(root,'native','LocationDialog.ps1');\n"
+            "  if(!(await fs.lstat(script)).isFile())throw Error('Missing location dialog');\n"
+            "  const shell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');\n"
+            "  const args=['-NoLogo','-NoProfile','-NonInteractive','-STA','-File',script,'-ReportShown'];\n"
+            "  if(dark)args.push('-Dark');\n"
+            "  signal.throwIfAborted();\n"
+            "  return new Promise((resolve,reject)=>{\n"
+            "    const child=spawn(shell,args,{shell:false,windowsHide:true,cwd:path.dirname(script),\n"
+            "      stdio:['ignore','pipe','ignore'],signal,timeout:140000,\n"
+            "      env:Object.fromEntries(Object.entries(process.env).filter(([key])=>\n"
+            "        /^(SystemRoot|SystemDrive|WINDIR|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|PATH|ProgramFiles|ProgramFiles\\(x86\\)|CommonProgramFiles|COMSPEC)$/i.test(key)))});",
+            "async function showDialog(root,dark,signal,onShown){\n"
+            "  if(process.platform!=='darwin')throw Error('macOS only');\n"
+            "  const bin=path.resolve(root,'native','DewLocation.app','Contents','MacOS','DewLocation');\n"
+            "  if(!(await fs.lstat(bin)).isFile())throw Error('Missing macOS location helper');\n"
+            "  const args=['--report-shown'];\n"
+            "  if(dark)args.push('--dark');\n"
+            "  signal.throwIfAborted();\n"
+            "  return new Promise((resolve,reject)=>{\n"
+            "    const child=spawn(bin,args,{shell:false,cwd:path.dirname(bin),\n"
+            "      stdio:['ignore','pipe','ignore'],signal,timeout:140000,\n"
+            "      env:Object.fromEntries(Object.entries(process.env).filter(([key])=>\n"
+            "        /^(HOME|USER|LOGNAME|TMPDIR|PATH|LANG|LC_ALL|LC_CTYPE|__CF_USER_TEXT_ENCODING)$/.test(key)))});",
+            "location.mjs showDialog readiness",
+        )
+    else:
+        loc_js = replace_idempotent(
+            loc_js,
+            "async function showDialog(root,dark,signal){\n  if(process.platform!=='win32')throw Error('Windows only');",
+            "async function showDialog(root,dark,signal){\n"
+            "  if(process.platform==='darwin'){\n"
+            "    const bin=path.resolve(root,'native','DewLocation.app','Contents','MacOS','DewLocation');\n"
+            "    const st=await fs.lstat(bin);\n"
+            "    if(!st.isFile()||st.isSymbolicLink())throw Error('Missing macOS location helper');\n"
+            "    const args=dark?['--dark']:[];\n"
+            "    signal.throwIfAborted();\n"
+            "    return new Promise((resolve,reject)=>{\n"
+            "      const child=spawn(bin,args,{shell:false,cwd:path.dirname(bin),\n"
+            "        stdio:['ignore','pipe','ignore'],signal,timeout:140000,\n"
+            "        env:Object.fromEntries(Object.entries(process.env).filter(([key])=>\n"
+            "          /^(HOME|USER|LOGNAME|TMPDIR|PATH|LANG|LC_ALL|LC_CTYPE|__CF_USER_TEXT_ENCODING)$/.test(key)))});\n"
+            "      let output='';\n"
+            "      child.stdout.setEncoding('utf8');\n"
+            "      child.stdout.on('data',data=>{\n"
+            "        if(output.length+data.length>512){child.kill();return}\n"
+            "        output+=data;\n"
+            "      });\n"
+            "      child.once('error',reject);\n"
+            "      child.once('close',code=>{\n"
+            "        if(code!==0)return resolve({status:'unavailable'});\n"
+            "        try{resolve(JSON.parse(output))}catch{resolve({status:'unavailable'})}\n"
+            "      });\n"
+            "    });\n"
+            "  }\n"
+            "  if(process.platform!=='win32')throw Error('Unsupported platform');",
+            "location.mjs showDialog",
+        )
     loc_path.write_text(loc_js, "utf-8")
 
     # 8. panel.js (idempotent; preserves embedded whispers pack verbatim)
@@ -705,28 +740,24 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         '  font:14px/1.5 \\"Segoe UI\\",\\"Microsoft YaHei UI\\",\\"PingFang SC\\",system-ui,sans-serif;\\n  --mono:Consolas,\\"Cascadia Mono\\",ui-monospace,monospace;',
         '  font:14px/1.5 -apple-system,BlinkMacSystemFont,\\"PingFang SC\\",\\"Segoe UI\\",\\"Microsoft YaHei UI\\",system-ui,sans-serif;\\n  --mono:\\"SF Mono\\",Menlo,Consolas,\\"Cascadia Mono\\",ui-monospace,monospace;',
         "panel.js host fonts",
-        marker="-apple-system,BlinkMacSystemFont",
     )
     panel = replace_idempotent(
         panel,
         '.menu kbd{font:12px/1.3 \\"Segoe UI\\",sans-serif;',
         '.menu kbd{font:12px/1.3 -apple-system,BlinkMacSystemFont,\\"PingFang SC\\",\\"Segoe UI\\",sans-serif;',
         "panel.js kbd font",
-        marker='.menu kbd{font:12px/1.3 -apple-system',
     )
     panel = replace_idempotent(
         panel,
         '.dew-speed{font:12px/16px \\"Segoe UI\\",\\"Microsoft YaHei UI\\",sans-serif;color:inherit;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums}\\n.speed-line,.speed-foot{display:flex;align-items:baseline;gap:4px;white-space:nowrap}\\n.speed-value{margin-left:auto;font:600 13px/16px Consolas,monospace}\\n.speed-unit{font:11px/15px Consolas,monospace}',
         '.dew-speed{font:12px/16px -apple-system,BlinkMacSystemFont,\\"PingFang SC\\",\\"Segoe UI\\",\\"Microsoft YaHei UI\\",sans-serif;color:inherit;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums}\\n.speed-line,.speed-foot{display:flex;align-items:baseline;gap:4px;white-space:nowrap}\\n.speed-value{margin-left:auto;font:600 13px/16px \\"SF Mono\\",Menlo,Consolas,monospace}\\n.speed-unit{font:11px/15px \\"SF Mono\\",Menlo,Consolas,monospace}',
         "panel.js speed fonts",
-        marker='.dew-speed{font:12px/16px -apple-system',
     )
     panel = replace_idempotent(
         panel,
         "  button(header,'undo','撤销 · Ctrl + Z','undo');\n  button(header,'redo','重做 · Ctrl + Shift + Z','redo');",
         "  button(header,'undo',isMac?'撤销 · ⌘ + Z':'撤销 · Ctrl + Z','undo');\n  button(header,'redo',isMac?'重做 · ⌘ + ⇧ + Z':'重做 · Ctrl + Shift + Z','redo');",
         "panel.js undo/redo labels",
-        marker="撤销 · ⌘ + Z",
     )
     panel = replace_idempotent(
         panel,
@@ -741,28 +772,24 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "    timeout:'定位超时，请重试或手动选择城市。',\n"
         "    unavailable:isMac?'暂时无法获取位置，请检查 macOS 定位服务，或手动选址。':'暂时无法获取位置，请检查 Windows 定位服务，或手动选址。'",
         "panel.js location error strings",
-        marker="macOS 未授权定位",
     )
     panel = replace_idempotent(
         panel,
         "layout.className='action';el('kbd',layout,'','Ctrl + Alt + L');icon(layout,'next')",
         "layout.className='action';el('kbd',layout,'',isMac?'⌃ + ⌥ + L':'Ctrl + Alt + L');icon(layout,'next')",
         "panel.js layout kbd",
-        marker="⌃ + ⌥ + L",
     )
     panel = replace_idempotent(
         panel,
         "el('div',wsBody,'frame-hint','沿用 AGY 的入口与托盘。遇到草稿时保留原页面。')",
         "el('div',wsBody,'frame-hint',isMac?'沿用 AGY 的入口与菜单栏。遇到草稿时保留原页面。':'沿用 AGY 的入口与托盘。遇到草稿时保留原页面。')",
         "panel.js menubar hint",
-        marker="沿用 AGY 的入口与菜单栏",
     )
     panel = replace_idempotent(
         panel,
         "  for(const [k,desc] of [['Alt + Shift + D','打开/关闭晨露设置'],['Ctrl + Alt + L','调整壁纸与读数布局'],['M','开屏播放时静音'],['Esc','跳过开屏或关闭面板']]){",
         "  for(const [k,desc] of [[isMac?'⌥ + ⇧ + D':'Alt + Shift + D','打开/关闭晨露设置'],[isMac?'⌃ + ⌥ + L':'Ctrl + Alt + L','调整壁纸与读数布局'],['M','开屏播放时静音'],['Esc','跳过开屏或关闭面板']]){",
         "panel.js hotkey grid",
-        marker="⌥ + ⇧ + D",
     )
     panel_path.write_text(panel, "utf-8")
 
@@ -803,7 +830,6 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "  const clearedCanvases=new Set()\n"
         "  const clippedFades=new Set()",
         "wallpaper.js clippedFades init",
-        marker="const clippedFades=new Set()",
     )
     wp = replace_idempotent(
         wp,
@@ -841,7 +867,6 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "    style.id=canvasStyleId\n"
         "    style.textContent='[data-main-content-body][data-rhine-dew-host]{position:relative!important}\\n[data-main-content-body] [data-rhine-dew-canvas]{background-color:transparent!important;background-image:none!important}\\n[data-main-content-body][data-rhine-dew-bg]{background-color:var(--rhine-dew-pane-bg)!important}\\n[data-main-content-body] [data-rhine-dew-fade]{left:var(--rhine-dew-fade-l)!important;right:var(--rhine-dew-fade-r)!important;width:auto!important;transition:none!important}'",
         "wallpaper.js isGutterScrollFade & CSS",
-        marker="function isGutterScrollFade(",
     )
     wp = replace_idempotent(
         wp,
@@ -913,7 +938,6 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "      }\n"
         "    }",
         "wallpaper.js revealCanvases fade candidates",
-        marker="const fadeCandidates=new Set(clippedFades)",
     )
     wp = replace_idempotent(
         wp,
@@ -949,28 +973,24 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "    }\n"
         "  }",
         "wallpaper.js clip gutter scroll fades",
-        marker="data-rhine-dew-fade",
     )
     wp = replace_idempotent(
         wp,
         "    const panel=host?.querySelector('[data-testid=\"overview-panel-host-gutter\"]')||",
         "    const panel=host?.querySelector('[data-testid=\"overview-panel-host-gutter\"],[data-testid=\"overview-panel-host-sibling\"],[data-testid=\"overview-panel\"]')||",
         "wallpaper.js AGY 2.43 overview sibling selector",
-        marker="overview-panel-host-sibling",
     )
     wp = replace_idempotent(
         wp,
         "    revealCanvases(bounds,left,right)\n",
         "    revealCanvases(bounds,left,right,scale)\n",
         "wallpaper.js pass scale to revealCanvases",
-        marker="revealCanvases(bounds,left,right,scale)",
     )
     wp = replace_idempotent(
         wp,
         "clearedCanvases:clearedCanvases.size,overviewAvoided:",
         "clearedCanvases:clearedCanvases.size,clippedFades:clippedFades.size,overviewAvoided:",
         "wallpaper.js state clippedFades",
-        marker="clippedFades:clippedFades.size",
     )
     wp_path.write_text(wp, "utf-8")
 
@@ -982,23 +1002,23 @@ def patch_plugin_for_macos(plugin_dir: Path, macos_root: Path, node_cmd: str, ed
         "'font-family': 'Segoe UI, Arial, sans-serif'",
         "'font-family': '-apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Segoe UI\", Arial, sans-serif'",
         "loading.js font-family",
-        marker="-apple-system, BlinkMacSystemFont",
     )
     load_path.write_text(load_js, "utf-8")
 
     # 12. dew-agy-ext.js (idempotent)
-    patch_dew_ext_js(plugin_dir / "dew-agy-ext.js")
+    patch_dew_ext_js(plugin_dir / "dew-agy-ext.js", version)
 
     # 13. Native helpers + 48 kHz stereo padded WAVs for USB audio devices
     ensure_native_helpers(macos_root, plugin_dir / "native")
     return prepare_stereo_completion_wavs(plugin_dir)
 
 
-def install_tools_and_launcher(macos_root: Path, unpacked_root: Path | None, home: Path) -> None:
+def stage_tools_and_launcher(macos_root: Path, unpacked_root: Path | None, home: Path) -> None:
     tools_dest = home / ".gemini" / "morning-dew-mac"
     tools_dest.mkdir(parents=True, exist_ok=True)
 
     scripts_src = macos_root / "scripts"
+    shutil.copy2(scripts_src / "maintenance.py", tools_dest / "maintenance.py")
     for cmd_name in ("Start.command", "Check.command", "Uninstall.command", "Restore.command"):
         src = scripts_src / cmd_name
         if not src.is_file():
@@ -1024,9 +1044,6 @@ def install_tools_and_launcher(macos_root: Path, unpacked_root: Path | None, hom
     if not prebuilt_app.is_dir():
         prebuilt_app = macos_root / "build" / "Antigravity · 晨露.app"
 
-    if app_dest.exists():
-        shutil.rmtree(app_dest)
-
     if prebuilt_app.is_dir():
         shutil.copytree(prebuilt_app, app_dest)
         (app_dest / "Contents/MacOS/LaunchMorningDew").chmod(0o755)
@@ -1049,8 +1066,8 @@ def install_tools_and_launcher(macos_root: Path, unpacked_root: Path | None, hom
   <key>CFBundleName</key><string>Antigravity · 晨露</string>
   <key>CFBundleDisplayName</key><string>Antigravity · 晨露</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>1.0.1</string>
-  <key>CFBundleVersion</key><string>1012</string>
+  <key>CFBundleShortVersionString</key><string>1.0.2</string>
+  <key>CFBundleVersion</key><string>1021</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
@@ -1061,42 +1078,92 @@ def install_tools_and_launcher(macos_root: Path, unpacked_root: Path | None, hom
         )
         subprocess.run(
             ["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(app_dest)],
-            check=False,
+            check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
 
 
-def backup_existing_plugin(target_plugin: Path, backup_root: Path, prefix: str = "pre-install") -> Path | None:
-    if not target_plugin.exists():
-        return None
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
-    slot = backup_root / f"{prefix}-{stamp}"
-    suffix = 1
-    while slot.exists():
-        slot = backup_root / f"{prefix}-{stamp}-{suffix}"
-        suffix += 1
-    slot.mkdir(parents=True, exist_ok=True)
-    dest = slot / "rhinelab-dew"
-    shutil.move(str(target_plugin), str(dest))
-    return dest
+def publish_tools(staged: Path, home: Path) -> None:
+    # Only replace our known files, never the user's cache or an unrelated app.
+    tools = Path(".gemini/morning-dew-mac")
+    target = home / tools
+    if target.is_symlink():
+        raise RuntimeError("配套工具目录不能是符号链接。")
+    target.mkdir(parents=True, exist_ok=True)
+    app = Path("Applications/Antigravity · 晨露.app")
+    launcher = home / app
+    launcher.parent.mkdir(parents=True, exist_ok=True)
+    old_app = staged / "previous.app"
+    if launcher.is_symlink():
+        raise RuntimeError("图形启动器不能是符号链接。")
+    if launcher.exists():
+        with (launcher / "Contents/Info.plist").open("rb") as f:
+            if plistlib.load(f).get("CFBundleIdentifier") != "com.rhinelab.dew.launcher":
+                raise RuntimeError(f"已存在同名的其他应用：{launcher}")
+    for source in sorted((staged / tools).iterdir()):
+        source.replace(target / source.name)
+    if launcher.exists():
+        launcher.rename(old_app)
+    try:
+        (staged / app).rename(launcher)
+    except BaseException:
+        if old_app.exists():
+            old_app.rename(launcher)
+        raise
 
 
-def validate_existing_plugin(existing: Path) -> str:
-    if not existing.is_dir() or existing.is_symlink():
-        raise RuntimeError(f"未找到可升级的已安装插件目录: {existing}")
-    pjson_path = existing / "plugin.json"
-    if not pjson_path.is_file() or pjson_path.is_symlink():
-        raise RuntimeError("已有插件目录缺少 plugin.json，无法直接升级。")
-    pjson = json.loads(pjson_path.read_text("utf-8"))
-    if pjson.get("name") != "rhinelab-dew":
-        raise RuntimeError(f"已有插件目录标识异常: {pjson.get('name')}")
-    for rel in ("assets/day.png", "assets/night.png", "media/short.mp4", "media/full.mp4", "panel.js"):
-        p = existing / rel
-        if not p.is_file() or p.is_symlink():
-            raise RuntimeError(f"已有插件缺少必需资源 {rel}，请使用完整官方安装包重新安装。")
-    panel_text = (existing / "panel.js").read_text("utf-8")
-    return "effects" if "const effectsOnly=true;" in panel_text else "voice"
+def install_plugin(macos_root: Path, home: Path, node_cmd: str, zip_path: Path | None,
+                   upgrade: bool) -> tuple[str, str]:
+    base = home / ".gemini"
+    target = base / "config/plugins/rhinelab-dew"
+    base.mkdir(parents=True, exist_ok=True)
+    if upgrade or target.exists() or target.is_symlink():
+        maintenance.plugin_version(target)
+    # A private sibling stage allows a single rename into the plugin directory.
+    with tempfile.TemporaryDirectory(prefix=".morning-dew-stage-", dir=base) as td:
+        stage = Path(td)
+        plugin = stage / "rhinelab-dew"
+        if zip_path is None:
+            if not upgrade:
+                raise RuntimeError("请选择已核实的晨露 ZIP。")
+            version, edition = maintenance.check_plugin(target)
+            print(f"[OK] 复用已有插件 v{version} 的{EDITION_LABELS[edition]}，本次仅更新 Mac 适配。")
+            shutil.copytree(target, plugin, symlinks=True)
+        else:
+            # Verify and extract the same private copy, even if the selected
+            # archive is moved or replaced while installation is in progress.
+            if zip_path.is_symlink() or not zip_path.is_file():
+                raise RuntimeError(f"找不到普通安装包文件：{zip_path}")
+            archive = stage / "source.zip"
+            shutil.copyfile(zip_path, archive)
+            version, edition = verify_source_zip(archive)
+            print(f"[OK] 核验官方安装包通过：{zip_name(version, edition)}")
+            safe_extract_zip(archive, stage)
+        # Raw Windows inputs do not include the Mac helpers yet.
+        if maintenance.check_plugin(plugin, mac=False) != (version, edition):
+            raise RuntimeError("插件版本或版型与来源不一致。")
+        count = patch_plugin_for_macos(plugin, macos_root, node_cmd, version, edition)
+        if edition == "voice":
+            print(f"[信息] afconvert 已转换 {count}/{len(maintenance.CLIPS)} 条 48 kHz 双声道 WAV 语音，缺少 WAV 时使用原 MP3。")
+        if maintenance.check_plugin(plugin) != (version, edition):
+            raise RuntimeError("适配后插件版本或版型发生变化。")
+
+        for js_file in (
+            list(plugin.glob("*.js"))
+            + list((plugin / "sidecars/opening").glob("*.mjs"))
+            + list((plugin / "sidecars/opening").glob("*.cjs"))
+        ):
+            subprocess.check_call([node_cmd, "--check", str(js_file)])
+
+        stage_tools_and_launcher(macos_root, stage if zip_path else None, stage)
+        publish_tools(stage, home)
+        backup = maintenance.activate_plugin(
+            plugin, target, base / "morning-dew-backups", "pre-upgrade" if upgrade else "pre-install",
+        )
+        if backup:
+            print(f"[OK] 已备份旧插件到 {backup}")
+        return version, edition
 
 
 def interactive_choose_source(cache_dir: Path, has_existing: bool) -> tuple[str, Path | None]:
@@ -1104,9 +1171,9 @@ def interactive_choose_source(cache_dir: Path, has_existing: bool) -> tuple[str,
     print(f"  晨露 / Morning Dew {MAC_REVISION} · macOS 安装与升级向导（Apple Silicon）")
     print("  ====================================================================")
     if has_existing:
-        print("  0) 直接升级当前已安装的晨露（复用已有素材，无需重新下载，保留全部设置与壁纸）")
-    print("  1) 自动下载官方三语版（MorningDew-1.0.1-Voice-win-x64.zip，约 118 MiB）")
-    print("  2) 自动下载官方纯音效版（MorningDew-1.0.1-win-x64.zip，约 41 MiB）")
+        print("  0) 仅更新当前版本的 Mac 适配，复用已导入的素材。升级到 1.0.2 请选择 1、2 或 3")
+    print("  1) 自动下载官方三语版（MorningDew-1.0.2-Voice-win-x64.zip，约 118 MiB）")
+    print("  2) 自动下载官方纯音效版（MorningDew-1.0.2-win-x64.zip，约 41 MiB）")
     print("  3) 使用已下载的本地官方 ZIP 文件")
     print("")
     default_choice = "0" if has_existing else "1"
@@ -1123,15 +1190,15 @@ def interactive_choose_source(cache_dir: Path, has_existing: bool) -> tuple[str,
         if (raw.startswith("'") and raw.endswith("'")) or (raw.startswith('"') and raw.endswith('"')):
             raw = raw[1:-1]
         raw = raw.replace("\\ ", " ")
-        return ("zip", Path(raw).expanduser().resolve())
+        return ("zip", Path(raw).expanduser().absolute())
     raise RuntimeError("已取消安装。")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=f"Install or upgrade Morning Dew {MAC_REVISION} for macOS")
-    parser.add_argument("zip_path", nargs="?", help="Path to official MorningDew-1.0.1-*-win-x64.zip")
-    parser.add_argument("--download", choices=["voice", "effects"], help="Download official agy-v1.0.1 ZIP directly")
-    parser.add_argument("--upgrade", action="store_true", help="Upgrade existing installed macOS plugin in place, reusing imported media and preserving settings")
+    parser.add_argument("zip_path", nargs="?", help="Official Morning Dew 1.0.2 or 1.0.1 ZIP")
+    parser.add_argument("--download", choices=["voice", "effects"], help="Download official agy-v1.0.2 ZIP directly")
+    parser.add_argument("--upgrade", action="store_true", help="Upgrade existing installation. Without ZIP or --download, keep the plugin version and refresh the adapter only.")
     parser.add_argument("--home", help="Override target HOME directory (for sandboxed testing)")
     parser.add_argument("--allow-running", action="store_true", help="Allow installing even if Antigravity is running")
     args = parser.parse_args()
@@ -1139,7 +1206,7 @@ def main() -> int:
     if platform.system() != "Darwin":
         raise RuntimeError("本安装脚本仅支持 macOS。")
     if platform.machine() != "arm64":
-        print("[警告] 当前仅在 Apple Silicon (arm64) 验证，检测到架构:", platform.machine())
+        print("[警告] 本预览面向 Apple Silicon (arm64)，检测到架构:", platform.machine())
 
     macos_root = Path(__file__).resolve().parent
     if macos_root.name == "scripts":
@@ -1156,65 +1223,24 @@ def main() -> int:
     target_plugin = home / ".gemini" / "config" / "plugins" / "rhinelab-dew"
     cache_dir = home / ".gemini" / "morning-dew-mac" / "cache"
 
-    mode = "zip"
-    zip_path: Path | None = None
-    if args.upgrade:
-        mode = "upgrade"
-    elif args.zip_path:
-        zip_path = Path(args.zip_path).expanduser().resolve()
+    if args.zip_path and args.download:
+        parser.error("请选择本地 ZIP 或 --download 其中一项。")
+    upgrade = args.upgrade
+    zip_path = None
+    if args.zip_path:
+        zip_path = Path(args.zip_path).expanduser().absolute()
     elif args.download:
         zip_path = download_official_zip(args.download, cache_dir)
-    else:
-        has_existing = (target_plugin / "plugin.json").is_file()
-        mode, zip_path = interactive_choose_source(cache_dir, has_existing)
+    elif not upgrade:
+        mode, zip_path = interactive_choose_source(cache_dir, (target_plugin / "plugin.json").is_file())
+        upgrade = mode == "upgrade"
 
-    node_cmd = detect_node_binary(Path.home())
+    node_cmd = detect_node_binary(home)
     print(f"[OK] 选用 Node 运行环境: {node_cmd}")
-
-    with tempfile.TemporaryDirectory(prefix="morning-dew-mac-") as tmp_dir:
-        tmp_root = Path(tmp_dir)
-        plugin_src = tmp_root / "rhinelab-dew"
-        unpacked_root: Path | None = None
-
-        if mode == "upgrade":
-            edition = validate_existing_plugin(target_plugin)
-            print(f"[OK] 检测到已安装的晨露插件（{OFFICIAL_ZIPS[edition]['label']}），将复用现有素材并保留全部设置。")
-            shutil.copytree(target_plugin, plugin_src, symlinks=False)
-        else:
-            assert zip_path is not None
-            edition = verify_source_zip(zip_path)
-            print(f"[OK] 核验官方安装包通过: {OFFICIAL_ZIPS[edition]['filename']} ({OFFICIAL_ZIPS[edition]['label']})")
-            safe_extract_zip(zip_path, tmp_root)
-            if not (plugin_src / "plugin.json").is_file():
-                raise RuntimeError("安装包内缺少 rhinelab-dew/plugin.json")
-            unpacked_root = tmp_root
-
-        wav_count = patch_plugin_for_macos(plugin_src, macos_root, node_cmd, edition)
-        if wav_count:
-            print(f"[OK] 已使用系统 afconvert 准备 {wav_count} 条 48 kHz 双声道 WAV 语音（含 650 ms USB 唤醒静音）")
-
-        for js_file in (
-            list(plugin_src.glob("*.js"))
-            + list((plugin_src / "sidecars/opening").glob("*.mjs"))
-            + list((plugin_src / "sidecars/opening").glob("*.cjs"))
-        ):
-            subprocess.check_call([node_cmd, "--check", str(js_file)])
-
-        target_plugin.parent.mkdir(parents=True, exist_ok=True)
-        backup = backup_existing_plugin(
-            target_plugin,
-            home / ".gemini" / "morning-dew-backups",
-            prefix="pre-upgrade" if mode == "upgrade" else "pre-install",
-        )
-        if backup:
-            print(f"[OK] 已备份旧插件到: {backup}")
-
-        shutil.copytree(plugin_src, target_plugin)
-        install_tools_and_launcher(macos_root, unpacked_root, home)
-
-    action_label = "升级成功" if mode == "upgrade" else "安装成功"
+    version, edition = install_plugin(macos_root, home, node_cmd, zip_path, upgrade)
+    action_label = "升级成功" if upgrade else "安装成功"
     print("")
-    print(f"[完成] 晨露 Morning Dew {MAC_REVISION}（{OFFICIAL_ZIPS[edition]['label']}）macOS 适配{action_label}！")
+    print(f"[完成] 晨露 Morning Dew v{version}（{EDITION_LABELS[edition]}）macOS 适配 {MAC_REVISION} {action_label}！")
     print(f"  插件目录: {target_plugin}")
     print(f"  配套工具: {home / '.gemini/morning-dew-mac'}")
     print(f"  图形启动: {home / 'Applications/Antigravity · 晨露.app'}")

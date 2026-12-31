@@ -44,6 +44,10 @@ final class DewLocationApp: NSObject, NSApplicationDelegate, NSWindowDelegate, C
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        if CommandLine.arguments.contains("--report-shown") && window.isVisible {
+            print("shown")
+            fflush(stdout)
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             self?.tick()
         }
