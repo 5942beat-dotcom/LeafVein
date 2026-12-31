@@ -125,7 +125,9 @@
 
 ### 源码与使用说明
 
-[0.5.2 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.2) · [配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-core-3858c54e.zip) · [离线导入](docs/core.md) · [构建说明](docs/development.md) · [全部版本](https://github.com/5942beat-dotcom/LeafVein/releases)
+**0.5.3（未发布）** 对 Dot 主会话和侧栏做了适配，调整长会话首屏提示与切换动效，改进额度读取、快捷方式唤回、开屏和诊断。三语版还调整了子任务提醒。构建这份源码需要[新版共用核心](docs/core.md)，目前尚未提供公开下载。
+
+[0.5.2 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.2) · [0.5.2 配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-core-3858c54e.zip) · [离线导入](docs/core.md) · [构建说明](docs/development.md) · [全部版本](https://github.com/5942beat-dotcom/LeafVein/releases)
 
 ### 许可与致谢
 

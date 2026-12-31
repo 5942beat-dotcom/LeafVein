@@ -63,12 +63,23 @@ test('C-01: location script block classifier distinguishes strong policy evidenc
   assert.deepEqual(results, [{status: 'waiting'}, {status: 'blocked'}]);
 });
 
-// Public links follow the stable build default, including during local motion builds.
+// Public links must still work while the next Windows build is under review.
 function stableVersion() {
-  const match = read('../../tools/build.ps1').match(/\[string\]\$Version\s*=\s*'(\d+\.\d+\.\d+)'/);
-  assert.ok(match, 'missing stable build version');
-  return match[1];
+  const home = read('../../README.md');
+  const stable = home.match(/<strong>叶脉 · Codex · (\d+\.\d+\.\d+)<\/strong>/);
+  assert.ok(stable, 'missing public Windows version');
+  assert.ok(home.includes('/releases/tag/v' + stable[1] + '"'), 'missing matching release page');
+  return stable[1];
 }
+
+test('C-02: a build ahead of the public release is explicitly marked as unpublished', () => {
+  const build = read('../../tools/build.ps1').match(/\[string\]\$Version\s*=\s*'(\d+\.\d+\.\d+)'/);
+  assert.ok(build, 'missing Windows build version');
+  assert.ok(read('../../docs/development.md').includes('脚本默认构建版本为 `' + build[1] + '`'));
+  if (build[1] !== stableVersion()) {
+    assert.ok(read('../../README.md').includes('**' + build[1] + '（未发布）**'));
+  }
+});
 
 test('C-02: the public homepage offers both current EXEs and both workspace previews', () => {
   const page = read('../../README.md');

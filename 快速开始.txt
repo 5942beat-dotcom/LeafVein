@@ -1,6 +1,6 @@
-﻿叶脉 LeafVein 0.5.2    Windows x64
+﻿叶脉 LeafVein 0.5.3（未发布）    Windows x64
 
-下载与选择    https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2
+当前正式版下载与选择    https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2
   三语版文件名带 -Voice-，纯音效版不带。选一个 EXE 或 ZIP 即可。发行包附带离线工坊。
 
 三语版默认使用 ChatGPT 原来的字体和字号。想用之前的选择，在「双环 → 外观 → 阅读排版」打开「字体替换」。对话底板和代码底板仍可单独调节。

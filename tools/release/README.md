@@ -25,7 +25,7 @@ $backup = 'X:\离线备份\LeafVein-Codex-v1.p8'
 
 ```powershell
 $release = @{
-    Version = '0.5.2'
+    Version = '0.5.3'
     Voice = 'X:\待核验\三语版'
     Effects = 'X:\待核验\纯音效版'
     Changes = (Get-Content -Raw -Encoding utf8 'X:\待核验\更新说明.txt')
