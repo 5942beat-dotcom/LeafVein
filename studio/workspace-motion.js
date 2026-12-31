@@ -76,7 +76,8 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   // a short inherited transition can invalidate every nested syntax span.
   // Plain pre/code pairs still fade like the surrounding paragraphs.
   const exclude='[data-viewer-placement],[data-browser-sidebar-browser-tab-id],[data-artifact-generation-boundary],'+
-    '[data-app-block-preview],[data-testid="image-preview-dismiss-area"],[data-right-panel-composer-overlay-content],'+
+    '[data-app-block-preview],[data-testid="image-preview-dismiss-area"],[data-dot-sidebar],[data-dot-entity-sidebar],'+
+    '[data-right-panel-composer-overlay-content]:not(.contents[data-lv-dot="layer"]),'+
     '.xterm,.monaco-editor,.cm-editor,[contenteditable]:not([contenteditable=false]),[data-ds-part="composer"],'+
     '[role="textbox"],[role="dialog"],[role="toolbar"],[role="button"],[role="link"],'+
     'a[href],dialog,button,input,select,textarea,video,iframe,pre > :not(code),code > *';
@@ -97,13 +98,20 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     const box=lane.getBoundingClientRect();
     const top=Math.max(0,box.top),bottom=Math.min(innerHeight,box.bottom);
     const x=(Math.max(0,box.left)+Math.min(innerWidth,box.right))/2;
+    // Only the main Dot transcript marked by the layout resolver is eligible.
+    // Keep the bubble background, side panes and composer at native colors.
+    const dot=lane.matches('.messages-scroll[data-role="messages-scroll"][data-ds-part="thread"]')&&
+      !!lane.closest('[data-lv-dot="root"]');
+    const rowSelector=dot?'article.message-row':message;
+    const blockSelector=dot?textBlock+',.message-text':textBlock;
     const blocks=new Map();
     for(let y=top+8;y<bottom;y+=Math.max(18,(bottom-top)/48)){
       const hit=document.elementFromPoint(x,y);
       if(!hit||hit===lane||!lane.contains(hit))continue;
-      const owner=hit.closest(message);
+      const owner=hit.closest(rowSelector);
       if(!owner||!lane.contains(owner))continue;
-      const block=hit.closest(textBlock)||(!owner.firstElementChild?owner:
+      const block=hit.closest(blockSelector)||(dot?owner.querySelector('.message-bubble .message-text'):
+        !owner.firstElementChild?owner:
         owner.hasAttribute('data-local-conversation-user-anchor')&&owner.querySelector(bubble));
       if(!block||!owner.contains(block)||blocks.has(block)||block.closest(exclude))continue;
       const rect=block.getBoundingClientRect();

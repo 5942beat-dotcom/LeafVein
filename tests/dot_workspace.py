@@ -185,6 +185,45 @@ def exercise(p, fixture, package, tmp, scheme, shots, voice):
     print('PASS',scheme,'Dot paint, native bubbles, split, input, retained routes, exclusions, syntax updates and cleanup')
 
 
+def dot_motion(p, fixture, package, tmp):
+    p.emulate_media(reduced_motion='no-preference')
+    p.set_viewport_size(dict(width=1690,height=940))
+    nav.install(p,fixture,nav.load(package,tmp,True))
+    p.evaluate("""async()=>{
+        const enter=Element.prototype.animate;
+        window.entries=[];
+        Element.prototype.animate=function(...args){
+          const a=enter.apply(this,args);
+          if(a.id==='lv-thread-enter')entries.push(this);
+          return a;
+        };
+        root().style.setProperty('--side','280px');
+        const row=scrollBox().querySelector('.message-row.assistant');
+        const outside=root().querySelector('[data-dot-sidebar] .thread-pane');
+        outside.append(row.cloneNode(true));
+        row.querySelector('code').innerHTML='<span style="color:teal">highlighted</span>';
+        row.dataset.test='highlighted';
+        const viewer=row.nextElementSibling.cloneNode(true);
+        viewer.dataset.viewerPlacement='preview';
+        row.after(viewer);
+        await settle();
+        select(1);await settle();
+    }""")
+    p.wait_for_timeout(580)
+    result=p.evaluate("""async()=>{
+        entries.length=0;
+        select(0);await settle();
+        return [scrollBox().dataset.dsPart,
+          entries.some(n=>n.matches('.self .message-text')),
+          entries.some(n=>n.matches('.assistant .message-text')),
+          entries.every(n=>scrollBox().contains(n)&&n.closest('.message-text') &&
+            !n.closest('[data-viewer-placement],[data-dot-sidebar],[data-dot-composer],[data-test=highlighted]'))];
+    }""")
+    assert result==['thread',True,True,True], result
+    print('PASS Dot message text only, with preview, sidebar and highlighted code excluded')
+    p.evaluate('state().cleanup()')
+
+
 if __name__ == '__main__':
     package = Path(sys.argv[1]).resolve()
     shots = Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None
@@ -203,5 +242,6 @@ if __name__ == '__main__':
         p.on('pageerror',lambda e:errors.append(str(e)))
         for scheme in ['dark','light']:
             exercise(p,fixture,package,tmp,scheme,shots,voice)
+        dot_motion(p,fixture,package,tmp)
         assert not errors,errors
         browser.close()
