@@ -55,13 +55,13 @@ dialog::backdrop{background:#27271708}
   :host(:not([data-lv-quiet])) .trigger svg.rhine{transition:transform 120ms ease-out}
   :host(:not([data-lv-quiet])) .trigger:active svg.rhine{transform:scale(.93);transition-duration:60ms}
   :host(:not([data-lv-quiet])) .menu{
-    transition:display 110ms allow-discrete,overlay 110ms allow-discrete}
+    transition:display 120ms allow-discrete,overlay 120ms allow-discrete}
   :host(:not([data-lv-quiet])) .menu .dock{
-    transform-origin:bottom right;transition:opacity 160ms ease-out,transform 160ms cubic-bezier(.2,.75,.3,1)}
+    transform-origin:bottom right;transition:opacity 175ms ease-out,transform 190ms cubic-bezier(.22,.7,.28,1)}
   :host(:not([data-lv-quiet])) .menu:not([open]) .dock{
-    opacity:0;transform:translateY(6px) scale(.992);transition-duration:110ms;transition-timing-function:ease-in}
+    opacity:0;transform:translateY(14px) scale(.975);transition-duration:120ms;transition-timing-function:ease-in}
   @starting-style{
-    :host(:not([data-lv-quiet])) .menu[open] .dock{opacity:.18;transform:translateY(6px) scale(.992)}
+    :host(:not([data-lv-quiet])) .menu[open] .dock{opacity:.18;transform:translateY(14px) scale(.975)}
   }
 }
 .panel,.dock{background:var(--paper);position:absolute;border:1px solid var(--line);border-radius:8px;

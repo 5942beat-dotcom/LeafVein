@@ -287,9 +287,14 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone},{watch
   function open(){
     if(menu.open||disposed||ui.dialog.open||movie.active())return;
     stopSweep();toast.hidden=true;whispers?.open();appearance?.open();sync();
-    menu.inert=false;menu.showModal();trigger.setAttribute('aria-expanded','true');
+    // Focus the desired control in the native modal's first layout pass.
+    const first=menu.querySelector('.tones [aria-pressed=true]')||layout;
+    first.autofocus=true;
+    menu.inert=false;menu.showModal();
     body.scrollTop=0;
-    (menu.querySelector('.tones [aria-pressed=true]')||layout).focus({preventScroll:true});
+    first.autofocus=false;
+    if(root.activeElement!==first)first.focus({preventScroll:true});
+    trigger.setAttribute('aria-expanded','true');
   }
   function show(preview){
     if(prefs.mode==='off'||(reduced.matches&&!preview))return;
@@ -434,7 +439,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone},{watch
   layout.onclick=enable;
   focus.onchange=()=>changeFocus(focus.checked);
   motion.onchange=()=>{prefs.switchMotion=motion.checked;save('switchMotion')};
-  tryMotion.onclick=()=>sweepLine(true);
+  tryMotion.onclick=()=>sweepLine(motionHint);
   live.onchange=()=>{prefs.live=live.checked;save('live')};
   sound.onchange=()=>{prefs.sound=sound.checked;save('sound')};
   slider.oninput=()=>{prefs.volume=slider.valueAsNumber;sync()};

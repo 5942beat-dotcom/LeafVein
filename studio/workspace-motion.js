@@ -12,19 +12,30 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   function stopSweep(){
     clearBody();sweep?.cancel();sweep=null;fromRow=rapidClick=false;last=-Infinity;
   }
-  function sweepLine(sample=false){
-    if(!enabled(sample)||!track.animate||sweep?.playState==='running')return;
+  function fade(block,color){
+    // Paint the readable starting color immediately. Holding it through
+    // the first frames avoids interpolating and repainting on every one.
+    const a=block.animate([{color:'color-mix(in srgb, '+color+' 70%, transparent)'},{color}],
+      {id:'lv-thread-enter',delay:36,fill:'backwards',duration:108,easing:'cubic-bezier(.36,.03,.36,1)'});
+    fades.add(a);
+    a.onfinish=a.oncancel=()=>fades.delete(a);
+  }
+  function sweepLine(sample=null){
+    if(!enabled(!!sample)||!track.animate||sweep?.playState==='running')return;
     // Only a deliberate preview needs to check whether the menu covers the seam.
     const covered=sample&&head.getBoundingClientRect().top<track.getBoundingClientRect().bottom;
     const ray=(covered?localTrack:track).firstElementChild;
     const end=covered?head.clientWidth+'px':track.style.width;
     if(!end||end==='0px')return;
+    // Preview on the setting's own line, never on a conversation behind
+    // the modal. No preference or message content is changed.
+    if(sample)fade(sample,getComputedStyle(sample).color);
     sweep=ray.animate([
       {transform:'translateX(calc(-100% - 20px))',opacity:0},
-      {opacity:1,offset:.14},
-      {opacity:1,offset:.69},
+      {opacity:1,offset:.1},
+      {opacity:1,offset:.76},
       {transform:'translateX('+end+')',opacity:0}
-    ],{duration:560,easing:'cubic-bezier(.25,.1,.36,1)'});
+    ],{duration:510,easing:'cubic-bezier(.21,.17,.4,1)'});
   }
   const threadRow='[data-app-action-sidebar-thread-row]';
   watch(window,'click',e=>{
@@ -110,12 +121,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // Read all colors before starting the first effect. Fading only the
     // foreground keeps code highlights and backgrounds intact and avoids
     // promoting text blocks to composited layers on the first switch.
-    for(const [block,color] of blocks){
-      const a=block.animate([{color:'color-mix(in srgb, '+color+' 82%, transparent)'},{color}],
-        {id:'lv-thread-enter',duration:96,easing:'cubic-bezier(.25,.52,.38,1)'});
-      fades.add(a);
-      a.onfinish=a.oncancel=()=>fades.delete(a);
-    }
+    for(const [block,color] of blocks)fade(block,color);
   }
-  return {switched,fadeThread,clearBody,stopSweep,sweepLine};
+  return {switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow};
 }
