@@ -1744,7 +1744,11 @@
   };
   const openingSelector = "[data-thread-opening-pending]";
   let openingMarker = null, measuringBatch = null, waitingForRows = null, awaitingPage = false;
-  const openingScope = '[data-turn-key]:not(:empty), [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant]';
+  // Virtualized histories keep populated turns in a hidden store and
+  // retain off-range slots as absolutely positioned siblings of live rows.
+  const hiddenTurn = ':is([hidden], [inert], [aria-hidden="true"], .invisible, [data-app-shell-active-page="false"], [data-virtualized-turn].absolute)';
+  const openingScope = ':is([data-turn-key]:not(:empty), [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant])' +
+    ':not(' + hiddenTurn + ', ' + hiddenTurn + ' *)';
   const syncOpening = (main, lane, home) => {
     if (!leafLayout) return;
     // The marker itself can be hidden or screen-reader-only. Keep the
@@ -1754,20 +1758,22 @@
     // In the native virtual list the busy batch and the loading marker
     // can arrive and disappear in different commits. An empty virtual turn
     // is not yet readable. Never treat a busy tool or preview as a page.
-    const area = marker?.parentElement;
-    const surface = area && (!lane || !area.contains(lane)) ? area : lane;
+    // A portal can be the first active child and have no box. Prefer the
+    // actual focus area inside the main pane, never an adjacent preview.
+    const focus = !lane && !home && main?.querySelector(
+      '[data-app-shell-focus-area="main"]:not([data-app-shell-active-page="false"] *)');
+    const surface = lane || focus || marker?.parentElement;
     const batch = main && !dotRoot && !home && lane?.querySelector(
       '[data-thread-user-message-navigation-content] .contents.invisible[inert][aria-busy="true"]');
     measuringBatch = batch && !batch.closest(dotExcluded + ', article, .monaco-editor, .cm-editor, .xterm') ? batch : null;
-    const first = (marker || measuringBatch) && surface?.querySelector(openingScope);
-    const visible = first && !first.closest('[inert], [hidden], [aria-hidden="true"], [data-app-shell-active-page="false"]');
+    const visible = (marker || measuringBatch) && surface?.querySelector(openingScope);
     openingMarker = visible ? null : marker || measuringBatch || null;
-    const emptyPage = !openingMarker && !lane && !home && main?.closest("[data-app-shell-shared-local-frame]") &&
-      main.querySelector('[data-app-shell-active-page="true"]');
+    const emptyPage = !openingMarker && !lane && !home && (focus ||
+      (main?.closest("[data-app-shell-shared-local-frame]") && main.querySelector('[data-app-shell-active-page="true"]')));
     // Only a pending user gesture needs a first-row lookup. An empty scroll
     // host may precede both the native marker and the actual batch.
     const requested = leafLayout.waiting(openingMarker ? surface : null,
-      () => dotRoot || home || lane?.querySelector(openingScope),
+      () => dotRoot || home || visible || lane?.querySelector(openingScope),
       lane || (emptyPage && !emptyPage.closest(dotExcluded) ? emptyPage : null));
     waitingForRows = requested ? lane : null;
     awaitingPage = !!(openingMarker || requested);
@@ -2151,6 +2157,17 @@
     // Keep normal message and toolbar edits on the existing delayed path.
     const leafSurface = [selectorByKey.get("shell-main")?.selector, selectorByKey.get("thread-surface")?.selector,
       ".messaging-root.messaging-embedded", dotScroll, "[data-dot-composer]", openingSelector].filter(Boolean).join(",");
+    const rowChanged = r => {
+      if (!waitingForRows.contains(r.target)) return false;
+      if (r.type === "childList") return true;
+      if (r.oldValue === r.target.getAttribute(r.attributeName)) return false;
+      if (r.attributeName === "class") {
+        const slot = r.target.hasAttribute("data-virtualized-turn");
+        const hidden = value => /(?:^|\s)invisible(?:\s|$)/.test(value) || (slot && /(?:^|\s)absolute(?:\s|$)/.test(value));
+        return hidden(r.oldValue) !== hidden(r.target.className);
+      }
+      return ["hidden", "inert", "aria-hidden", "aria-busy"].includes(r.attributeName);
+    };
     const changedPage = (record) => {
       if (record.type === "attributes") {
         if (record.attributeName === "class") {
@@ -2202,8 +2219,10 @@
         dropLandmarks();
         return;
       }
-      const changed = records.some((record) => {
+      const arrival = waitingForRows && (!waitingForRows.isConnected || records.some(rowChanged));
+      const changed = arrival || records.some((record) => {
         if (record.type !== "attributes") return !leafLayout || structuralChange(record);
+        if (record.attributeName === "aria-hidden") return false;
         if (record.attributeName === "inert" || record.attributeName === "aria-busy")
           return !!openingMarker && record.oldValue !== record.target.getAttribute(record.attributeName);
         if (record.attributeName === "hidden") {
@@ -2230,19 +2249,15 @@
           return;
         }
         syncViewerBoundaries();
-        page = !!openingMarker && (!openingMarker.isConnected || (measuringBatch && !measuringBatch.isConnected) || records.some(r =>
+        page = !!arrival || !!openingMarker && (!openingMarker.isConnected || (measuringBatch && !measuringBatch.isConnected) || records.some(r =>
           r.attributeName === "inert" || r.attributeName === "aria-busy")) || records.some(changedPage);
-        if (!page && waitingForRows && (!waitingForRows.isConnected ||
-            records.some(r => r.type === "childList" && waitingForRows.contains(r.target)))) {
-          page = true;
-        }
         // Do not re-mark every measured row or scan the retained histories
         // between native loading and the first ready batch. Overlays outside
         // the opening area, and especially activation changes, still reconcile.
         if (!page && openingMarker && records.every(r => r.type === "childList" &&
             openingMarker.parentElement?.contains(r.target))) {
           const first = openingMarker.parentElement.querySelector(openingScope);
-          if (!first || first.closest("[inert]")) return;
+          if (!first) return;
           page = true;
         }
         if (page) {
@@ -2356,7 +2371,7 @@
       attributes: true, attributeOldValue: true,
       attributeFilter: [
         "class", "role", "data-testid", "data-app-shell-main-surface",
-        "data-app-shell-active-page", "data-thread-opening-pending", "inert", "aria-busy", "data-codex-composer-root", "type",
+        "data-app-shell-active-page", "data-thread-opening-pending", "inert", "aria-busy", "aria-hidden", "data-codex-composer-root", "type",
         "data-mention-list-scroll-area", "data-dot-composer", "data-dot-message", "data-dot-header-controls",
         "hidden", "data-role", "data-floating", "data-codex-inactive-chat-pane", "data-floating-chat-surface",
         "data-viewer-placement", "data-dot-sidebar", "data-dot-entity-sidebar", "data-right-panel-composer-overlay-content",

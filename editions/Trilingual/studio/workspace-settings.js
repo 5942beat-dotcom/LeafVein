@@ -440,7 +440,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   let adopting=!!arrival?.movie;
   watch(ui.dialog,'close',()=>completion?.resume());
   const motionFeedback=leafThreadMotion({watch,track,localTrack,head,
-    enabled:sample=>!disposed&&!document.hidden&&document.hasFocus()&&!trigger.hidden&&!quiet&&!reduced.matches&&
+    enabled:(sample,navigating=false)=>!disposed&&!document.hidden&&document.hasFocus()&&(navigating||!trigger.hidden)&&!quiet&&!reduced.matches&&
       !movie.active()&&!ui.dialog.open&&(sample||(prefs.switchMotion&&!menu.open))});
   const {stopSweep,sweepLine}=motionFeedback;
   function message(text){
@@ -651,6 +651,7 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     const small=w<865;
     // These values come from the existing pane measurement. No DOM reads
     // are needed in the click handler, even with a preview open on the right.
+    if(paperTop!=null)motionFeedback.measured(left,top+paperTop*scale,w*scale,(h-paperTop)*scale);
     track.style.left=Math.ceil(left)+'px';
     track.style.width=Math.max(0,Math.floor(left+w*scale)-Math.ceil(left))+'px';
     track.style.top=Math.round(top+Math.max(0,(paperTop??0)*scale-3))+'px';
@@ -699,8 +700,11 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     }else start();
   });
   watch(reduced,'change',()=>{if(reduced.matches){stopTrace();movie.stop()}sync()});
-  function suspend(){
-    greeting.cancel();close();whispers?.suspend();completion?.suspend();stopSweep();stopTrace();
+  function suspend(navigating=false){
+    greeting.cancel();close();whispers?.suspend();completion?.suspend();stopTrace();
+    // Between two separate commits there may be no active main at all.
+    if(!navigating||!motionFeedback.hasRequest())stopSweep();
+    else motionFeedback.clearBody();
     if(disposed||!adopting)movie.stop('',false);
   }
   settingsReady=true;

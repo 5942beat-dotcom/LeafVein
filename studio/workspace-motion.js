@@ -20,67 +20,92 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   // virtual list's first measurement. Never change its visibility, scroll
   // position or accessible status. Draw only in our own non-interactive UI.
   let openingArea=null,openingSize=null,requestTimer=0,currentPage=null,outgoing=null;
+  let lastBox=null,confirmed=false;
+  // Cache the last measured conversation, never a screenshot or its text.
+  // This is already in window coordinates, excluding tabs and split views.
+  function measured(left,top,width,height){
+    if(width>=220&&height>=188)lastBox={left,top,width,height};
+  }
   const status=document.createElement('div');
   status.className='thread-opening';
   status.setAttribute('aria-hidden','true');
   status.textContent='正在打开会话';
-  function clearOpening(){
+  function clearOpening(keepPosition=false){
     clearTimeout(requestTimer);requestTimer=0;
     openingSize?.disconnect();
-    openingSize=openingArea=outgoing=null;
-    status.remove();
-    status.removeAttribute('data-request');
+    openingSize=openingArea=outgoing=null;confirmed=false;
+    if(!keepPosition){
+      status.remove();
+      status.removeAttribute('data-request');
+    }
   }
   function requestOpening(){
     // The destination can be empty for several frames before it publishes a
     // loading marker. Use the last measured seam, never force layout here.
-    clearOpening();
+    // A second selection can supersede an empty first destination.
+    // Keep the one painted indicator instead of starting its delay again.
+    const keep=status.isConnected&&!status.hasAttribute('data-request');
     const width=parseFloat(track.style.width);
-    if(!(width>=220))return;
+    clearOpening(keep);
+    if(!keep&&!(width>=220))return;
     // The sidebar can update well before the destination. Remember one
     // live element, never its contents, so a scan of the outgoing page
     // cannot consume the request. Reusing a scroller with new rows works too.
     outgoing=currentPage?.querySelector(message);
-    status.style.left=Math.round(parseFloat(track.style.left)+width/2)+'px';
-    status.style.top=(parseFloat(track.style.top)+28)+'px';
-    status.setAttribute('data-request','');
-    track.after(status);
-    requestTimer=setTimeout(()=>{fromRow=false;clearOpening()},arrivalLimit);
+    if(!keep){
+      status.style.left=Math.round(parseFloat(track.style.left)+width/2)+'px';
+      status.style.top=(parseFloat(track.style.top)+28)+'px';
+      status.setAttribute('data-request','');
+      track.after(status);
+    }
+    requestTimer=setTimeout(()=>{
+      requestTimer=0;fromRow=false;
+      if(!confirmed)clearOpening();
+    },arrivalLimit);
+  }
+  function placeOpening(box){
+    if(!box)return;
+    const {left,top,width,height}=box;
+    status.removeAttribute('data-request');
+    status.style.setProperty('--opening-width',Math.min(340,Math.round(width*.68))+'px');
+    status.style.left=Math.round(left+width/2)+'px';
+    status.style.top=Math.round(top+Math.min(height*.34,260))+'px';
+    if(!status.isConnected)track.after(status);
   }
   function opening(area,ready,emptyPage){
     currentPage=emptyPage;
     if(!area&&requestTimer&&outgoing&&currentPage?.contains(outgoing))return true;
     outgoing=null;
-    // An empty, newly active local page is already a safe boundary even if
-    // the native loading marker has not mounted yet. Keep the request cap.
-    const provisional=!!(!area&&requestTimer&&!ready());
-    if(provisional){
-      if(!emptyPage||emptyPage===openingArea)return true;
-      area=emptyPage;
+    // The native marker can disappear a commit before the first readable
+    // turn. Keep the original request deadline across that handoff.
+    confirmed=!!area;
+    const provisional=!area&&!!requestTimer&&!ready();
+    if(!confirmed&&!provisional){
+      if(openingArea||requestTimer||status.isConnected)clearOpening();
+      return;
     }
-    if(!requestTimer&&area===openingArea)return;
-    if(!area||!enabled(false)){clearOpening();return}
-    // Transfer the same indicator to the confirmed loading region. A
-    // scroller can subsequently replace the enclosing shell before paint.
-    if(!provisional){clearTimeout(requestTimer);requestTimer=0}
+    if(!enabled(false,!!requestTimer)){clearOpening();return}
+    const target=area||emptyPage;
+    if(openingArea===target&&openingSize)return provisional;
     openingSize?.disconnect();
-    openingArea=area;
+    openingSize=null;
+    openingArea=target;
+    // Show the cached position without waiting for ResizeObserver. A
+    // display:contents portal or a zero-height placeholder is not a reason
+    // to erase the last valid position in the middle of a navigation.
+    if(!status.isConnected||status.hasAttribute('data-request'))placeOpening(lastBox);
+    if(!target)return provisional;
     openingSize=new ResizeObserver(()=>{
-      if(openingArea!==area)return;
-      if(!area.isConnected||!enabled(false)){clearOpening();return}
-      const {left,top,width,height}=area.getBoundingClientRect();
-      if(width<220||height<188){status.remove();return}
-      status.removeAttribute('data-request');
-      status.style.setProperty('--opening-width',Math.min(340,Math.round(width*.68))+'px');
-      status.style.left=Math.round(left+width/2)+'px';
-      status.style.top=Math.round(top+Math.min(height*.34,260))+'px';
-      if(!status.isConnected)track.after(status);
+      if(openingArea!==target||!target.isConnected)return;
+      if(!enabled(false,!!requestTimer)){clearOpening();return}
+      const box=target.getBoundingClientRect();
+      if(box.width>=220&&box.height>=188)placeOpening(box);
     });
-    openingSize.observe(area);
+    openingSize.observe(target);
     return provisional;
   }
   function stopSweep(){
-    clearOpening();
+    releasePress();clearOpening();
     clearBody();sweep?.cancel();sweep=null;fromRow=rapidClick=false;last=-Infinity;
   }
   function fade(block,color){
@@ -109,11 +134,18 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     ],{duration:510,easing:'cubic-bezier(.21,.17,.4,1)'});
   }
   const threadRow='[data-app-action-sidebar-thread-row]';
-  function activate(e){
-    if(!e.isTrusted||!enabled(false)||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  function navigationRow(e){
+    if(!e.isTrusted||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     const row=e.target?.closest?.(threadRow);
     if(!row||row.matches('[data-app-action-sidebar-thread-active="true"],[aria-disabled="true"],:disabled')||
        e.target.closest('button,a,input,select,textarea,[role="button"],[contenteditable="true"],'+threadRow)!==row)return;
+    return enabled(false)&&row;
+  }
+  // A native click may synchronously occupy the renderer. A mouse press
+  // can paint a small seam cue earlier without starting a navigation. Only
+  // the real click can request a placeholder or change the sweep state.
+  function releasePress(){if(track.hasAttribute('data-pressed'))track.removeAttribute('data-pressed')}
+  function activate(){
     const waiting=fromRow;
     clearBody();
     // Multiple row clicks may arrive before the shell publishes a single
@@ -121,19 +153,29 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     rapidClick=waiting||performance.now()-last<burstGap;
     fromRow=true;sweepLine();requestOpening();
   }
-  watch(window,'click',e=>{if(e.button===0)activate(e)},true);
+  watch(window,'click',e=>{if(e.button===0&&navigationRow(e))activate()},true);
   // Once the user is working in the new page, give selection and input
   // the final text color immediately. Do not wait for another frame.
   function interacting(e){
     if(!e.isTrusted)return;
-    if(requestTimer)clearOpening();
+    if(requestTimer&&!confirmed)clearOpening();
     if(pending||fades.size)clearBody();
   }
   watch(window,'keydown',e=>{
-    fromRow=false;interacting(e);
-    if(!e.repeat&&!e.isComposing&&(e.key==='Enter'||e.key===' '))activate(e);
+    releasePress();
+    if(!e.repeat&&!e.isComposing&&(e.key==='Enter'||e.key===' ')&&navigationRow(e))activate();
+    else {fromRow=false;interacting(e)}
   },true);
-  watch(window,'pointerdown',interacting,true);
+  watch(window,'pointerdown',e=>{
+    releasePress();
+    if(e.pointerType==='mouse'&&e.isPrimary&&e.button===0&&navigationRow(e)){
+      track.setAttribute('data-pressed','');
+      return;
+    }
+    interacting(e);
+  },true);
+  for(const event of ['pointerup','pointercancel','dragstart','contextmenu'])
+    watch(window,event,releasePress,true);
   watch(window,'wheel',interacting,true);
   watch(window,'blur',stopSweep);
   watch(window,'pagehide',stopSweep);
@@ -234,6 +276,6 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // promoting text blocks to composited layers on the first switch.
     for(const [block,color] of blocks)fade(block,color);
   }
-  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow,
+  return {opening,measured,hasRequest:()=>!!requestTimer,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow,
     selecting:()=>!!requestTimer&&!openingArea};
 }
