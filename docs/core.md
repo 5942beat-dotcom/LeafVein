@@ -21,3 +21,11 @@ python -B tools/core_sync.py verify --project .
 选其中一条命令。源码测试依赖 ProjectSources 为旧有模块路径生成的本地副本。安装包直接从通过校验的 .leaf-core 读取所需模块，不携带测试、构建脚本或个人设置。项目不维护这些副本，修改请提交到核心分支。只有负责集成的开发者在明确切换版本时运行 pin，再与配套的原版 core_sync.py 一并提交锁文件。生成目录异常时保留本地修改、检查原因并重新同步。
 
     python -B tools/core_sync.py verify --project .
+
+## 三语版的本地 Spine 预览
+
+在已有三语版构建命令中追加 `-LocalSpineCanvas <文件路径>`，指向自己有权使用且已审查的 Spine 3.8 Canvas 经典脚本（暴露 `spine.canvas`）。此文件会作为代码进入桌面渲染器，不能使用模型包内来源不明的脚本。请遵守 [Spine Runtimes 许可](https://esotericsoftware.com/spine-runtimes-license)。仓库不提供运行库或模型。输出限于 LocalPreview，不用于发行。
+
+1. 使用内置壁纸，在「外观 → 动态立绘」一次选择同一模型的 .skel 或 .json、.atlas 和全部 PNG。仅使用可信、与运行库版本匹配的文件。最多 8 张纹理，合计文件大小上限 32 MiB。
+2. 检查 Idle（缺省时使用第一段动画）、窗口缩放和原布局编辑器。开启点击立绘语音，点击人物应沿用原有语音设置，并尝试轮播 Interact / Special。透明区应保留原有交互。
+3. 切到后台应暂停。恢复静态立绘或输入错误模型后应看到原图。重新打开窗口需重新选择文件。未传构建参数时不显示该控件。

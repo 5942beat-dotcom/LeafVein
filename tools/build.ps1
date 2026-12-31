@@ -1,4 +1,4 @@
-﻿#Requires -Version 7.2
+#Requires -Version 7.2
 # Build the Windows ZIP and a standalone HTML file using pre-verified inputs.
 [CmdletBinding()]
 param(
@@ -18,7 +18,8 @@ param(
   [string]$PortraitSpeaking,
   [string]$ReleasePortraitJapanese,
   [switch]$VerifyOnly,
-  [switch]$Keep
+  [switch]$Keep,
+  [string]$LocalSpineCanvas
 )
 $ErrorActionPreference='Stop'
 if($Keep -and !$VerifyOnly){throw '-Keep requires -VerifyOnly'}
@@ -56,9 +57,10 @@ if($VerifyOnly -and !$PSBoundParameters.ContainsKey('Output')){
 $target=[IO.Path]::GetFullPath($Output,(Get-Location).Path)
 # Keep a local audition out of the normal four-file distribution directory.
 # The filenames inside the private directory still match the launcher format.
-if ($PortraitJapanese) {
+if ($LocalSpineCanvas -and $Edition -ne 'Trilingual') { throw 'Local Spine preview requires Trilingual.' }
+if ($PortraitJapanese -or $LocalSpineCanvas) {
   $target=Join-Path $target 'LocalPreview'
-  Write-Warning '仅供本机试听的日配已启用。输出到 LocalPreview，不可用于发行清单。'
+  Write-Warning '已启用本地预览资源。输出到 LocalPreview，不可用于发行清单。'
 }
 if($VerifyOnly){
   . "$PSScriptRoot\verify-build.ps1"
@@ -198,8 +200,21 @@ foreach($file in $manifest){
     [IO.File]::WriteAllBytes($path,$coreFiles[$key])
   }else{Copy-LeafFile (Join-Path $base $file) $file}
 }
+# Optional trusted build input, never read JavaScript from the model picker.
+if ($LocalSpineCanvas) {
+  $runtime = Get-Content -LiteralPath $LocalSpineCanvas -Raw -Encoding utf8
+  if ($runtime -notmatch 'spine\.canvas') { throw 'Expected a Spine Canvas classic script.' }
+  $layout = Join-Path $dir 'studio/layout.js'
+  $wrapper = "
+function leafSpineRuntime(){
+$runtime
+return spine;
+}
+"
+  [IO.File]::AppendAllText($layout,$wrapper,[Text.UTF8Encoding]::new($false))
+}
 $metadata=[ordered]@{schema=1;host='codex';version=$Version;edition=$(if($Edition -eq 'Trilingual'){'voice'}elseif($Edition -eq 'Japanese'){'japanese'}else{'effects'});architecture='x64';
-  core=$coreLock;cinema=($films.Count -gt 0);taskAudio=[bool]$CompletionAudio;localOnly=[bool]$PortraitJapanese}
+  core=$coreLock;cinema=($films.Count -gt 0);taskAudio=[bool]$CompletionAudio;localOnly=[bool]($PortraitJapanese -or $LocalSpineCanvas)}
 [IO.File]::WriteAllText((Join-Path $dir 'LeafVein.build.json'),($metadata|ConvertTo-Json -Depth 5 -Compress),[Text.UTF8Encoding]::new($false))
 $manifest+='LeafVein.build.json'
 foreach($file in ($alerts.Keys | Sort-Object)){

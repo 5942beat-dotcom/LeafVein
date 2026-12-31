@@ -201,6 +201,8 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   }
   selectTab('workspace');
   // Appearance and typography each append their own separator.
+  const spine=!custom&&typeof leafSpineRuntime==='function'
+    ?leafSpinePortrait(leafSpineRuntime,ui,appearancePanel,print,watch):null;
   const appearance=onTone?leafAppearance(ui,appearancePanel,watch,onTone,syncSaved):null;
   const typography=onTypography&&typeof leafTypography==='function'?leafTypography(ui,appearancePanel,watch,onTypography,syncSaved):null;
   const themeSlots=typeof leafThemeSlotsUI==='function'?leafThemeSlotsUI({ui,body:appearancePanel,watch,syncSaved}):null;
@@ -731,11 +733,11 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
     blocked:editing=>movie.active()||(!editing&&(quiet||menu.open))});
   syncMeters();sync();
   return {
-    greeting,gauge,
+    greeting,gauge,spine,
     position,start,switched,suspend,whispers,completion,quiet:()=>quiet,
     syncTone(){appearance?.syncTone();if(health&&!health.controls.hidden)health.syncWindow()},
     opening:{...movie.bridge,...inbox.api,ready,takeShortcut,shortcutDone,takeDesktop:desktopTools.takeDesktop,desktopDone:desktopTools.desktopDone,location:appearance?.location},
     beforeLayout(){suspend();if(quiet)changeFocus(false)},
-    remove(){disposed=true;greeting.remove();inbox.remove();desktopTools.remove();completion?.remove();cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend();quietHours?.remove();hotkeys?.remove();health?.remove();appearance?.remove()}
+    remove(){disposed=true;spine?.clear();greeting.remove();inbox.remove();desktopTools.remove();completion?.remove();cancelLanding?.();clearTimeout(toastTimer);clearTimeout(shortcutTimer);suspend();quietHours?.remove();hotkeys?.remove();health?.remove();appearance?.remove()}
   };
 }

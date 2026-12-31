@@ -159,3 +159,9 @@ html[data-dream-skin="active"][data-dream-ui="wallpaper-only"] #leafvein-print[d
 }
 .rl09-usage [data-pacing="surplus"] .rl09-caption::after {transform:rotate(-135deg) translate(-1px,1px)}
 .rl09-usage [data-pacing="unavailable"] .rl09-caption::before {background:var(--lv-pacing-muted);opacity:.5}
+
+/* Retain the measured strip for the existing layout editor. */
+html[data-dream-skin="active"] #leafvein-print[data-lv-spine]::after,
+#leafvein-print[data-lv-spine] .lv-speaking {
+  visibility: hidden !important;
+}
