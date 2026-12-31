@@ -183,8 +183,10 @@
   background:var(--paper);color:var(--ink);font-size:13px;border:1px solid var(--line);border-radius:6px;box-shadow:var(--shadow)}
 .cinema{isolation:isolate;contain:strict;background:transparent}
 .cinema::backdrop,:host([data-dark]) .cinema::backdrop{background:transparent}
-.film-paper{position:absolute;inset:0;overflow:hidden;background-color:#f3f0ea;color:#343830;opacity:0;
-  mask-composite:exclude;mask-repeat:no-repeat}
+.film-water,.film-still,.film-iris,.film-paper{position:absolute;inset:0}
+.film-paper{overflow:hidden;background-color:#f3f0ea;color:#343830;opacity:0}
+.cinema[data-playing] :is(.film-water,.film-still),
+.cinema[data-unsealing] :is(.film-iris,.film-paper,.film-crest){will-change:transform}
 .film-paper[data-wing=x],.film-paper[data-wing=y]{
   background-image:radial-gradient(circle,#786a5714 .75px,transparent 1px),
     repeating-linear-gradient(153deg,#fefcf88a 0,#f7f5f133 11px,#d7cfc12b 18px,#eeeae52e 20px),
@@ -282,10 +284,8 @@
   .cinema[data-playing] .film-mark,.cinema[data-playing] .film-readout{
     animation:lv-settle var(--gather) ease-out forwards}
   .cinema[data-playing] .film-dial{animation:lv-release var(--gather) ease-in forwards}
-  .cinema[data-unsealing]{
-    --radius:calc(var(--well) + (var(--shore) - var(--well)) * var(--unseal))}
+  .cinema[data-unsealing] .film-iris{clip-path:circle(var(--well) at var(--spring-x) var(--spring-y))}
   .cinema[data-unsealing] .film-paper{
-    clip-path:circle(calc(var(--radius) * 1px) at var(--spring-x) var(--spring-y));
     animation:lv-curtain-in var(--wash) ease-in-out calc(var(--gather) / 2) backwards}
   /* The reflection is painted once. At 90% of a 1024px tile the crest
      falls exactly on the edge of the opening at any device scale. */
@@ -297,7 +297,6 @@
       #f6e1b947 86%,#fff9dfb3 88.4%,#fffcf5 89.75%,#fffdf6 90.1%,
       #bd823a96 90.43%,#f7bd554a 90.9%,transparent 92.6%,
       #e7ad5526 95.6%,#fffcf6ba 96%,transparent 96.5%);
-    transform:scale(calc(var(--radius) / 460.8));
     animation:lv-glimmer var(--pass) linear}
   @keyframes lv-settle{to{opacity:0;transform:scale(.92)}}
   @keyframes lv-release{to{opacity:0}}

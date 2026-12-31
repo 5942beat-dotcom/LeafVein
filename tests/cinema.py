@@ -29,7 +29,8 @@ def feed(page, path):
     assert page.evaluate("""() => {
         const root=document.querySelector('section').shadowRoot;
         const dialog=root.getElementById('lv-cinema');
-        const plate=dialog.querySelector('.film-paper');
+        const plate=dialog.querySelector('.film-iris');
+        const paper=dialog.querySelector('.film-paper');
         const mark=dialog.querySelector('.film-dial circle');
         const crest=dialog.querySelector('.film-crest');
         window.wave=[];
@@ -37,10 +38,14 @@ def feed(page, path):
             if(!dialog.open)return;
             const circle=getComputedStyle(plate).clipPath;
             if(circle.startsWith('circle(')&&Number(getComputedStyle(crest).opacity)>0){
-                const [radius,x,y]=circle.match(/[0-9.]+/g).map(Number);
+                const [start,x,y]=circle.match(/[0-9.]+/g).map(Number);
+                const radius=start*plate.getBoundingClientRect().width/plate.offsetWidth;
+                const still=paper.getBoundingClientRect();
                 const box=mark.getBoundingClientRect();
                 const rim=crest.getBoundingClientRect();
                 wave.push({radius,dx:x-box.x-box.width/2,dy:y-box.y-box.height/2,
+                    shift:Math.max(Math.abs(still.x),Math.abs(still.y),Math.abs(still.width-innerWidth),
+                        Math.abs(still.height-innerHeight)),
                     gap:Math.abs(radius-rim.width*.45),ready:dialog.querySelector('video').readyState});
             }
             if(getComputedStyle(dialog.querySelector('.waiting')).visibility!=='hidden')
@@ -75,14 +80,36 @@ def verify_handoff(movie, video):
     expect(movie.locator(".film-search")).to_have_css("opacity", "0")
     expect(movie.locator(".waiting")).to_be_hidden(timeout=1500)
     expect(movie.locator(".film-paper")).to_have_css("opacity", "1")
-    expect(movie.locator(".film-paper")).to_have_css("clip-path", "none")
+    expect(movie.locator(".film-iris")).to_have_css("clip-path", "none")
+    expect(movie.locator(".film-water")).to_have_css("mask-image", "none")
     expect(movie.locator(".film-crest")).to_have_css("opacity", "0")
     assert movie.evaluate("""() => wave.length>=2 && wave.at(-1).radius>wave[0].radius
-        && wave.every(s=>s.ready>=2&&Math.abs(s.dx)<1.1&&Math.abs(s.dy)<1.1&&s.gap<2)""")
+        && wave.every(s=>s.ready>=2&&Math.abs(s.dx)<1.1&&Math.abs(s.dy)<1.1&&s.gap<2&&s.shift<1)""")
     assert movie.evaluate("""() => {
         const p=document.getElementById('leafvein-print');
         return getComputedStyle(p,'::before').opacity==='0' && getComputedStyle(p,'::after').opacity==='1';
     }""")
+
+
+def verify_aperture(movie):
+    """Only the aperture grows, never the picture behind it."""
+    samples = movie.evaluate("""screen=>new Promise((resolve,reject)=>{
+        const water=screen.querySelector('.film-water'),paper=screen.querySelector('.film-paper');
+        const glint=screen.querySelector('.wave-light'),samples=[];
+        const timeout=setTimeout(()=>reject(Error('Movie did not hand off')),8000);
+        const tick=()=>{
+            if(!screen.open){clearTimeout(timeout);resolve(samples);return}
+            if(getComputedStyle(water).maskImage!=='none'){
+                const box=paper.getBoundingClientRect(),rim=glint.getBoundingClientRect();
+                samples.push([rim.width,Math.max(Math.abs(box.x),Math.abs(box.y),
+                    Math.abs(box.width-innerWidth),Math.abs(box.height-innerHeight))]);
+            }
+            requestAnimationFrame(tick);
+        };
+        tick();
+    })""")
+    assert len(samples) >= 2 and samples[0][0] < samples[-1][0], samples
+    assert max(s[1] for s in samples) < 1, samples
 
 
 def verify_mark(page):
@@ -361,6 +388,7 @@ def exercise(page, folder):
         expect(movie.locator(".film-paper")).to_have_attribute("data-wing", wing)
         box = video.bounding_box()
         assert abs(box["width"] / box["height"] - 16 / 9) < 0.001
+    verify_aperture(movie)
     expect(movie).to_be_hidden(timeout=8000)
     page.locator("main button").click(timeout=800)
     assert page.evaluate("document.body.dataset.clicked") == "yes"
