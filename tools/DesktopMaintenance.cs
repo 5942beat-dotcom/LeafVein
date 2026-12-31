@@ -24,7 +24,10 @@ namespace LeafVein {
 
         string Status(bool restore) {
             return Status(preferences.Mode,restore,workspace.OwnedProcess,workspace.Control,
-                (verify,exit)=>new IsolatedEntry(package,home,workspace).Inspect(verify,exit));
+                (verify,exit)=>{
+                    separate=new IsolatedEntry(package,home,workspace);
+                    return separate.Inspect(verify,exit);
+                });
         }
 
         int Inspect(bool restore) {
@@ -44,6 +47,8 @@ namespace LeafVein {
             }
             if (workspace.IdentityUnavailable)
                 body+="\n当前窗口缺少商店应用身份，Skydive 可能不可用。请检查应用执行别名 chatgpt-desktop.exe。诊断码 LV-W-IDENTITY";
+            if (!restore && separate!=null && separate.LogUnavailable)
+                body+="\n独立窗口助手已跳过日志输出，旧日志可能属于上次启动。诊断码 LV-I-LOG "+separate.LogStatus;
             Launcher.Notice(restore?"还原结果":"叶脉检查",Version+"  ·  "+(Voice?"三语版":"纯音效版")+"\n\n"+body,false).ShowDialog();
             return restore || state=="active" ? 0 : 1;
         }

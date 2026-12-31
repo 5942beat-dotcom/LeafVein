@@ -288,8 +288,9 @@ namespace LeafVein {
         static void Open(string expected) {
             var host = Entry();
             string actual = host.Open(false, null);
-            Check(actual == expected && host.TrayUnavailable && !host.MeterEnabled && !host.LogUnavailable,
-                "open returned " + expected + " with local logs and no tray");
+            bool blocked = Path.GetFileName(Local) == "login case";
+            Check(actual == expected && host.TrayUnavailable && !host.MeterEnabled && host.LogUnavailable == blocked,
+                "open returned " + expected + " with expected log status and no tray");
         }
         static void Reject(bool occupied, string label) {
             int clients = WorkspaceEntry.Clients, nodes = WorkspaceEntry.Nodes;
@@ -341,7 +342,13 @@ namespace LeafVein {
             Check(!Has("marker.ready") && !Has("watcher.pid") && !Directory.Exists(Home), "no side effects on occupied peer");
             if (login) {
                 Signal("pending");
-                Open("pending");
+                Directory.CreateDirectory(Home);
+                string output = Path.Combine(Home, "skin.log"), errors = Path.Combine(Home, "error.log");
+                File.WriteAllText(output, "previous output");
+                File.WriteAllText(errors, "previous errors");
+                using (File.Open(errors, FileMode.Open, FileAccess.Read, FileShare.Read)) Open("pending");
+                Check(File.ReadAllText(output) == "previous output" && File.ReadAllText(errors) == "previous errors",
+                    "locked second log left both prior logs unchanged");
             } else {
                 // Before publication, after publication and after view verification,
                 // plus one fresh snapshot for the omitted pre-publication command.
@@ -359,7 +366,7 @@ namespace LeafVein {
                 watcherId > 0 && watcherId.ToString() == File.ReadAllText(FileInCase("watcher.pid")), "only the marker and its watcher");
             Check((int)state["port"] == 9437 && (string)state["browserId"] == Id && (string)state["profilePath"] == Profile &&
                 (string)state["nodePath"] == runtime && (string)state["injectorPath"] == Script &&
-                Object.Equals(state["meter"], false) && Object.Equals(state["logStatus"], "OK") &&
+                Object.Equals(state["meter"], false) && Object.Equals(state["logStatus"], login ? "EBUSY" : "OK") &&
                 File.Exists(Path.Combine(Home, "skin.log")) && File.Exists(Path.Combine(Home, "error.log")),
                 "real bootstrap logs and persisted isolated state");
             Check(WorkspaceProcesses.MatchesWatcher(runtime, Script, Path.Combine(Home, "active"), Id, watcherId, stamp),
@@ -426,8 +433,21 @@ namespace LeafVein {
                 Check(WorkspaceEntry.Clients == 1 && WorkspaceEntry.Nodes == (login ? 4 : 3) &&
                     File.ReadAllText(FileInCase("verified")) == (login ? "pending\npending\nactive\n" : "active\nactive\n"),
                     "one client, one bootstrap and the expected fresh verification reports");
-                Check(Entry().Inspect(false,false)=="owned" && Entry().Inspect(true,false)=="active",
+                var inspection = Entry();
+                Check(Entry().Inspect(false,false)=="owned" && inspection.Inspect(true,false)=="active" &&
+                    inspection.LogStatus == (string)state["logStatus"] && inspection.LogUnavailable == login,
                     "Check verifies the mounted isolated window without launching a client");
+                if (login) {
+                    state["logStatus"] = "PRIVATE_PATH";
+                    File.WriteAllText(Record, Json.Serialize(state));
+                    Check(inspection.Inspect(true,false)=="active" && inspection.LogStatus=="UNAVAILABLE",
+                        "unrecognized log status does not enter the check notice");
+                    state.Remove("logStatus");
+                    File.WriteAllText(Record, Json.Serialize(state));
+                    Check(inspection.Inspect(true,false)=="active" && !inspection.LogUnavailable,
+                        "a legacy record without logStatus does not invent a reason");
+                    File.WriteAllText(Record, original);
+                }
                 Check(WorkspaceEntry.Clients==1 && !app.HasExited && !watcher.HasExited && File.ReadAllText(Record)==original,
                     "Check preserved ownership and the original instance");
                 WorkspaceProcesses.VerifyIsolated(Marker, Profile, app);
