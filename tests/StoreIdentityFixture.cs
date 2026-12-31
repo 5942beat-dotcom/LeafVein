@@ -3,6 +3,8 @@ using System.IO;
 using System.Reflection;
 using LeafVein;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 
 // Compile with WorkspaceStore.cs instead of WinRT. Exercise the production
 // selector and property reads without registering a package or launching it.
@@ -102,6 +104,22 @@ namespace Windows.Management.Deployment {
             throw new Exception("A held usage component could be renamed");
         }
 
+        static void WithDeniedDirectory(string path, Action check) {
+            // 只限制临时目录自身的句柄访问，子目录仍按原权限访问。
+            var restricted=Directory.GetAccessControl(path, AccessControlSections.Access);
+            var original=restricted.GetSecurityDescriptorBinaryForm();
+            using (var user=WindowsIdentity.GetCurrent()) {
+                restricted.AddAccessRule(new FileSystemAccessRule(user.User,
+                    FileSystemRights.Traverse | FileSystemRights.ReadAttributes, AccessControlType.Deny));
+            }
+            Directory.SetAccessControl(path, restricted);
+            try { check(); }
+            finally {
+                restricted.SetSecurityDescriptorBinaryForm(original, AccessControlSections.Access);
+                Directory.SetAccessControl(path, restricted);
+            }
+        }
+
         // Exercise path selection separately from trust. No fixture is signed.
         static void CheckUsage(string test, string physical=null, string supplied=null) {
             scenario=test;
@@ -197,6 +215,11 @@ namespace Windows.Management.Deployment {
             CheckUsage("hard-linked-cli");
             root=physical;
             CheckUsage("ordinary-root",physical);
+            WithDeniedDirectory(store, () => {
+                CheckUsage("protected-store",physical);
+                CheckUsage("unregistered");
+            });
+            WithDeniedDirectory(global::System.IO.Path.GetDirectoryName(store), () => CheckUsage("denied-non-store-parent"));
             root=args[2];
             CheckUsage("registered-junction",physical);
             CheckUsage("unrelated-client",null,args[0]+Client);
