@@ -304,14 +304,18 @@ function leafSettings(ui,{artUrl,custom=false,modes,meter,metrics,onTone,onTypog
   const interactions=voicePanel.controls;
   const portraitToggle=!custom&&typeof leafWhispers==='function'?
     rowSwitch(interactions,'portrait-voice','点击立绘播放语音','portrait'):null;
+  let rippleToggle,rippleHint;
   if(portraitToggle){
     const help=el('div',interactions,'frame-hint portrait-note','音量跟随「缪缪的悄悄话」。');
     help.id='lv-portrait-hint';portraitToggle.setAttribute('aria-describedby',help.id);
+    rippleToggle=rowSwitch(interactions,'portrait-ripple','立绘水波反馈','ripple');
+    rippleHint=el('div',interactions,'frame-hint portrait-note');
+    rippleHint.id='lv-portrait-ripple-hint';rippleToggle.setAttribute('aria-describedby',rippleHint.id);
   }
   const quietSlot=el('div',interactions,'quiet-slot');
   const quietHours=typeof leafQuietHoursUI==='function'?leafQuietHoursUI({ui,body:quietSlot,watch,syncSaved}):null;
   const whispers=typeof leafWhispers==='function'?leafWhispers({
-    ui,body:interactions,menu,print,watch,syncSaved,close,metrics,custom,voice:voices.rest??voices.daily,languages,portraitToggle,
+    ui,body:interactions,menu,print,watch,syncSaved,close,metrics,custom,voice:voices.rest??voices.daily,languages,portraitToggle,rippleToggle,rippleHint,
     portraitVoice:voices.portrait??voices.daily,onSample:voicePanel.playing,
     alertPlaying:()=>completion?.playing(),stopAlertPreview:()=>completion?.close(),
     blocked:()=>disposed||quiet||ui.dialog.open||movie.hasMedia(),

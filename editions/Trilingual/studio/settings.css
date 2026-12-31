@@ -154,6 +154,14 @@
 .rl09-whisper::before{content:"";position:absolute;left:0;top:.58em;width:.43em;height:.43em;
   background:var(--olive);border-radius:50%}
 .rl09-whisper>span{display:block}
+/* Decorative acknowledgement only: never change the print, layout or hit test. */
+.rl09-portrait-ripple{position:absolute;width:46px;height:46px;border-radius:50%;
+  pointer-events:none;user-select:none;opacity:0;border:2px solid var(--olive);
+  box-shadow:0 0 0 1px var(--paper),inset 0 0 0 1px var(--paper)}
+.rl09-portrait-ripple::before{content:"";position:absolute;inset:6px;border-radius:50%;
+  border:1px solid var(--accent)}
+@media(prefers-reduced-motion:reduce),(forced-colors:active){.rl09-portrait-ripple{display:none!important}}
+@container style(--lv-image-preview: open){.rl09-portrait-ripple{display:none!important}}
 .rl09-whisper[data-compact]{transform:none;padding:9px 16px 10px 25px;
   font-size:13px;box-shadow:var(--shadow);border-radius:6px;border:1px solid var(--line);background:var(--paper)}
 .rl09-whisper[data-compact]::before{top:17px;left:10px}

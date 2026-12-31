@@ -107,9 +107,10 @@ function leafPortraitReplies(){
 
 // The portrait is part of a pointer-transparent print. Observe a completed
 // primary tap without overlaying the app, redirecting input or reading text.
-function leafPortraitTap({print,watch,available,play}){
+function leafPortraitTap({print,watch,available,play,onPlace}){
   let geo,box,press,composing=false,outline,pen;
   function place(area,portrait){
+    onPlace?.(geo,box,area,portrait);
     geo=area;box=portrait;
   }
   function inside(x,y){
@@ -173,12 +174,75 @@ function leafPortraitTap({print,watch,available,play}){
     clear();
     // A previous double-click can leave a selection until the next press.
     // Reject selections made by this gesture, after native click handling.
-    if(same&&accepts(e)&&window.getSelection()?.isCollapsed!==false)play();
+    if(same&&accepts(e)&&window.getSelection()?.isCollapsed!==false)play(e);
   });
   return {place,clear};
 }
 
-function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,close,metrics,custom=false,voice='ja',languages,portraitToggle,alertPlaying,portraitVoice=voice,onSample,stopAlertPreview}){
+// A single, short-lived water ring acknowledges a real portrait tap, including
+// taps that advance the easter egg silently. It never captures input or runs idle.
+function leafPortraitRipple({root,watch,toggle,voiceToggle,hint,syncSaved}){
+  const key='leafvein.portrait-ripple.v1';
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const forced=matchMedia('(forced-colors: active)');
+  let current=null,stored=true;
+  function stop(){
+    const item=current;current=null;
+    if(item){item.motion.cancel();item.ring.remove()}
+  }
+  function onPlace(geo,box,area,portrait){
+    if(!current||!geo||!box)return;
+    if(!area||!portrait||
+      ['left','top','w','h','scale','compact'].some(k=>geo[k]!==area[k])||
+      ['left','top','width','height','show','missing','opacity'].some(k=>box[k]!==portrait[k]))
+      stop();
+  }
+  function refresh(){
+    if(reduced.matches||forced.matches||!voiceToggle.checked||!toggle.checked)stop();
+    toggle.disabled=!voiceToggle.checked||reduced.matches||forced.matches;
+    hint.textContent=reduced.matches?'已减少动态效果；水波暂停。':
+      forced.matches?'高对比度模式下暂停水波。':
+      !voiceToggle.checked?'打开立绘互动后可使用。':'只在点中立绘时显示；不改变音量。';
+  }
+  function reload(){
+    try{toggle.checked=localStorage.getItem(key)==='true';stored=true}
+    catch{toggle.checked=false;stored=false}
+    refresh();
+  }
+  reload();
+  toggle.onchange=()=>{
+    const value=String(toggle.checked);
+    try{localStorage.setItem(key,value);stored=localStorage.getItem(key)===value}
+    catch{stored=false}
+    refresh();syncSaved();
+  };
+  watch(window,'storage',e=>{if(e.key===key||e.key===null){reload();syncSaved()}});
+  for(const media of [reduced,forced])watch(media,'change',refresh);
+  for(const event of ['blur','pagehide','resize'])watch(window,event,stop);
+  watch(document,'visibilitychange',()=>{if(document.hidden)stop()});
+  function pulse(x,y){
+    if(!toggle.checked||toggle.disabled||!voiceToggle.checked||reduced.matches||forced.matches||
+       document.hidden||!document.hasFocus()||!root.isConnected||
+       !Number.isFinite(x)||!Number.isFinite(y)||!Element.prototype.animate)return;
+    stop();
+    const ring=document.createElement('div');
+    ring.className='rl09-portrait-ripple';ring.setAttribute('aria-hidden','true');
+    ring.style.left=x+'px';ring.style.top=y+'px';
+    try{
+      root.append(ring);
+      const motion=ring.animate([
+        {transform:'translate(-50%,-50%) scale(.24)',opacity:.95},
+        {transform:'translate(-50%,-50%) scale(.68)',opacity:.73,offset:.35},
+        {transform:'translate(-50%,-50%) scale(1.12)',opacity:0}
+      ],{duration:540,easing:'cubic-bezier(.15,.65,.35,1)'});
+      current={ring,motion};
+      motion.onfinish=()=>{if(current?.motion===motion)stop()};
+    }catch{ring.remove()} // Optional feedback must never swallow a valid click.
+  }
+  return {pulse,stop,onPlace,refresh,stored:()=>stored};
+}
+
+function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,close,metrics,custom=false,voice='ja',languages,portraitToggle,rippleToggle,rippleHint,alertPlaying,portraitVoice=voice,onSample,stopAlertPreview}){
   const pack=null /* LEAFVEIN_SPEECH */;
   const {el,button}=ui;
   const key='leafvein.whispers.v1',intervals=[30,45,50,60,90];
@@ -651,15 +715,19 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   // Direct playback never enables timed reminders or resets the interval.
   // Keep this Codex-only switch outside the shared preference payload.
   let portraitStored=true;
+  const ripple=portraitToggle&&rippleToggle&&!custom?leafPortraitRipple({
+    root:ui.root,watch,toggle:rippleToggle,voiceToggle:portraitToggle,hint:rippleHint,syncSaved
+  }):null;
   function stopPortrait(){
-    replies.reset();portrait?.clear();
+    ripple?.stop();replies.reset();portrait?.clear();
     if(current?.fromPortrait)stop();
   }
   const portrait=portraitToggle&&!custom?leafPortraitTap({
-    print,watch,
+    print,watch,onPlace:ripple?.onPlace,
     available:()=>portraitToggle.checked&&(!current||current.fromPortrait)&&foreground()&&!blocked()&&
       !suppressed()&&!alertPlaying?.()&&!popupOpen(),
-    play(){
+    play(e){
+      ripple?.pulse(e.clientX,e.clientY);
       const response=replies.tap(performance.now(),portraitVoice==='ja'?portraitJa:null);
       if(response==='ordinary'){
         if(!current||current.done||current.audio?.ended)speak(nextClip(pack.languages[portraitVoice]),false,{portrait:true});
@@ -672,10 +740,12 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
       try{portraitToggle.checked=localStorage.getItem(pref)!=='false';portraitStored=true}
       catch{portraitToggle.checked=false;portraitStored=false}
       if(!portraitToggle.checked)stopPortrait();
+      ripple?.refresh();
     }
     reload();
     portraitToggle.onchange=()=>{
       if(!portraitToggle.checked)stopPortrait();
+      ripple?.refresh();
       const value=String(portraitToggle.checked);
       try{localStorage.setItem(pref,value);portraitStored=localStorage.getItem(pref)===value}
       catch{portraitStored=false}
@@ -696,7 +766,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
     else clock.pause(!prefs.enabled&&!prefs.timer?'计时已关':mounted&&blocked()?'暂停计时':'后台暂停');
   }
   function suspend(){
-    clock.pause(mounted&&blocked()?'暂停计时':'后台暂停');replies.reset();portrait?.clear();stop();
+    clock.pause(mounted&&blocked()?'暂停计时':'后台暂停');ripple?.stop();replies.reset();portrait?.clear();stop();
     lightPortrait(false,true);
   }
   apply(read());
@@ -715,8 +785,8 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   return {
     hasPortraitJa:!!portraitJa,
     previewScene,stopPreview(){if(current?.manual||current?.printPreview)stop()},
-    place,anchor,setLanguage,stopPortrait,alertVoice,copyValues:read,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored&&portraitStored,
-    open(){replies.reset();stop();cursor=-1;repeatSample=false;expand(false);describe()},
-    close(){replies.reset();stop()}
+    place,anchor,setLanguage,stopPortrait,alertVoice,copyValues:read,suspend(){frameReady=false;suspend()},resume,describe,stored:()=>stored&&portraitStored&&(!ripple||ripple.stored()),
+    open(){ripple?.stop();replies.reset();stop();cursor=-1;repeatSample=false;expand(false);describe()},
+    close(){ripple?.stop();replies.reset();stop()}
   };
 }

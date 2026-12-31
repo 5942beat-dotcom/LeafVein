@@ -101,6 +101,7 @@ python tests/studio.py dist/Studio.html
 python tests/layout.py dist/Studio.html
 python tests/navigation.py
 python tests/motion.py
+python -B tests/portrait_ripple.py
 python tests/appearance.py
 python tests/reasoning.py
 python tests/appearance_menu.py
