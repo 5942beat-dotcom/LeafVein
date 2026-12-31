@@ -2114,7 +2114,7 @@
     ensure(pending);
   };
   const navigationDelay = 180;
-  const scheduleEnsure = ({ root = false, scope = false, parts = false, page = false } = {}, delay = 64) => {
+  const scheduleEnsure = ({ root = false, scope = false, parts = false, page = false, waiting = false } = {}, delay = 64) => {
     scheduler.root ||= root;
     scheduler.scope ||= scope;
     scheduler.parts ||= parts;
@@ -2126,7 +2126,7 @@
       // Sidebar selection can have queued a full scan just before the
       // loader appears. Park that scan once, even for a non-page timer.
       // Keep one deadline across shell, marker and virtual-list changes.
-      if (awaitingPage && !scheduler.waiting) {
+      if (waiting && !scheduler.waiting) {
         scheduler.waiting = true;
         scheduler.pageUntil = now() + delay;
       }
@@ -2135,7 +2135,7 @@
       clearTimeout(scheduler.timeout);
       delay = Math.min(left, delay);
     } else {
-      scheduler.waiting = page && awaitingPage;
+      scheduler.waiting = waiting;
       scheduler.pageUntil = page ? now() + Math.max(navigationDelay, delay) : 0;
     }
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
@@ -2253,10 +2253,13 @@
           leafLayout.mount(thread, { started });
         }
       }
-      if (page && awaitingPage) {
-        // Bound deferral even when a host fails to signal readiness. The
-        // regular page pass moves this deadline up on normal completion.
-        scheduleEnsure({ scope: true, parts: true, page }, 800);
+      // A sidebar-only commit often arrives before the route is active.
+      // Give it the same bounded budget as the first batch. Overlays and
+      // root repair remain independent, and ready rows advance the timer.
+      const selection = !page && leafLayout?.selecting() &&
+        records.every(r => r.target.closest?.('[data-ds-part="sidebar"]'));
+      if ((page && awaitingPage) || selection) {
+        scheduleEnsure({ scope: true, parts: true, page: true, waiting: true }, 1000);
         return;
       }
       scheduleEnsure({ scope: true, parts: true, page }, 80);

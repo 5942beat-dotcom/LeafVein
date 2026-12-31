@@ -505,7 +505,8 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     host.remove();main=null;
   }
   return {
-    waiting:settings?.motionFeedback.opening,print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
+    waiting:settings?.motionFeedback.opening,selecting:settings?.motionFeedback.selecting,
+    print,mount,remove,syncAppearance,open:enable,refresh:queue,opening:settings?.opening,
     serialize:()=>same(saved,model.defaults())?'':JSON.stringify(saved),
     snapshot:()=>model.read(saved),
     load(value){

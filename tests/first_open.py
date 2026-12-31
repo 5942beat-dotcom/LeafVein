@@ -56,6 +56,13 @@ def exercise(page, file, payload):
     page.evaluate("events.length=0; window.initialPasses=state().metrics.partPasses")
     page.locator('#other').click()
     result = page.evaluate("""async()=>{
+      // A slow route can leave the previous messages visible past the
+      // normal sidebar scan. A second shell reconciliation can come first.
+      await wait(155);
+      const outgoing=sampleWait()?.opacity>0;
+      view(2).dataset.appShellActivePage='true';
+      await frame();await frame();
+      const heldBeforeSwitch=sampleWait()?.opacity>0;
       emptyShell();
       await frame();await wait(110);
       const early=statusInside(), beforeMarker=state().metrics.partPasses-initialPasses;
@@ -80,10 +87,11 @@ def exercise(page, file, payload):
       batch.className='contents';batch.removeAttribute('aria-busy');batch.removeAttribute('inert');
       await frame();
       const ready=!waiting()&&getComputedStyle(thread().querySelector('p')).visibility==='visible';
-      return {request:events[0],early,beforeMarker,confirmed,handoff,during,before,ready,
+      return {request:events[0],outgoing,heldBeforeSwitch,early,beforeMarker,confirmed,handoff,during,before,ready,
               draft:document.activeElement===editor&&editor.value==='Draft'&&editor.selectionStart===1&&editor.selectionEnd===4};
     }""")
     print(json.dumps(result), flush=True)
+    assert result['outgoing'] and result['heldBeforeSwitch'], result
     assert result['request'] and result['early'] and result['confirmed'] and result['handoff'], result
     assert result['beforeMarker'] == result['during'] == 0, result
     assert result['before'] == 'hidden' and result['ready'] and result['draft']
@@ -132,7 +140,7 @@ def exercise(page, file, payload):
     page.locator('#other').click()
     assert page.evaluate("!waiting()")
     page.evaluate("state().cleanup()")
-    assert page.evaluate("!document.getElementById('leafvein-layout') && !renderErrors.length")
+    assert page.evaluate("!document.getElementById('leafvein-layout') && !renderErrors.length"), page.evaluate("renderErrors")
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   // The host keeps a hidden loading marker through history fetch and the
   // virtual list's first measurement. Never change its visibility, scroll
   // position or accessible status. Draw only in our own non-interactive UI.
-  let openingArea=null,openingSize=null,requestTimer=0;
+  let openingArea=null,openingSize=null,requestTimer=0,currentPage=null,outgoing=null;
   const status=document.createElement('div');
   status.className='thread-opening';
   status.setAttribute('aria-hidden','true');
@@ -27,7 +27,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   function clearOpening(){
     clearTimeout(requestTimer);requestTimer=0;
     openingSize?.disconnect();
-    openingSize=openingArea=null;
+    openingSize=openingArea=outgoing=null;
     status.remove();
     status.removeAttribute('data-request');
   }
@@ -37,6 +37,10 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     clearOpening();
     const width=parseFloat(track.style.width);
     if(!(width>=220))return;
+    // The sidebar can update well before the destination. Remember one
+    // live element, never its contents, so a scan of the outgoing page
+    // cannot consume the request. Reusing a scroller with new rows works too.
+    outgoing=currentPage?.querySelector(message);
     status.style.left=Math.round(parseFloat(track.style.left)+width/2)+'px';
     status.style.top=(parseFloat(track.style.top)+28)+'px';
     status.setAttribute('data-request','');
@@ -44,6 +48,9 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     requestTimer=setTimeout(()=>{fromRow=false;clearOpening()},arrivalLimit);
   }
   function opening(area,ready,emptyPage){
+    currentPage=emptyPage;
+    if(!area&&requestTimer&&outgoing&&currentPage?.contains(outgoing))return true;
+    outgoing=null;
     // An empty, newly active local page is already a safe boundary even if
     // the native loading marker has not mounted yet. Keep the request cap.
     const provisional=!!(!area&&requestTimer&&!ready());
@@ -227,5 +234,6 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // promoting text blocks to composited layers on the first switch.
     for(const [block,color] of blocks)fade(block,color);
   }
-  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow};
+  return {opening,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow,
+    selecting:()=>!!requestTimer&&!openingArea};
 }
