@@ -1,0 +1,69 @@
+<!doctype html>
+<html
+  lang="zh-CN"
+  data-dream-skin="active"
+  data-dream-ui="wallpaper-only"
+  data-dream-shell="light"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline' 'self' file:; img-src 'self' file: blob: data:; media-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <link rel="stylesheet" href="leaf-fit.css" />
+    <link rel="stylesheet" href="leaf-entry.css" />
+    <link rel="stylesheet" href="leaf-usage.css" />
+    <link rel="stylesheet" href="mac.css" />
+  </head>
+  <body>
+    <main data-ds-part="main">
+      <div data-ds-part="home"></div>
+      <i id="line"></i>
+    </main>
+    <div id="cinema" hidden>
+      <div id="loader"></div>
+      <video playsinline preload="none" disablepictureinpicture></video>
+      <div id="videoBar">
+        <button id="mute">声音</button><button id="skip">跳过　Esc</button>
+      </div>
+    </div>
+    <div id="caption" hidden>
+      <small>RHINE LAB　 /　ECOLOGICAL SECTION</small>
+      <div></div>
+    </div>
+    <section id="shade" hidden>
+      <aside>
+        <header>
+          <div id="seal"></div>
+          <div><b>叶脉设置</b><small>RHINE LAB / ECO</small></div>
+          <em>/////　RL / 09</em><button id="exit" title="关闭">×</button>
+        </header>
+        <nav>
+          <button>工作区</button><button>外观排版</button
+          ><button>提醒开屏</button>
+        </nav>
+        <div id="panes">
+          <article></article>
+          <article></article>
+          <article></article>
+        </div>
+        <footer>
+          <span id="note">偏好已保存在本机</span><button id="done">完成</button>
+        </footer>
+      </aside>
+    </section>
+    <script src="layout-ui.js"></script>
+    <script src="layout-model.js"></script>
+    <script src="layout.js"></script>
+    <script src="editor.js"></script>
+    <script src="layout-png.js"></script>
+    <script src="pacing.js"></script>
+    <script src="cities.js"></script>
+    <script src="solar.js"></script>
+    <script src="leaf-intro.js"></script>
+    <script src="framing.js"></script>
+    <script src="voice.js"></script>
+    <script src="mac.js"></script>
+  </body>
+</html>
