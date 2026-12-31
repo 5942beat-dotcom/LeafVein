@@ -1780,19 +1780,34 @@
     return lane;
   };
   const openingSelector = "[data-thread-opening-pending]";
-  let openingMarker = null;
-  const openingScope = '[data-turn-key], [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant]';
-  const syncOpening = (main, lane) => {
+  let openingMarker = null, measuringBatch = null, waitingForRows = null, awaitingPage = false;
+  const openingScope = '[data-turn-key]:not(:empty), [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant]';
+  const syncOpening = (main, lane, home) => {
     if (!leafLayout) return;
     // The marker itself can be hidden or screen-reader-only. Keep the
     // loader outside the host, including its inert first measurement pass.
     const marker = main && !dotRoot && queryAll(openingSelector, main).find(node =>
       node.parentElement && !node.parentElement.closest(dotExcluded + ', [inert], [aria-hidden="true"], article, .monaco-editor, .cm-editor, .xterm'));
+    // In the native virtual list the busy batch and the loading marker
+    // can arrive and disappear in different commits. An empty virtual turn
+    // is not yet readable. Never treat a busy tool or preview as a page.
     const area = marker?.parentElement;
-    const first = area && (lane || area).querySelector(openingScope);
+    const surface = area && (!lane || !area.contains(lane)) ? area : lane;
+    const batch = main && !dotRoot && !home && lane?.querySelector(
+      '[data-thread-user-message-navigation-content] .contents.invisible[inert][aria-busy="true"]');
+    measuringBatch = batch && !batch.closest(dotExcluded + ', article, .monaco-editor, .cm-editor, .xterm') ? batch : null;
+    const first = (marker || measuringBatch) && surface?.querySelector(openingScope);
     const visible = first && !first.closest('[inert], [hidden], [aria-hidden="true"], [data-app-shell-active-page="false"]');
-    openingMarker = marker && !visible ? marker : null;
-    leafLayout.waiting(openingMarker ? (lane && area.contains(lane) ? lane : area) : null);
+    openingMarker = visible ? null : marker || measuringBatch || null;
+    const emptyPage = !openingMarker && !lane && !home && main?.closest("[data-app-shell-shared-local-frame]") &&
+      main.querySelector('[data-app-shell-active-page="true"]');
+    // Only a pending user gesture needs a first-row lookup. An empty scroll
+    // host may precede both the native marker and the actual batch.
+    const requested = leafLayout.waiting(openingMarker ? surface : null,
+      () => dotRoot || home || lane?.querySelector(openingScope),
+      lane || (emptyPage && !emptyPage.closest(dotExcluded) ? emptyPage : null));
+    waitingForRows = requested ? lane : null;
+    awaitingPage = !!(openingMarker || requested);
   };
   const collectPage = (desired, mains = resolvedMainNodes()) => {
     // Route-specific parts win when a generic shell collapses home and main
@@ -1803,7 +1818,7 @@
     const dot = rl09Entry && syncDot(mains.length === 1 ? mains[0] : null);
     const threads = dot ? [dot] : selectorNodes("thread-surface");
     addPart(desired, "thread", threads);
-    syncOpening(mains.length === 1 ? mains[0] : null, threads.length === 1 ? threads[0] : null);
+    syncOpening(mains.length === 1 ? mains[0] : null, threads.length === 1 ? threads[0] : null, homes.length);
     // A known single pane saves two more searches through cached transcripts
     // in layout.mount. Ambiguous and home layouts still resolve by geometry.
     return !homes.length && threads.length === 1 && mains.length === 1 && desired.get(threads[0]) === "thread" &&
@@ -2084,7 +2099,8 @@
         root.style.removeProperty(property);
       }
     }
-    openingMarker = null;
+    openingMarker = measuringBatch = waitingForRows = null;
+    awaitingPage = false;
     dropLandmarks();
     syncDot(null);
     removeParts();
@@ -2137,11 +2153,12 @@
     return true;
   };
 
-  const scheduler = { timeout: null, root: false, scope: false, parts: false, pageUntil: 0 };
+  const scheduler = { timeout: null, root: false, scope: false, parts: false, pageUntil: 0, waiting: false };
   const flushScheduledEnsure = () => {
     if (scheduler.timeout) clearTimeout(scheduler.timeout);
     scheduler.timeout = null;
     scheduler.pageUntil = 0;
+    scheduler.waiting = false;
     const pending = { root: scheduler.root, scope: scheduler.scope, parts: scheduler.parts };
     scheduler.root = false;
     scheduler.scope = false;
@@ -2162,12 +2179,22 @@
     // navigation bursts, coalesce the deeper scan until a pause or the
     // existing navigation deadline. Never push back a pending root repair.
     if (scheduler.timeout) {
-      if (!page || scheduler.root || !scheduler.pageUntil) return;
+      if (!page || scheduler.root) return;
+      // Sidebar selection can have queued a full scan just before the
+      // loader appears. Park that scan once, even for a non-page timer.
+      // Keep one deadline across shell, marker and virtual-list changes.
+      if (awaitingPage && !scheduler.waiting) {
+        scheduler.waiting = true;
+        scheduler.pageUntil = now() + delay;
+      }
       const left = scheduler.pageUntil - now();
       if (left <= 0) return;
       clearTimeout(scheduler.timeout);
       delay = Math.min(left, delay);
-    } else scheduler.pageUntil = page ? now() + Math.max(navigationDelay, delay) : 0;
+    } else {
+      scheduler.waiting = page && awaitingPage;
+      scheduler.pageUntil = page ? now() + Math.max(navigationDelay, delay) : 0;
+    }
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
   };
   if (typeof MutationObserver === "function") {
@@ -2225,6 +2252,13 @@
       return false;
     };
     partObserver = new MutationObserver((records) => {
+      // Skip subtree and landmark searches while the host measures inert
+      // rows. Rebuild the short index once on reveal, never in each batch.
+      if (measuringBatch?.isConnected && openingMarker && measuringBatch.hasAttribute("inert") &&
+          records.every(r => r.type === "childList" && measuringBatch.contains(r.target))) {
+        dropLandmarks();
+        return;
+      }
       const changed = records.some((record) => {
         if (record.type !== "attributes") return !leafLayout || structuralChange(record);
         if (record.attributeName === "inert" || record.attributeName === "aria-busy")
@@ -2253,8 +2287,12 @@
           return;
         }
         syncViewerBoundaries();
-        page = !!openingMarker && (!openingMarker.isConnected || records.some(r =>
+        page = !!openingMarker && (!openingMarker.isConnected || (measuringBatch && !measuringBatch.isConnected) || records.some(r =>
           r.attributeName === "inert" || r.attributeName === "aria-busy")) || records.some(changedPage);
+        if (!page && waitingForRows && (!waitingForRows.isConnected ||
+            records.some(r => r.type === "childList" && waitingForRows.contains(r.target)))) {
+          page = true;
+        }
         // Do not re-mark every measured row or scan the retained histories
         // between native loading and the first ready batch. Overlays outside
         // the opening area, and especially activation changes, still reconcile.
@@ -2271,7 +2309,7 @@
           leafLayout.mount(refreshVisiblePage(), { started });
         }
       }
-      if (page && openingMarker) {
+      if (page && awaitingPage) {
         // Bound deferral even when a host fails to signal readiness. The
         // regular page pass moves this deadline up on normal completion.
         scheduleEnsure({ scope: true, parts: true, page }, 800);

@@ -1,0 +1,148 @@
+"""Exercise the gap before a native loader, then its inert list and first paint."""
+from pathlib import Path
+import json
+import sys
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import sync_playwright
+
+from motion import ROWS
+from navigation import install, load
+from thread_arrival import PAGE
+
+SCENE = PAGE.replace('</aside>', ROWS + '</aside>') + """
+<script>
+const wait=t=>new Promise(r=>setTimeout(r,t));
+const sampleWait=()=>{
+  const label=waiting();
+  if(!label)return null;
+  const rect=label.getBoundingClientRect(),css=getComputedStyle(label);
+  return {left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,
+          opacity:Number(css.opacity),inert:css.pointerEvents==='none'&&label.getAttribute('aria-hidden')==='true'};
+};
+const events=[];
+document.querySelector('#other').addEventListener('click',()=>{
+  events.push(!!waiting());
+  // A real selection can update the list before the route is committed.
+  document.querySelector('aside').append(document.createElement('div'));
+});
+const emptyShell=()=>{
+  const page=view(1);
+  page.querySelector('.thread-scroll-container')?.remove();
+  page.parentElement.style.setProperty('--preview','380px');
+  page.querySelector('.composer-surface-chrome').innerHTML='<textarea>Draft</textarea>';
+  select(1);
+};
+const markShell=()=>view(1).insertAdjacentHTML('afterbegin','<span hidden data-thread-opening-pending></span>');
+const thread=()=>view(1).querySelector('.thread-scroll-container');
+const loader=()=>view(1).querySelector('[data-thread-opening-pending]');
+const statusInside=()=>{
+  const label=sampleWait(), box=view(1).getBoundingClientRect();
+  return !!label && label.inert && label.opacity>0 && label.left>=box.left && label.right<=box.right &&
+    label.top>=box.top && label.bottom<box.bottom;
+};
+</script>"""
+
+
+def exercise(page, file, payload):
+    install(page, file, payload)
+    page.locator('#active').click()
+    page.locator('#menu').click()
+    page.locator('#pin').click()
+    page.locator('#other').click(modifiers=['Control'])
+    page.evaluate("document.getElementById('other').click()")
+    assert not page.evaluate("waiting() || events.some(Boolean)")
+    page.wait_for_timeout(160)
+    page.evaluate("events.length=0; window.initialPasses=state().metrics.partPasses")
+    page.locator('#other').click()
+    result = page.evaluate("""async()=>{
+      emptyShell();
+      await frame();await wait(110);
+      const early=statusInside(), beforeMarker=state().metrics.partPasses-initialPasses;
+      markShell();await frame();await frame();
+      const confirmed=statusInside();
+      const editor=view(1).querySelector('textarea');
+      editor.focus();editor.setSelectionRange(1,4);
+      // A pending placeholder can be removed while the list remains inert.
+      measure(1);await frame();await frame();
+      const batch=thread().querySelector('[inert]');
+      batch.prepend(Object.assign(document.createElement('div'),{className:'spacer'}));
+      batch.firstChild.setAttribute('data-turn-key','x');
+      loader().remove();await frame();await frame();
+      const handoff=statusInside();
+      for(let j=0;j<5;j++){
+        const node=document.createElement('article');
+        node.setAttribute('data-turn-key',String(j));node.setAttribute('data-virtualized-turn','');
+        batch.append(node);await wait(22);
+      }
+      const during=state().metrics.partPasses-initialPasses;
+      const before=getComputedStyle(thread().querySelector('p')).visibility;
+      batch.className='contents';batch.removeAttribute('aria-busy');batch.removeAttribute('inert');
+      await frame();
+      const ready=!waiting()&&getComputedStyle(thread().querySelector('p')).visibility==='visible';
+      return {request:events[0],early,beforeMarker,confirmed,handoff,during,before,ready,
+              draft:document.activeElement===editor&&editor.value==='Draft'&&editor.selectionStart===1&&editor.selectionEnd===4};
+    }""")
+    print(json.dumps(result), flush=True)
+    assert result['request'] and result['early'] and result['confirmed'] and result['handoff'], result
+    assert result['beforeMarker'] == result['during'] == 0, result
+    assert result['before'] == 'hidden' and result['ready'] and result['draft']
+    page.wait_for_function("thread().querySelector('article').dataset.dsPart==='message'",timeout=500)
+    # Same-frame arrivals do not retain a label. A cancelled request must
+    # not attach to a later page or remain on top of a dialog.
+    page.locator('#other').click()
+    page.evaluate("select(0)")
+    assert page.evaluate("async()=>{await frame();return !waiting()}")
+    page.locator('#other').click()
+    page.keyboard.press('Escape')
+    assert page.evaluate("!waiting()")
+    page.locator('#other').click()
+    page.wait_for_function("!waiting()",timeout=1500)
+    # The common local frame exposes its active inner page before the
+    # native fallback registers. Keep the indicator inside its split.
+    page.evaluate("""()=>{
+      const main=current(),first=main.querySelector('.lane');
+      pages[0].setAttribute('data-app-shell-shared-local-frame','');
+      first.dataset.appShellActivePage='true';
+      const empty=window.empty=document.createElement('div');
+      empty.className='lane';empty.dataset.appShellActivePage='false';
+      empty.style.right='820px';main.append(empty);
+      document.querySelector('#other').parentElement.tabIndex=0;
+    }""")
+    page.locator('[data-app-action-sidebar-thread-active=false]').focus()
+    page.keyboard.press('Enter')
+    result = page.evaluate("""async()=>{
+      current().querySelector('.lane').dataset.appShellActivePage='false';
+      empty.dataset.appShellActivePage='true';
+      await frame();await frame();
+      const label=sampleWait(),rect=empty.getBoundingClientRect();
+      const centered=label && Math.abs(label.left+label.right-rect.left-rect.right)<2 &&
+        label.left>=rect.left && label.right<=rect.right && label.bottom>rect.top+80;
+      const scroller=route().querySelector('.thread-scroll-container');
+      const message=scroller.firstElementChild;
+      message.remove();empty.append(scroller);
+      await frame();await frame();
+      const held=!!waiting();
+      scroller.append(message);
+      await frame();
+      return centered&&held&&!waiting();
+    }""")
+    assert result
+    page.emulate_media(reduced_motion='reduce')
+    page.locator('#other').click()
+    assert page.evaluate("!waiting()")
+    page.evaluate("state().cleanup()")
+    assert page.evaluate("!document.getElementById('leafvein-layout') && !renderErrors.length")
+
+
+if __name__ == '__main__':
+    with TemporaryDirectory() as temp, sync_playwright() as pw:
+        fixture = Path(temp) / 'first.html'
+        fixture.write_text(SCENE, encoding='utf8')
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport=dict(width=1680, height=920), reduced_motion='no-preference')
+        page.context.set_offline(True)
+        page.set_default_timeout(3200)
+        exercise(page, fixture, load(Path(sys.argv[1]).resolve(), Path(temp)))
+        browser.close()
+        print('PASS first-open feedback, scheduler, measurement, visible content, focus, cancellation and cleanup')
