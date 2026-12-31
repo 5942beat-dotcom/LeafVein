@@ -300,16 +300,22 @@ namespace LeafVein {
             internal string PhysicalCli { get; private set; }
             internal string PhysicalClient { get { return Path.Combine(physicalRoot, Client); } }
 
-            FileIdentity Hold(string path, FileAttributes kind, string finalName = null) {
+            FileIdentity Hold(string path, FileAttributes kind, string finalName = null, string registeredRoot = null) {
                 // FILE_TRAVERSE and FILE_READ_ATTRIBUTES avoid enumerating protected
                 // directories. Deny rename and hold the actual reparse object itself.
                 bool directory = (kind & FileAttributes.Directory) != 0;
                 var handle = CreateFile(path, directory ? 0xA0u : 0x80000000u,
                     kind == FileAttributes.Directory ? FileShare.ReadWrite : FileShare.Read,
                     IntPtr.Zero, FileMode.Open, OpenReparsePoint | BackupSemantics, IntPtr.Zero);
+                int openError = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
                 held.Add(handle);
                 FileIdentity info;
                 const FileAttributes mask = FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device;
+                // 商店目录可能拒绝打开目录句柄。仅对系统登记的商店目录使用注册信息和路径复核，包内目录与文件仍持有句柄。
+                if (openError == 5 && registeredRoot != null &&
+                    (File.GetAttributes(path) & mask) == FileAttributes.Directory &&
+                    Same(VerifyStoreRoot(registeredRoot, Path.GetFileName(registeredRoot)), physicalRoot))
+                    return default(FileIdentity);
                 if (handle.IsInvalid || !GetFileInformationByHandle(handle, out info) ||
                     (info.Attributes & mask) != kind) throw new InvalidDataException();
                 if (!directory && !Same(HandlePath(handle), finalName ?? path))
@@ -317,9 +323,12 @@ namespace LeafVein {
                 return info;
             }
 
-            void HoldParents(string path) {
+            void HoldParents(string path, string registeredRoot = null) {
+                string store = Path.GetDirectoryName(physicalRoot);
                 for (int i = 3; i < path.Length; i++) {
-                    if (path[i] == '\\') Hold(path.Substring(0, i), FileAttributes.Directory);
+                    if (path[i] != '\\') continue;
+                    string parent = path.Substring(0, i);
+                    Hold(parent, FileAttributes.Directory, registeredRoot: Same(parent, store) ? registeredRoot : null);
                 }
             }
 
@@ -337,7 +346,7 @@ namespace LeafVein {
                     HoldParents(root);
                     Hold(root, FileAttributes.Directory | FileAttributes.ReparsePoint);
                 }
-                HoldParents(PhysicalCli);
+                HoldParents(PhysicalCli, root);
                 if (!Same(FinalPath(root), physicalRoot)) throw new InvalidDataException();
                 Hold(Path.Combine(physicalRoot, "AppxManifest.xml"), 0);
                 Hold(PhysicalClient, 0);
