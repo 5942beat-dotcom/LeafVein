@@ -200,6 +200,7 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
     }
     desktop?.metrics?.setVisible(fit.meter.show&&!fit.meter.missing&&fit.meter.opacity>0&&!settings?.quiet());
     settings?.gauge.place(geo,fit.meter,dialog.open||settings.quiet());
+    settings?.spine?.align();
     settings?.whispers?.place(geo,fit.portrait);
     if(dialog.open)renderTools();
   }
@@ -473,6 +474,146 @@ function leafWindowLayout({css,storageKey='',seed='',studio=false,desktop=null,b
       if(!config)throw Error('工程中的布局参数有误。');
       if(dialog.open)close(false);
       live=saved=config;update();
+    }
+  };
+}
+
+// Optional build-time adapter. Only local model data crosses the file picker.
+function leafSpinePortrait(runtime,ui,body,print,watch){
+  const {el,button}=ui;
+  const section=el('section',body,'');
+  el('div',section,'caption','动态立绘 · Spine');
+  const picker=el('input',section);
+  picker.type='file';picker.multiple=true;picker.accept='.atlas,.skel,.json,.png';
+  picker.setAttribute('aria-label','选择骨骼、图集和纹理');
+  const reset=button(section,'','恢复静态立绘');
+  const message=el('div',section,'frame-hint');
+  message.setAttribute('role','status');
+  const hint='选择可信的 .skel 或 .json、.atlas 和 PNG，仅本次窗口有效。';
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let active,frame=0,last=0,generation=0;
+  function clear(){
+    generation++;cancelAnimationFrame(frame);frame=last=0;
+    print.removeAttribute('data-lv-spine');
+    delete print.leafSpine;
+    active?.canvas.remove();
+    active?.images.forEach(image=>image.close());
+    active=null;message.textContent=hint;picker.value='';
+  }
+  function paint(now){
+    frame=0;
+    if(!active||document.hidden)return;
+    try{
+      if(!active.canvas.isConnected||!active.canvas.offsetWidth)return;
+      if(!last||now-last>=1000/120-.5){
+        active.draw(last?Math.min(.1,(now-last)/1000):0);
+        last=now;
+      }
+      if(!reduced.matches)frame=requestAnimationFrame(paint);
+    }catch{clear();message.textContent='绘制失败，已恢复静态立绘。'}
+  }
+  function resume(){
+    cancelAnimationFrame(frame);last=0;
+    if(active&&!document.hidden)frame=requestAnimationFrame(paint);
+  }
+  function align(){
+    if(!active)return;
+    if(!frame&&!reduced.matches)resume();
+    const p=getComputedStyle(print,'::after'),c=active.canvas;
+    Object.assign(c.style,{position:'absolute',pointerEvents:'none',right:p.right,top:p.top,
+      width:p.width,height:p.height,marginTop:p.marginTop,opacity:'var(--lv-portrait-a,1)',
+      transform:'translateY(-50%) translate(var(--lv-portrait-x,0px),var(--lv-portrait-y,0px)) scale(var(--lv-portrait-s,1))'});
+    const w=parseFloat(p.width),h=parseFloat(p.height);
+    if(!(w>0&&h>0))return;
+    const zoom=parseFloat(print.style.getPropertyValue('--lv-portrait-s'))||1;
+    const k=Math.min(devicePixelRatio*zoom,3072/Math.max(w,h),Math.sqrt(4194304/(w*h)));
+    const width=Math.max(1,Math.round(w*k)),height=Math.max(1,Math.round(h*k));
+    if(c.width!==width||c.height!==height){c.width=width;c.height=height;resume()}
+  }
+  watch(picker,'change',async()=>{
+    const files=Array.from(picker.files);
+    if(!files.length)return;
+    clear();
+    const token=generation,images=[];
+    try{
+      const list=re=>files.filter(file=>re.test(file.name));
+      const bones=list(/\.(skel|json)$/i),atlas=list(/\.atlas$/i),pages=list(/\.png$/i);
+      if(bones.length!==1||atlas.length!==1||!pages.length||pages.length>8||
+        files.length!==pages.length+2||files.reduce((n,f)=>n+f.size,0)>32*1024*1024)throw Error();
+      const textures=new Map();
+      let pixels=0;
+      for(const file of pages){
+        const image=await createImageBitmap(file);
+        images.push(image);
+        pixels+=image.width*image.height;
+        if(token!==generation||pixels>16777216)throw Error();
+        textures.set(file.name.toLowerCase(),image);
+      }
+      const text=await atlas[0].text(),binary=/\.skel$/i.test(bones[0].name);
+      const data=binary?new Uint8Array(await bones[0].arrayBuffer()):JSON.parse(await bones[0].text());
+      if(token!==generation)throw Error();
+      const canvas=document.createElement('canvas');
+      canvas.setAttribute('aria-hidden','true');
+      const ctx=canvas.getContext('2d');
+      const actor=leafCanvasActor(runtime(),text,textures,data,binary,ctx);
+      active={canvas,images,draw:actor.draw};
+      align();actor.draw(0);
+      print.append(canvas);print.leafSpine=actor;
+      print.setAttribute('data-lv-spine','');
+      message.textContent='已启用本地动态立绘。';
+      resume();
+    }catch{
+      if(token===generation){clear();message.textContent='请检查模型版本、图集和纹理文件。'}
+      images.forEach(image=>image.close());
+    }
+  });
+  watch(reset,'click',clear);
+  watch(document,'visibilitychange',resume);
+  watch(reduced,'change',resume);
+  clear();
+  return {align,clear};
+}
+
+function leafCanvasActor(s,text,textures,input,binary,ctx){
+  const atlas=new s.TextureAtlas(text,path=>{
+    const image=textures.get(path.split('/').pop().toLowerCase());
+    if(!image)throw Error('Missing atlas page');
+    return new s.canvas.CanvasTexture(image);
+  });
+  const loader=new s.AtlasAttachmentLoader(atlas);
+  const reader=binary?new s.SkeletonBinary(loader):new s.SkeletonJson(loader);
+  const data=reader.readSkeletonData(input);
+  const skeleton=new s.Skeleton(data),state=new s.AnimationState(new s.AnimationStateData(data));
+  const idle=data.animations.find(a=>/^idle$/i.test(a.name))||data.animations[0];
+  const actions=data.animations.filter(a=>/^(interact|special)$/i.test(a.name));
+  let turn=0;
+  state.data.defaultMix=.15;
+  state.setAnimation(0,idle.name,true);state.apply(skeleton);skeleton.updateWorldTransform();
+  const origin=new s.Vector2(),size=new s.Vector2();
+  skeleton.getBounds(origin,size,[]);
+  if(!(size.x>0&&size.y>0&&Number.isFinite(size.x+size.y)))throw Error('Empty bounds');
+  const renderer=new s.canvas.SkeletonRenderer(ctx);
+  renderer.triangleRendering=true;
+  return {
+    hit(x,y){
+      const r=ctx.canvas.getBoundingClientRect();
+      if(x<r.left||x>=r.right||y<r.top||y>=r.bottom)return false;
+      return ctx.getImageData((x-r.left)*ctx.canvas.width/r.width,(y-r.top)*ctx.canvas.height/r.height,1,1).data[3]>32;
+    },
+    tap(){
+      if(!actions.length)return;
+      state.setAnimation(0,actions[turn++%actions.length].name,false);
+      state.addAnimation(0,idle.name,true,0);
+    },
+    draw(dt){
+      state.update(dt);state.apply(skeleton);skeleton.updateWorldTransform();
+      const {width:w,height:h}=ctx.canvas,k=.94*Math.min(w/size.x,h/size.y);
+      ctx.clearRect(0,0,w,h);ctx.save();
+      try{
+        ctx.translate(w/2,h/2);ctx.scale(k,-k);
+        ctx.translate(-origin.x-size.x/2,-origin.y-size.y/2);
+        renderer.draw(skeleton);
+      }finally{ctx.restore()}
     }
   };
 }

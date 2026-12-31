@@ -118,6 +118,7 @@ function leafPortraitTap({print,watch,available,play}){
     const u=(x-geo.left)/s,v=(y-geo.top)/s;
     if(u<0||v<0||u>=geo.w||v>=geo.h||u<box.left||u>box.left+box.width||
        v<box.top||v>box.top+box.height)return false;
+    if(print.leafSpine)return print.leafSpine.hit(x,y);
     // Invert the layout handles' inset. The 384 x 864 strip starts at y=108
     // in the 1920 x 1080 print. Compact shows 574 units aligned at 51.78%.
     const factor=384*.96/box.width;
@@ -146,6 +147,7 @@ function leafPortraitTap({print,watch,available,play}){
        el.closest('a,button,input,select,textarea,label,summary,video,audio,iframe,canvas,dialog,article,pre,'+
          '[draggable=true],[role=button],[role=link],[role=menu],[role=menuitem],[role=dialog],'+
          '[role=textbox],[role=option],[role=slider],[data-ds-part="composer"]'))return false;
+    if(print.leafSpine)return true;
     const style=getComputedStyle(print,'::after');
     return style.content!=='none'&&style.backgroundImage!=='none'&&+style.opacity>0&&
       style.visibility==='visible';
@@ -189,6 +191,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   function face(id){
     // Paint both opacities from the same expression immediately. The next
     // audio may not be playable yet while the previous light layer fades.
+    if(print.leafSpine)id=null;
     const pair=pack.expressions?.[id];
     if(!pair){
       if(print.hasAttribute('data-lv-expression')){
@@ -352,6 +355,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
   }
   if(reducedSpeech)watch(reducedSpeech,'change',()=>{if(reducedSpeech.matches)finishFade()});
   function showSpeaker(){
+    if(print.leafSpine)return lightPortrait(false,true);
     if(custom||!pack.speaking)return;
     const talking=current?.speaking&&(current.audio?.volume??current.gain?.gain.value)>0;
     if(!portraitShown||document.hidden||blocked())return lightPortrait(false,true);
@@ -653,6 +657,7 @@ function leafWhispers({ui,print,body,menu,watch,syncSaved,blocked,suppressed,clo
     available:()=>portraitToggle.checked&&(!current||current.fromPortrait)&&foreground()&&!blocked()&&
       !suppressed()&&!alertPlaying?.()&&!popupOpen(),
     play(){
+      print.leafSpine?.tap();
       const response=replies.tap(performance.now(),portraitVoice==='ja'?portraitJa:null);
       if(response==='ordinary'){
         if(!current||current.done||current.audio?.ended)speak(nextClip(pack.languages[portraitVoice]),false,{portrait:true});
