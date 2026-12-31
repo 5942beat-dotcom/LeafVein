@@ -55,6 +55,25 @@ foreach($field in 'Name','FamilyName','FullName','Architecture','IsDevelopmentMo
   }
 }
 "PASS $cases Store mismatches and denied properties"
+$checkType=$store.GetNestedType('RootCheck',[Reflection.BindingFlags]::NonPublic)
+foreach($step in @(@('Target','安装目录指向'),@('Volume','安装盘与商店目录'),@('Registration','当前用户的应用登记'),@('Contents','应用文件与清单位置'))){
+  foreach($denied in $false,$true){
+    $fault=[InvalidOperationException]::new($secret)
+    $fault.Data['StoreCode']='LV-STORE-ROOT'
+    $fault.Data['RootCheck']=[Enum]::Parse($checkType,$step[0])
+    $fault.Data['StoreVersion']=[version]'26.1218.6710.0'
+    $fault.Data['AccessDenied']=$denied
+    $fault.Data['ResolveClient']=$true
+    $d=New-Trace
+    Invoke-Trace $d Step @('store')
+    Invoke-Trace $d Fail @($fault)
+    $report=Read-Case $d $(if($denied){'LV-STORE-ACCESS'}else{'LV-STORE-ROOT'})
+    $text=Invoke-Trace $d Advice
+    Assert-Trace ($report.Summary().Contains('26.1218.6710.0') -and $report.Summary().Contains('安装目录归属')) 'root version and field'
+    Assert-Trace ($text.Contains($step[1]) -and ($text.Contains('读取被拒') -eq $denied)) 'root failure checkpoint'
+  }
+}
+'PASS four Store root checkpoints and access denial, version preserved without paths'
 $d=New-Trace
 Invoke-Trace $d Step @('connect')
 Invoke-Trace $d Fail @([IO.IOException]::new($secret+' 诊断码 LV-W-EXIT'))
