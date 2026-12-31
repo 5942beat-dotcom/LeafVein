@@ -19,6 +19,8 @@ for (const [i, page] of pages.entries()) {
     '<p>Read this <strong style="color:rgb(25, 94, 115)">paragraph</strong> in conversation ' + i + '</p>' +
     '<div data-viewer-placement><p>Preview</p></div><div class="monaco-editor"><p>Code editor</p></div>' +
     '<p><button>Copy</button></p><p><a href="#untouched">Link</a></p>' +
+    '<pre class="syntax"><code><span style="color:teal">const</span> answer = 42</code></pre>' +
+    '<pre class="syntax"><span>direct tokens</span></pre>' +
     '<pre><code>const stable = true</code></pre></article>' +
     '<article data-local-conversation-user-anchor style="display:flex;justify-content:flex-end">' +
     '<div class="max-w-lg rounded-2xl text-start">OK</div></article>').repeat(12);
@@ -61,6 +63,13 @@ def exercise(page, file, payload):
           !node.querySelector('button,a') && a.effect.getKeyframes().every(f => !f.transform && !f.opacity);
       });
       if(!active.some(a=>a.effect.target.textContent==='OK'))throw Error('Missing short user bubble');
+      const syntax=lane1.querySelectorAll('pre.syntax');
+      if(![...syntax].some(node=>node.getBoundingClientRect().bottom<innerHeight))
+        throw Error('No visible highlighted code in the fixture');
+      if(active.some(a=>[...syntax].some(pre=>pre.contains(a.effect.target)||a.effect.target.contains(pre))))
+        throw Error('Highlighted code must keep its native colors during the fade');
+      if(!active.some(a=>a.effect.target.textContent==='const stable = true'))
+        throw Error('Missing readable plain code');
       const entry=active.find(a=>a.effect.target.querySelector('strong'));
       if(!entry)throw Error('No readable paragraph');
       const body=entry.effect.target,emphasis=body.querySelector('strong');

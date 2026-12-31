@@ -61,11 +61,14 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     last=now;
   }
   const message='[data-message-author-role],[data-local-conversation-user-anchor],[data-local-conversation-final-assistant]';
+  // Leave highlighted tokens and their ancestors at the final color. Even
+  // a short inherited transition can invalidate every nested syntax span.
+  // Plain pre/code pairs still fade like the surrounding paragraphs.
   const exclude='[data-viewer-placement],[data-browser-sidebar-browser-tab-id],[data-artifact-generation-boundary],'+
     '[data-app-block-preview],[data-testid="image-preview-dismiss-area"],[data-right-panel-composer-overlay-content],'+
     '.xterm,.monaco-editor,.cm-editor,[contenteditable]:not([contenteditable=false]),[data-ds-part="composer"],'+
     '[role="textbox"],[role="dialog"],[role="toolbar"],[role="button"],[role="link"],'+
-    'a[href],dialog,button,input,select,textarea,video,iframe';
+    'a[href],dialog,button,input,select,textarea,video,iframe,pre > :not(code),code > *';
   const bubble='.rounded-2xl.text-start';
   const textBlock='p,pre,h1,h2,h3,h4,h5,h6,li,[data-markdown-text-style],'+bubble;
   function fadeThread(lane){
