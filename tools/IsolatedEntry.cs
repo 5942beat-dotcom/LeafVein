@@ -322,7 +322,7 @@ namespace LeafVein {
                         if(id!=null) break;
                     }
                     if (id==null || !WorkspaceProcesses.ValidBrowserId(id)) throw new IOException("等待独立窗口超时，请保留当前窗口。诊断码 LV-I-BOOT");
-                    Attach(app,id,DesktopHost.Usage(workspace.Client,consent),ticket,true);
+                    Attach(app,id,workspace.UsageClient(consent),ticket,true);
                 } else {
                     id=Identity(app,WorkspaceProcesses.WindowOf(app)==IntPtr.Zero);
                     if (!Matches(prior,id)) throw OwnerFailure();

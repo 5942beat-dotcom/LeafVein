@@ -24,6 +24,7 @@ namespace LeafVein {
         internal string Client { get { return exe; } }
         internal string Runtime { get { return node; } }
         internal bool MeterEnabled { get { return !String.IsNullOrEmpty(usage); } }
+        internal bool UsageAccessDenied { get; private set; }
         internal string RunId { get; set; }
         internal bool OpeningPending { get; set; }
         internal bool Relayed { get; private set; }
@@ -620,7 +621,15 @@ namespace LeafVein {
             return form;
         }
 
-        static Task<string> VerifyUsageAsync(string client, string cli, bool limited) {
+        void MarkUsageDenied() { UsageAccessDenied = true; }
+
+        // Both desktop modes use the same consent gate and validated physical path.
+        internal string UsageClient(bool consent) {
+            UsageAccessDenied = false;
+            return WorkspaceStore.UsageCli(exe, consent, Launcher.CheckPath, MarkUsageDenied);
+        }
+
+        static Task<string> VerifyUsageAsync(string client, string cli, bool limited, Action denied) {
             if (String.IsNullOrEmpty(cli)) return Task.FromResult<string>(null);
             string allowed=Path.Combine(Path.GetDirectoryName(client),@"resources\codex.exe");
             if (limited || !String.Equals(cli,allowed,StringComparison.OrdinalIgnoreCase))
@@ -629,7 +638,10 @@ namespace LeafVein {
             // became unreadable, start with no reader. Core checks still fail closed.
             return Task.Run(() => {
                 try { WorkspaceStore.VerifySignature(allowed); }
-                catch (InvalidOperationException) { return null; }
+                catch (InvalidOperationException error) {
+                    if (WorkspaceStore.AccessDenied(error)) denied();
+                    return null;
+                }
                 return allowed;
             });
         }
@@ -637,7 +649,7 @@ namespace LeafVein {
         void PrepareLaunch(string cli) {
             // The theme checker has no CLI access. Overlap the native signature
             // recheck with that process, joining even if the theme is refused.
-            var verification = VerifyUsageAsync(exe,cli,limited);
+            var verification = VerifyUsageAsync(exe,cli,limited,MarkUsageDenied);
             try {
                 Directory.CreateDirectory(folder);
                 Launcher.CheckPath(folder);

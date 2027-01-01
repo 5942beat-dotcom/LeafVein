@@ -33,7 +33,8 @@ node tools/studio.mjs dist
 - 原版工作区用独占临时文件测试状态目录。仅当助手收到 `EPERM`、`EACCES` 或 `EROFS` 且随包启动器可写时，启用 `LV-W-RELAY`。启动器为本次启动或请求建立[限定用户的本地管道](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights)，拒绝网络连接并[核对助手 PID](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeclientprocessid)。助手只回传单字节状态。启动器复核归属，原子更新原目录中的 `status.json`，结束本次请求后关闭管道。唤回必须收到新的确认，不凭上次状态接管。无可用回传路径时在启动前返回 `LV-W-STORAGE`。
 - 重新打开时核对窗口与助手的身份，等待同一请求的确认。短暂的状态文件占用可重试，持续占用时不报告成功，不断开已有连接。`workspace-v1/errors.log` 记录阶段和短码，`uv` 是运行库错误号。 该文件为可选诊断。文件被占用时报告 LV-W-LOG，仍需本次请求的有效状态。Node 无法写入时由启动器先检查代存条件，通过专用通道接收状态。
 - 按[Windows 包标识规则](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/package-identity-overview)比较包名和包系列名，忽略大小写，严格核对应用 ID、签名及入口。启动时缺少本机授权或无法验证额度组件就跳过查询。显示设置与本机授权相互独立。
-- `tests/store-identity.test.ps1` 用模拟的注册信息编译并测试实际的 `WorkspaceStore.cs`，覆盖身份不符、访问被拒及其他读取异常。加 `-CheckStore` 运行 `tests/workspace-entry.test.ps1` 可只读核对本机客户端和已启用的别名。两项测试都不会打开 ChatGPT。
+- 额度校验在已登记的实际包路径内逐层持有目录句柄。若仅因 Win32 错误 5 无法取得遍历与读取属性权限，改用列目录与读取属性权限重试一次。仍禁止删除共享，复核对象类型、登记、文件标识与签名。包外祖先、重解析点句柄和可执行文件不使用该重试。商店目录本身沿用独立的卷登记复核。详见 [Windows 目录访问权](https://learn.microsoft.com/en-us/windows/win32/fileio/file-access-rights-constants)和 [CreateFileW 共享与打开选项](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)。
+- `tests/store-identity.test.ps1` 用模拟的注册信息编译并测试实际的 `WorkspaceStore.cs`，在临时目录验证三层目录仅拒绝遍历、两种打开方式都被拒绝、包外路径、目录联接及权限恢复。加 `-CheckStore` 运行 `tests/workspace-entry.test.ps1` 可只读核对本机客户端和已启用的别名。两项测试都不会打开 ChatGPT。
 - 隔离桌面上运行 `tests/workspace-relay.test.ps1 -Package <解压目录>`。使用惰性窗口和模拟商店、主题响应，保留真实 WMI 归属检查与两个独立宿主进程。默认模拟 Node 写入被拒，加 `-Writable` 对照正常落盘。
 - 运行 `node --test tests/workspace-*.test.mjs`。用 Windows PowerShell x64 运行 `tests/workspace-entry.test.ps1 -Exe <EXE>`。加 `-CheckStore` 只读核对本机注册及别名，不启动 ChatGPT。Windows 10 22H2 仍需实机验证首次打开、双环设置、再次打开和托盘唤回。
 

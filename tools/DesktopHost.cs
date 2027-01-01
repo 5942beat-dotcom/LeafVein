@@ -130,12 +130,6 @@ namespace LeafVein {
             }
         }
 
-        // Both modes use the same consent gate and Store identity checks.
-        // Apply the launcher's unchanged path policy to the physical CLI.
-        internal static string Usage(string exe,bool consent) {
-            return WorkspaceStore.UsageCli(exe,consent,Launcher.CheckPath);
-        }
-
         // Preserve the existing per-edition ticket on disk, including interrupted
         // logins. The shared wire object contains only the explicitly chosen mode.
         internal static string Setup(string value,string mode,bool voice) {
@@ -251,9 +245,7 @@ namespace LeafVein {
             }
             if (state!="reused" && state!="waiting") {
                 bool meter=separate==null?workspace.MeterEnabled:separate.MeterEnabled;
-                if (!allowMeter) trace.Note("usage","LV-USAGE-DISABLED","skipped");
-                else if (!meter) trace.Note("usage","LV-USAGE-MISSING","failed");
-                else trace.Note("usage","LV-OK","ok");
+                trace.Usage(allowMeter,meter,workspace.UsageAccessDenied);
             }
             trace.Connected(state);
             return state;
@@ -276,7 +268,7 @@ namespace LeafVein {
             if (decision!=OpenAction.Start) throw new IOException("无法核实原窗口，本次没有重新启动。");
             trace.Step("theme");
             if (themeAction==null) WorkspaceTheme.Prepare(package,home);
-            var cli=Usage(workspace.Client,allowMeter);
+            var cli=workspace.UsageClient(allowMeter);
             return workspace.StartPrepared(cli,ticket);
         }
     }

@@ -123,10 +123,11 @@ namespace LeafVein {
             return status == 5 || status == AccessDeniedHResult;
         }
 
-        static bool AccessDenied(Exception error) {
+        internal static bool AccessDenied(Exception error) {
             for (var cause = error; cause != null; cause = cause.InnerException) {
                 var native = cause as System.ComponentModel.Win32Exception;
-                if (cause is UnauthorizedAccessException || cause is System.Security.SecurityException ||
+                if (Object.Equals(cause.Data["AccessDenied"], true) ||
+                    cause is UnauthorizedAccessException || cause is System.Security.SecurityException ||
                     cause.HResult == AccessDeniedHResult || (native != null && DeniedStatus(native.NativeErrorCode)))
                     return true;
             }
@@ -305,6 +306,7 @@ namespace LeafVein {
         internal sealed class UsageFiles : IDisposable {
             const string Relative = @"app\resources\codex.exe";
             const uint OpenReparsePoint = 0x00200000, BackupSemantics = 0x02000000;
+            const uint Traverse = 0x20, ListDirectory = 0x01, ReadAttributes = 0x80;
             readonly List<SafeFileHandle> held = new List<SafeFileHandle>();
             string registeredClient, registeredCli, physicalRoot;
             FileIdentity identity;
@@ -315,10 +317,20 @@ namespace LeafVein {
                 // FILE_TRAVERSE and FILE_READ_ATTRIBUTES avoid enumerating protected
                 // directories. Deny rename and hold the actual reparse object itself.
                 bool directory = (kind & FileAttributes.Directory) != 0;
-                var handle = CreateFile(path, directory ? 0xA0u : 0x80000000u,
+                var handle = CreateFile(path, directory ? Traverse | ReadAttributes : 0x80000000u,
                     kind == FileAttributes.Directory ? FileShare.ReadWrite : FileShare.Read,
                     IntPtr.Zero, FileMode.Open, OpenReparsePoint | BackupSemantics, IntPtr.Zero);
                 int openError = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+                // Some Store ACLs grant list access but deny a traverse handle.
+                // Retry only inside the package resolved by ReadRegistration.
+                // Keep the same no-delete share and validate the opened object below.
+                if (openError == 5 && kind == FileAttributes.Directory &&
+                    (Same(path, physicalRoot) || path.StartsWith(physicalRoot + "\\", StringComparison.OrdinalIgnoreCase))) {
+                    handle.Dispose();
+                    handle = CreateFile(path, ListDirectory | ReadAttributes, FileShare.ReadWrite,
+                        IntPtr.Zero, FileMode.Open, OpenReparsePoint | BackupSemantics, IntPtr.Zero);
+                    openError = handle.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+                }
                 held.Add(handle);
                 FileIdentity info;
                 const FileAttributes mask = FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Device;
@@ -328,8 +340,10 @@ namespace LeafVein {
                     (File.GetAttributes(path) & mask) == FileAttributes.Directory &&
                     Same(VerifyStoreRoot(registeredRoot, Path.GetFileName(registeredRoot), out rootCheck), physicalRoot))
                     return default(FileIdentity);
-                if (handle.IsInvalid || !GetFileInformationByHandle(handle, out info) ||
-                    (info.Attributes & mask) != kind) throw new InvalidDataException();
+                if (openError == 5) throw new UnauthorizedAccessException();
+                if (handle.IsInvalid) throw new InvalidDataException();
+                if (!GetFileInformationByHandle(handle, out info)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                if ((info.Attributes & mask) != kind) throw new InvalidDataException();
                 if (!directory && !Same(HandlePath(handle), finalName ?? path))
                     throw new InvalidDataException();
                 return info;
@@ -392,7 +406,7 @@ namespace LeafVein {
                 cn == "OpenAI OpCo, LLC" || cn == "OpenAI, LLC";
         }
 
-        internal static string UsageCli(string expected, bool consent, Action<string> checkPath) {
+        internal static string UsageCli(string expected, bool consent, Action<string> checkPath, Action denied) {
             if (!consent || String.IsNullOrWhiteSpace(expected)) return null;
             try {
                 using (var files = new UsageFiles()) {
@@ -406,8 +420,9 @@ namespace LeafVein {
                     }
                     return files.Confirm();
                 }
-            } catch (Exception) {
+            } catch (Exception error) {
                 // Registration, native I/O and trust failures disable only this optional reader.
+                if (AccessDenied(error)) denied();
                 return null;
             }
         }

@@ -33,6 +33,26 @@ function Read-Case($target,$code){
   return $report
 }
 
+foreach($mode in 'Workspace','Isolated'){
+  foreach($case in @(
+    @($true,$false,$true,'LV-STORE-ACCESS','failed'),
+    @($true,$false,$false,'LV-USAGE-MISSING','failed'),
+    @($false,$false,$false,'LV-USAGE-DISABLED','skipped'),
+    @($true,$true,$false,'LV-OK','ok')
+  )){
+    $d=New-Trace
+    Invoke-Trace $d Context @($mode,$null)
+    Invoke-Trace $d Usage @($case[0],$case[1],$case[2])
+    $report=Read-Case $d $case[3]
+    $step=($report.Snapshot()|ConvertFrom-Json).steps
+    Assert-Trace ($step.Count -eq 1 -and $step[0].stage -ceq 'usage' -and
+      $step[0].code -ceq $case[3] -and $step[0].outcome -ceq $case[4]) "optional usage $mode $($case[3])"
+    if($case[2]){
+      Assert-Trace ($report.Summary().Contains('读取受限') -and !$report.Summary().Contains('LV-USAGE-MISSING')) 'access distinct from missing'
+    }
+  }
+  "PASS $mode usage denied, missing, disabled and ready"
+}
 $cases=0
 foreach($field in 'Name','FamilyName','FullName','Architecture','IsDevelopmentMode','SignatureKind','Status','Status.VerifyIsOK()','Publisher','Version'){
   foreach($denied in $true,$false){

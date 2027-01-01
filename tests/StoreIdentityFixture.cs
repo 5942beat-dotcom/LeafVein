@@ -120,13 +120,13 @@ namespace Windows.Management.Deployment {
             throw new Exception("A held usage component could be renamed");
         }
 
-        static void WithDeniedDirectory(string path, Action check) {
+        static void WithDeniedDirectory(string path, Action check,
+            FileSystemRights denied=FileSystemRights.Traverse | FileSystemRights.ReadAttributes) {
             // 只限制临时目录自身的句柄访问，子目录仍按原权限访问。
             var restricted=Directory.GetAccessControl(path, AccessControlSections.Access);
             var original=restricted.GetSecurityDescriptorBinaryForm();
             using (var user=WindowsIdentity.GetCurrent()) {
-                restricted.AddAccessRule(new FileSystemAccessRule(user.User,
-                    FileSystemRights.Traverse | FileSystemRights.ReadAttributes, AccessControlType.Deny));
+                restricted.AddAccessRule(new FileSystemAccessRule(user.User, denied, AccessControlType.Deny));
             }
             Directory.SetAccessControl(path, restricted);
             try { check(); }
@@ -134,6 +134,15 @@ namespace Windows.Management.Deployment {
                 restricted.SetSecurityDescriptorBinaryForm(original, AccessControlSections.Access);
                 Directory.SetAccessControl(path, restricted);
             }
+        }
+
+        static void RestrictedPackage(string physical, string test) {
+            // Reproduce a Store ACL which permits listing but denies opening
+            // traversal handles on all three package directories at once.
+            WithDeniedDirectory(physical, () =>
+                WithDeniedDirectory(physical+@"\app", () =>
+                    WithDeniedDirectory(physical+@"\app\resources", () => CheckUsage(test,physical),
+                        FileSystemRights.Traverse), FileSystemRights.Traverse), FileSystemRights.Traverse);
         }
 
         // Exercise path selection separately from trust. No fixture is signed.
@@ -154,6 +163,7 @@ namespace Windows.Management.Deployment {
                     }
                     result=files.Confirm();
                 } catch (InvalidOperationException) { if (physical!=null) throw; }
+                  catch (UnauthorizedAccessException) { if (physical!=null) throw; }
                   catch (InvalidDataException) { if (physical!=null) throw; }
             }
             Require(physical==null ? result==null : result==root+Cli,"usage "+test);
@@ -164,11 +174,13 @@ namespace Windows.Management.Deployment {
             scenario="registered-root";
             lookups=0;
             int checks=0;
+            int denials=0;
             string checkedPath=null;
             Action<string> check=path=>{ checks++; checkedPath=path; };
-            Require(WorkspaceStore.UsageCli(root+Client,false,check)==null && lookups==0 && checks==0,
+            Action denied=()=>{ denials++; };
+            Require(WorkspaceStore.UsageCli(root+Client,false,check,denied)==null && lookups==0 && checks==0 && denials==0,
                 "disabled usage performs no lookup or path check");
-            Require(WorkspaceStore.UsageCli(root+Client,true,check)==null && checks==1 &&
+            Require(WorkspaceStore.UsageCli(root+Client,true,check,denied)==null && checks==1 && denials==0 &&
                 checkedPath==physical+Cli,"physical path checked and unsigned installation refused");
             try {
                 WorkspaceStore.VerifySignature(physical+Cli);
@@ -181,11 +193,21 @@ namespace Windows.Management.Deployment {
             foreach (string name in new[] {null,"","Other","OpenAI Software","OpenAI, LLC unexpected"})
                 Require(!WorkspaceStore.UsagePublisher(name),"unapproved publisher refused");
             scenario="ambiguous";
-            Require(WorkspaceStore.UsageCli(root+Client,true,check)==null && checks==1,
+            Require(WorkspaceStore.UsageCli(root+Client,true,check,denied)==null && checks==1 && denials==0,
                 "ambiguous registration only disables usage");
             scenario="denied";
-            Require(WorkspaceStore.UsageCli(root+Client,true,check)==null && checks==1,
+            Require(WorkspaceStore.UsageCli(root+Client,true,check,denied)==null && checks==1 && denials==1,
                 "registration failure only disables usage");
+            scenario="registered-root";
+            WithDeniedDirectory(physical+@"\app\resources", () =>
+                Require(WorkspaceStore.UsageCli(root+Client,true,check,denied)==null && checks==1 && denials==2,
+                    "both directory access modes denied and reported once"),
+                FileSystemRights.Traverse | FileSystemRights.ListDirectory);
+            WithDeniedDirectory(physical+@"\app\resources", () =>
+                Require(WorkspaceStore.UsageCli(root+Client,true,check,denied)==null && checks==2 && denials==2,
+                    "recovered directory still checks path and rejects unsigned files"),
+                FileSystemRights.Traverse);
+            CheckUsage("restored-permissions",physical);
         }
 
         static void CheckReplacements(string physical) {
@@ -194,6 +216,9 @@ namespace Windows.Management.Deployment {
             File.Move(cli,cli+".saved");
             try {
                 CheckUsage("missing-cli");
+                int checks=0, denials=0;
+                Require(WorkspaceStore.UsageCli(root+Client,true,p=>checks++,()=>denials++)==null &&
+                    checks==0 && denials==0,"missing CLI does not report access denial");
                 Directory.CreateDirectory(cli);
                 try { CheckUsage("directory-as-cli"); }
                 finally { Directory.Delete(cli); }
@@ -231,6 +256,16 @@ namespace Windows.Management.Deployment {
             CheckUsage("hard-linked-cli");
             root=physical;
             CheckUsage("ordinary-root",physical);
+            WithDeniedDirectory(physical, () => CheckUsage("package-without-list",physical),
+                FileSystemRights.ListDirectory);
+            RestrictedPackage(physical,"restricted-package");
+            WithDeniedDirectory(store, () => {
+                CheckUsage("protected-traverse-store",physical);
+                CheckUsage("unregistered");
+                RestrictedPackage(physical,"protected-store-and-package");
+            },FileSystemRights.Traverse);
+            WithDeniedDirectory(global::System.IO.Path.GetDirectoryName(store),
+                () => CheckUsage("non-store-traverse-denied"),FileSystemRights.Traverse);
             WithDeniedDirectory(store, () => {
                 CheckUsage("protected-store",physical);
                 CheckUsage("unregistered");
@@ -238,6 +273,7 @@ namespace Windows.Management.Deployment {
             WithDeniedDirectory(global::System.IO.Path.GetDirectoryName(store), () => CheckUsage("denied-non-store-parent"));
             root=args[2];
             CheckUsage("registered-junction",physical);
+            RestrictedPackage(physical,"restricted-package-junction");
             CheckUsage("unrelated-client",null,args[0]+Client);
             CheckUsage("unregistered-physical-name",null,physical+Client);
             CheckUsage("wrong-executable",null,root+@"\app\Other.exe");

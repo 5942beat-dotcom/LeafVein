@@ -48,6 +48,11 @@ namespace LeafVein {
         internal void Note(string part,string code,string result) {
             steps.Add(r => r.Add(part,code,0,result));
         }
+        internal void Usage(bool consent,bool enabled,bool denied) {
+            if (!consent) Note("usage","LV-USAGE-DISABLED","skipped");
+            else if (enabled) Note("usage","LV-OK","ok");
+            else Note("usage",denied?"LV-STORE-ACCESS":"LV-USAGE-MISSING","failed");
+        }
         internal void Step(string next) {
             if (stage == next) return;
             Finish("LV-OK","ok");

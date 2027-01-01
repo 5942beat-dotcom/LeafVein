@@ -53,13 +53,16 @@ function New-TestAliasData([string]$Family,[string]$App,[string]$Image,[string]$
 $usage=$entry.GetMethod('VerifyUsageAsync',$flags)
 $fixtureClient=[IO.Path]::Combine([IO.Path]::GetTempPath(),[guid]::NewGuid().ToString('N'),'app\ChatGPT.exe')
 $missingCli=[IO.Path]::Combine([IO.Path]::GetDirectoryName($fixtureClient),'resources\codex.exe')
-Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$missingCli,$false)).GetAwaiter().GetResult()) 'missing CLI on recheck is not passed to workspace'
-Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$null,$true)).GetAwaiter().GetResult()) 'limited mode needs no CLI'
+$denial=[Threading.CancellationTokenSource]::new()
+$onDenied=[Delegate]::CreateDelegate([Action],$denial,'Cancel')
+Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$missingCli,$false,$onDenied)).GetAwaiter().GetResult() -and !$denial.IsCancellationRequested) 'missing CLI on recheck is not passed to workspace'
+Assert-WorkspaceTest ($null -eq $usage.Invoke($null,[object[]]@($fixtureClient,$null,$true,$onDenied)).GetAwaiter().GetResult()) 'limited mode needs no CLI'
 foreach($case in @(@($missingCli,$true),@(($missingCli+'.other'),$false))){
   $refused=$false
-  try{$null=$usage.Invoke($null,[object[]]@($fixtureClient,$case[0],$case[1]))}catch{$refused=$_.Exception.GetBaseException() -is [IO.IOException]}
+  try{$null=$usage.Invoke($null,[object[]]@($fixtureClient,$case[0],$case[1],$onDenied))}catch{$refused=$_.Exception.GetBaseException() -is [IO.IOException]}
   Assert-WorkspaceTest $refused 'limited mode and unrelated CLI paths are refused'
 }
+$denial.Dispose()
 $match=$aliasType.GetMethod('Matches',$flags)
 function Test-AliasData([byte[]]$Bytes,[int]$Count){
   $match.Invoke($null,[object[]]@($Bytes,$Count,$client))
