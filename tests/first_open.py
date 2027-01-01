@@ -10,8 +10,15 @@ from motion import ROWS
 from navigation import install, load
 from thread_arrival import PAGE
 
-SCENE = PAGE.replace('</aside>', ROWS + '</aside>') + """
+SCENE = PAGE.replace('</aside>', ROWS + """
+<div data-app-action-sidebar-thread-row data-app-action-sidebar-thread-active="false">
+  <a data-interactive-row-link href="#local"><span id="thread-title">Linked title</span></a>
+  <button data-interactive-row-button id="thread-open">Open</button>
+  <a href="#details" id="details">Details</a>
+  <button data-interactive-row-button aria-expanded="false" id="expand">Expand</button>
+</div></aside>""") + """
 <script>
+document.querySelector('aside').addEventListener('click',e=>e.preventDefault());
 const wait=t=>new Promise(r=>setTimeout(r,t));
 const sampleWait=()=>{
   const label=waiting();
@@ -44,11 +51,43 @@ const statusInside=()=>{
 </script>"""
 
 
+def departures(page):
+    # Old content can disappear without any active-page or loader mutation.
+    # Keep a hidden history ahead of the live row to catch stale anchors.
+    for target, change in [('#other', 'detach'), ('#thread-title', 'empty'), ('#thread-open', 'hidden'),
+                           ('#thread-title', 'virtual'), ('#other', 'wrappers')]:
+        page.locator(target).click()
+        result = page.evaluate("""async change=>{
+          const lane=view(0), host=lane.querySelector('.thread-scroll-container');
+          const row=host.querySelector('article:not([hidden])');
+          if(change==='detach')host.remove();
+          if(change==='empty')host.replaceChildren();
+          if(change==='hidden')row.hidden=true;
+          if(change==='virtual'){
+            row.dataset.virtualizedTurn='';row.className='absolute';row.style.top='-4000px';
+          }
+          if(change==='wrappers')host.innerHTML='<div data-turn-key="pending"><div><div></div></div></div>';
+          await frame();
+          const label=sampleWait(),box=lane.getBoundingClientRect();
+          const body=label&&label.inert&&label.opacity>0&&label.top>box.top+70&&
+            label.left>=box.left&&label.right<=box.right;
+          host.innerHTML='<article hidden data-message-author-role="assistant">Old</article>'+
+            '<article data-message-author-role="assistant"><p>New</p></article>';
+          if(!host.isConnected)lane.prepend(host);
+          await frame();
+          return {body,cleared:!waiting()};
+        }""", change)
+        assert result == {'body': True, 'cleared': True}, (target, change, result)
+
+
 def exercise(page, file, payload):
     install(page, file, payload)
     page.locator('#active').click()
     page.locator('#menu').click()
     page.locator('#pin').click()
+    page.locator('#details').click()
+    page.locator('#expand').click()
+    page.locator('#thread-title').click(modifiers=['Shift'])
     page.locator('#other').click(modifiers=['Control'])
     page.evaluate("document.getElementById('other').click()")
     assert not page.evaluate("waiting() || events.some(Boolean)")
@@ -106,6 +145,7 @@ def exercise(page, file, payload):
     assert page.evaluate("!waiting()")
     page.locator('#other').click()
     page.wait_for_function("!waiting()",timeout=1500)
+    departures(page)
     # The common local frame exposes its active inner page before the
     # native fallback registers. Keep the indicator inside its split.
     page.evaluate("""()=>{
@@ -117,7 +157,7 @@ def exercise(page, file, payload):
       empty.style.right='820px';main.append(empty);
       document.querySelector('#other').parentElement.tabIndex=0;
     }""")
-    page.locator('[data-app-action-sidebar-thread-active=false]').focus()
+    page.locator('[role=button][data-app-action-sidebar-thread-active=false]').focus()
     page.keyboard.press('Enter')
     result = page.evaluate("""async()=>{
       current().querySelector('.lane').dataset.appShellActivePage='false';

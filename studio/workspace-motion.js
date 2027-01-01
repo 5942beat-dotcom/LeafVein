@@ -20,7 +20,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   // virtual list's first measurement. Never change its visibility, scroll
   // position or accessible status. Draw only in our own non-interactive UI.
   let openingArea=null,openingSize=null,requestTimer=0,currentPage=null,outgoing=null;
-  let lastBox=null,confirmed=false;
+  let lastBox=null,confirmed=false,rows;
   // Cache the last measured conversation, never a screenshot or its text.
   // This is already in window coordinates, excluding tabs and split views.
   function measured(left,top,width,height){
@@ -51,7 +51,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // The sidebar can update well before the destination. Remember one
     // live element, never its contents, so a scan of the outgoing page
     // cannot consume the request. Reusing a scroller with new rows works too.
-    outgoing=currentPage?.querySelector(message);
+    outgoing=currentPage&&rows.first(currentPage);
     if(!keep){
       status.style.left=Math.round(parseFloat(track.style.left)+width/2)+'px';
       status.style.top=(parseFloat(track.style.top)+28)+'px';
@@ -72,9 +72,14 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     status.style.top=Math.round(top+Math.min(height*.34,260))+'px';
     if(!status.isConnected)track.after(status);
   }
-  function opening(area,ready,emptyPage){
-    currentPage=emptyPage;
-    if(!area&&requestTimer&&outgoing&&currentPage?.contains(outgoing))return true;
+  // The shell can drop its scroller or hide the live row before publishing
+  // the next page. Check one element only while a selection is in flight.
+  function departed(){
+    return !!outgoing&&(!outgoing.isConnected||!currentPage?.contains(outgoing)||!rows.visible(outgoing));
+  }
+  function opening(area,ready,emptyPage,liveRows){
+    currentPage=emptyPage;rows=liveRows;
+    if(!area&&outgoing&&!departed())return true;
     outgoing=null;
     // The native marker can disappear a commit before the first readable
     // turn. Keep the original request deadline across that handoff.
@@ -135,10 +140,14 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   }
   const threadRow='[data-app-action-sidebar-thread-row]';
   function navigationRow(e){
-    if(!e.isTrusted||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    if(!e.isTrusted||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
     const row=e.target?.closest?.(threadRow);
-    if(!row||row.matches('[data-app-action-sidebar-thread-active="true"],[aria-disabled="true"],:disabled')||
-       e.target.closest('button,a,input,select,textarea,[role="button"],[contenteditable="true"],'+threadRow)!==row)return;
+    if(!row||row.matches('[data-app-action-sidebar-thread-active="true"],[aria-disabled="true"],:disabled'))return;
+    // Some local rows delegate their title and hit area to a native link
+    // or button. Their keyboard activation already produces a trusted click.
+    const target=e.target.closest('button,a,input,select,textarea,[role="button"],[contenteditable="true"],'+threadRow);
+    if(target!==row&&(e.type==='keydown'||!target.matches('a[data-interactive-row-link][href],button[data-interactive-row-button]')||
+        target.matches('[aria-disabled="true"],:disabled,[aria-haspopup],[aria-expanded],[download],[target]:not([target="_self"])')))return;
     return enabled(false)&&row;
   }
   // A native click may synchronously occupy the renderer. A mouse press
@@ -276,6 +285,6 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // promoting text blocks to composited layers on the first switch.
     for(const [block,color] of blocks)fade(block,color);
   }
-  return {opening,measured,hasRequest:()=>!!requestTimer,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow,
+  return {opening,departed,measured,hasRequest:()=>!!requestTimer,switched,fadeThread,clearBody,stopSweep,sweepLine,requested:()=>fromRow,
     selecting:()=>!!requestTimer&&!openingArea};
 }

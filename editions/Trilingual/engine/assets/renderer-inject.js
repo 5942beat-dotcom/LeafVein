@@ -1784,8 +1784,26 @@
   // Virtualized histories keep populated turns in a hidden store and
   // retain off-range slots as absolutely positioned siblings of live rows.
   const hiddenTurn = ':is([hidden], [inert], [aria-hidden="true"], .invisible, [data-app-shell-active-page="false"], [data-virtualized-turn].absolute)';
-  const openingScope = ':is([data-turn-key]:not(:empty), [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant])' +
-    ':not(' + hiddenTurn + ', ' + hiddenTurn + ' *)';
+  const shown = ':not(' + hiddenTurn + ', ' + hiddenTurn + ' *)';
+  const openingScope = ':is([data-turn-key], [data-message-author-role], [data-local-conversation-user-anchor], [data-local-conversation-final-assistant]):not(:empty)' + shown;
+  // A turn can contain just layout wrappers. Only look for text leaves or
+  // media inside a live turn, never walk tokens in a hidden history.
+  const rowContent = ':is(:not(:empty):not(:has(> *)), img, video, canvas, svg)' + shown;
+  const contentIn = row => row.firstElementChild ? row.querySelector(rowContent) : row;
+  const liveRows = {
+    first(root) {
+      const row = root?.querySelector(openingScope);
+      if (!row) return;
+      const first = contentIn(row);
+      if (first) return first;
+      for (const next of root.querySelectorAll(openingScope)) {
+        if (next === row || row.contains(next)) continue;
+        const content = contentIn(next);
+        if (content) return content;
+      }
+    },
+    visible: node => node.matches(rowContent)
+  };
   const syncOpening = (main, lane, home) => {
     if (!leafLayout) return;
     // The marker itself can be hidden or screen-reader-only. Keep the
@@ -1803,15 +1821,15 @@
     const batch = main && !dotRoot && !home && lane?.querySelector(
       '[data-thread-user-message-navigation-content] .contents.invisible[inert][aria-busy="true"]');
     measuringBatch = batch && !batch.closest(dotExcluded + ', article, .monaco-editor, .cm-editor, .xterm') ? batch : null;
-    const visible = (marker || measuringBatch) && surface?.querySelector(openingScope);
+    const visible = (marker || measuringBatch) && liveRows.first(surface);
     openingMarker = visible ? null : marker || measuringBatch || null;
     const emptyPage = !openingMarker && !lane && !home && (focus ||
       (main?.closest("[data-app-shell-shared-local-frame]") && main.querySelector('[data-app-shell-active-page="true"]')));
     // Only a pending user gesture needs a first-row lookup. An empty scroll
     // host may precede both the native marker and the actual batch.
     const requested = leafLayout.waiting(openingMarker ? surface : null,
-      () => dotRoot || home || visible || lane?.querySelector(openingScope),
-      lane || (emptyPage && !emptyPage.closest(dotExcluded) ? emptyPage : null));
+      () => dotRoot || home || visible || liveRows.first(lane),
+      lane || (emptyPage && !emptyPage.closest(dotExcluded) ? emptyPage : null), liveRows);
     waitingForRows = requested ? lane : null;
     awaitingPage = !!(openingMarker || requested);
   };
@@ -2276,7 +2294,10 @@
         dropLandmarks();
         return;
       }
-      const arrival = waitingForRows && (!waitingForRows.isConnected || records.some(rowChanged));
+      // Losing the outgoing row can be the only change before a long
+      // history load. Reconcile the pane before paint even without a marker.
+      const arrival = leafLayout?.departed() ||
+        (waitingForRows && (!waitingForRows.isConnected || records.some(rowChanged)));
       const changed = arrival || records.some((record) => {
         if (record.type !== "attributes") return !leafLayout || structuralChange(record);
         if (record.attributeName === "aria-hidden") return false;
@@ -2313,7 +2334,7 @@
         // the opening area, and especially activation changes, still reconcile.
         if (!page && openingMarker && records.every(r => r.type === "childList" &&
             openingMarker.parentElement?.contains(r.target))) {
-          const first = openingMarker.parentElement.querySelector(openingScope);
+          const first = liveRows.first(openingMarker.parentElement);
           if (!first) return;
           page = true;
         }
