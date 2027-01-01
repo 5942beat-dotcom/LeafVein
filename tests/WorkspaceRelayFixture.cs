@@ -24,6 +24,13 @@ namespace LeafVein {
         internal static void VerifySignature(string path) {
             if (path!=Path.Combine(Probe.Root,@"runtime\node.exe")) throw new Exception("unexpected binary");
         }
+        internal static string UsageCli(string client, bool consent, Action<string> check, Action denied) {
+            if (client!=Client || consent) throw new InvalidOperationException("unexpected quota query");
+            return null;
+        }
+        internal static bool AccessDenied(Exception error) {
+            throw new InvalidOperationException("unexpected quota verification",error);
+        }
     }
     class WorkspaceAlias : IDisposable {
         internal static WorkspaceAlias Preferred(string exe) {

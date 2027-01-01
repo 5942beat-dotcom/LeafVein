@@ -49,10 +49,6 @@ namespace LeafVein {
     }
 
     static class DesktopHost {
-        internal static string Usage(string client, bool consent) {
-            if (client != WorkspaceStore.Resolve() || consent) throw new InvalidOperationException();
-            return null;
-        }
         internal static bool Confirm(string title, string body, string yes, string no) {
             throw new NotSupportedException("No forced exit");
         }
@@ -90,6 +86,10 @@ namespace LeafVein {
     sealed class WorkspaceEntry {
         internal static int Clients, Nodes;
         internal string Client { get { return WorkspaceStore.Resolve(); } }
+        internal string UsageClient(bool consent) {
+            if (Client != IsolatedWindowFixture.Marker || consent) throw new InvalidOperationException();
+            return null;
+        }
         internal string Runtime { get { return Path.Combine(IsolatedWindowFixture.Root, @"runtime\node.exe"); } }
         internal static string Quote(string text) {
             if (String.IsNullOrWhiteSpace(text) || text.IndexOf('"') >= 0 || text.EndsWith("\\"))

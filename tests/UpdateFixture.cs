@@ -79,7 +79,18 @@ public sealed class UpdateFixture : MarshalByRefObject {
         var choices=New("DesktopPreferences",Home);
         Check(Text(choices,"Meter")=="Off" && Text(choices,"Mode")=="Workspace","local consent");
         Check(Read(@"local\LeafVein\leafvein.meters.v1")=="{\"quota\":true}","quota visibility");
-        Check(Call(Kind("DesktopHost"),"Usage",null,Text(choices,"Meter")=="On")==null,"no authorization, no lookup");
+        bool allowed=Text(choices,"Meter")=="On";
+        // Each step loads the old or new package in its own AppDomain.
+        // Exercise that package's consent gate without opening a client.
+        if (Kind("DesktopHost").GetMethod("Usage",All)!=null) {
+            Check(Call(Kind("DesktopHost"),"Usage",null,allowed)==null,"no authorization, no lookup");
+        } else {
+            int callbacks=0;
+            Action<string> check=path=>callbacks++;
+            Action denied=()=>callbacks++;
+            Check(Call(Kind("WorkspaceStore"),"UsageCli",PathOf(@"app\ChatGPT.exe"),allowed,check,denied)==null
+                && callbacks==0,"no authorization, no lookup");
+        }
         Check(Read(@"local\LeafVein\wallpaper")=="keep-local-only","wallpaper");
         if(File.Exists(PathOf("edited"))) Check(Read(@"local\LeafVein\later")=="new choice","later edits survived");
     }
