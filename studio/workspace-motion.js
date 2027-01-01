@@ -3,7 +3,7 @@
 function leafThreadMotion({watch,track,localTrack,head,enabled}){
   let sweep=null,fromRow=false,rapidClick=false,last=-Infinity,pending=null;
   const fades=new Set();
-  const burstGap=220,arrivalLimit=1000;
+  const burstGap=220,arrivalLimit=1000,dotLimit=3500;
   function clearPending(){
     if(pending?.observer){
       pending.observer.disconnect();
@@ -20,7 +20,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   // virtual list's first measurement. Never change its visibility, scroll
   // position or accessible status. Draw only in our own non-interactive UI.
   let openingArea=null,openingSize=null,requestTimer=0,currentPage=null,outgoing=null;
-  let lastBox=null,confirmed=false,rows;
+  let lastBox=null,confirmed=false,rows,dotWatch=null;
   // Cache the last measured conversation, never a screenshot or its text.
   // This is already in window coordinates, excluding tabs and split views.
   function measured(left,top,width,height){
@@ -32,6 +32,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   status.textContent='正在打开会话';
   function clearOpening(keepPosition=false){
     clearTimeout(requestTimer);requestTimer=0;
+    dotWatch?.disconnect();dotWatch=null;
     openingSize?.disconnect();
     openingSize=openingArea=outgoing=null;confirmed=false;
     if(!keepPosition){
@@ -58,10 +59,13 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
       status.setAttribute('data-request','');
       track.after(status);
     }
+    limitOpening(arrivalLimit);
+  }
+  function limitOpening(limit){
     requestTimer=setTimeout(()=>{
       requestTimer=0;fromRow=false;
       if(!confirmed)clearOpening();
-    },arrivalLimit);
+    },limit);
   }
   function placeOpening(box){
     if(!box)return;
@@ -77,8 +81,59 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
   function departed(){
     return !!outgoing&&(!outgoing.isConnected||!currentPage?.contains(outgoing)||!rows.visible(outgoing));
   }
+  function dotTranscript(lane){
+    return lane?.matches('.messages-scroll[data-role="messages-scroll"]')&&lane.closest('[data-lv-dot="root"]');
+  }
+  // Dot can hide the entire scroller, including its own loading panel,
+  // while laying out the first batch. Inert alone also means a reply is
+  // focused. Only a newly selected main transcript can start this wait.
+  function dotWaitTarget(lane){
+    if(!lane.isConnected||lane.closest('.conversation-viewport[data-focused-room]'))return;
+    if(lane.classList.contains('invisible'))return lane;
+    const batch=lane.closest('.contents.invisible[inert][aria-busy="true"]');
+    if(batch)return batch;
+    if(lane.inert)return;
+    const list=lane.querySelector(':scope > .message-list')||lane;
+    // Native loading, errors, empty states and messages all own the view.
+    // Check direct children only, never their text or individual tokens.
+    for(let el=list.firstElementChild;el;el=el.nextElementSibling){
+      if(!el.matches('[hidden],.invisible,.sr-only,[aria-hidden="true"],.typing-indicator:not([data-visible="true"])'))return;
+    }
+    return lane;
+  }
+  function waitForDot(lane){
+    const target=dotWaitTarget(lane);
+    if(!target)return false;
+    clearOpening(true);
+    // While the batch is hidden, only its reveal matters. Do not observe
+    // the mounting history. Once exposed, follow an empty list until the
+    // first visible child, interaction, navigation or the end of the cue.
+    function observe(node){
+      const hidden=node.classList.contains('invisible');
+      dotWatch.observe(node,{attributeFilter:['class','inert','hidden','aria-hidden','data-visible'],
+        childList:!hidden,subtree:!hidden});
+      const viewport=lane.closest('.conversation-viewport');
+      if(viewport&&viewport!==node)dotWatch.observe(viewport,{attributeFilter:['data-focused-room']});
+    }
+    dotWatch=new MutationObserver(()=>{
+      const next=dotWaitTarget(lane);
+      if(!next){clearOpening();return}
+      dotWatch.disconnect();
+      observe(next);
+    });
+    observe(target);
+    limitOpening(dotLimit);
+    showOpening(lane);
+    return true;
+  }
   function opening(area,ready,emptyPage,liveRows){
+    const changed=currentPage!==emptyPage;
     currentPage=emptyPage;rows=liveRows;
+    if(dotWatch){
+      if(!changed&&!area&&dotTranscript(emptyPage))return;
+      clearOpening();
+    }
+    if(changed&&!area&&dotTranscript(emptyPage)&&enabled(false,true)&&waitForDot(emptyPage))return;
     if(!area&&outgoing&&!departed())return true;
     outgoing=null;
     // The native marker can disappear a commit before the first readable
@@ -90,8 +145,11 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
       return;
     }
     if(!enabled(false,!!requestTimer)){clearOpening();return}
-    const target=area||emptyPage;
-    if(openingArea===target&&openingSize)return provisional;
+    showOpening(area||emptyPage);
+    return provisional;
+  }
+  function showOpening(target){
+    if(openingArea===target&&openingSize)return;
     openingSize?.disconnect();
     openingSize=null;
     openingArea=target;
@@ -99,15 +157,15 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     // display:contents portal or a zero-height placeholder is not a reason
     // to erase the last valid position in the middle of a navigation.
     if(!status.isConnected||status.hasAttribute('data-request'))placeOpening(lastBox);
-    if(!target)return provisional;
+    if(!target)return;
     openingSize=new ResizeObserver(()=>{
       if(openingArea!==target||!target.isConnected)return;
       if(!enabled(false,!!requestTimer)){clearOpening();return}
       const box=target.getBoundingClientRect();
       if(box.width>=220&&box.height>=188)placeOpening(box);
+      else if(dotWatch)status.remove();
     });
     openingSize.observe(target);
-    return provisional;
   }
   function stopSweep(){
     releasePress();clearOpening();
@@ -248,8 +306,7 @@ function leafThreadMotion({watch,track,localTrack,head,enabled}){
     const x=(Math.max(0,box.left)+Math.min(innerWidth,box.right))/2;
     // Only the main Dot transcript marked by the layout resolver is eligible.
     // Keep the bubble background, side panes and composer at native colors.
-    const dot=lane.matches('.messages-scroll[data-role="messages-scroll"][data-ds-part="thread"]')&&
-      !!lane.closest('[data-lv-dot="root"]');
+    const dot=lane.dataset.dsPart==='thread'&&dotTranscript(lane);
     const rowSelector=dot?'article.message-row':message;
     const blockSelector=dot?textBlock+',.message-text':textBlock;
     const blocks=new Map();

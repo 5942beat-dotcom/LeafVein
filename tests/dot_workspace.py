@@ -244,6 +244,78 @@ def dot_history(p, fixture, package, tmp):
     print('PASS retained local to Dot, delivery while typing, sticky header and composer restoration')
 
 
+def dot_opening(p, fixture, package, tmp):
+    """A pending main transcript can hide its own native status and rows."""
+    p.emulate_media(reduced_motion='no-preference')
+    p.set_viewport_size(dict(width=1690, height=940))
+    nav.install(p, fixture, nav.load(package, tmp, True))
+    p.add_style_tag(content='.invisible {visibility:hidden}')
+    p.evaluate("""async()=>{
+        const lane=scrollBox(), list=lane.querySelector('.message-list');
+        const room=lane.parentElement, rows=[...list.children];
+        const native=document.createElement('div');
+        native.className='loading-panel';native.role='status';native.textContent='Loading';
+        const tip=()=>document.getElementById('leafvein-layout').shadowRoot.querySelector('.thread-opening');
+        const pending=on=>{lane.classList.toggle('invisible',on);lane.inert=on};
+        const enter=async()=>{select(1);await settle();select(0);await settle()};
+        window.dotTest={lane,list,room,rows,native,tip,pending,enter};
+        select(1);await settle();
+        list.replaceChildren(native);pending(true);select(0);await settle();
+    }""")
+    first=p.evaluate("""()=>{
+        const {lane,tip,native}=dotTest, cue=tip(), box=lane.getBoundingClientRect();
+        const rect=cue?.getBoundingClientRect();
+        return [lane.dataset.dsPart,getComputedStyle(native).visibility,cue?.textContent,
+            cue&&getComputedStyle(cue).pointerEvents,
+            !!rect&&rect.width>0&&rect.left>=box.left&&rect.right<=box.right&&
+             rect.top>=box.top&&rect.bottom<=box.bottom&&getComputedStyle(cue).opacity==='1'];
+    }""")
+    assert first==['thread','hidden','正在打开会话','none',True],first
+    checks=p.evaluate("""async()=>{
+        const {lane,list,room,rows,native,tip,pending,enter}=dotTest;
+        const before=tip(), checks={};
+        list.replaceChildren(...rows);await settle();
+        checks.hiddenRows=tip()===before;
+        pending(false);await settle();
+        checks.revealed=!tip()&&lane.scrollTop===0;
+        await enter();checks.warm=!tip();
+        list.replaceChildren();await settle();checks.noMidChatReplay=!tip();
+        await enter();checks.empty=!!tip();
+        list.append(native);await settle();checks.native=!tip();
+        await enter();checks.nativeOnArrival=!tip();
+        list.replaceChildren(...rows);lane.inert=true;await enter();checks.inertWithContent=!tip();
+        room.dataset.focusedRoom='true';pending(true);
+        await enter();checks.reply=!tip();
+        delete room.dataset.focusedRoom;await enter();checks.hiddenAgain=!!tip();
+        room.dataset.focusedRoom='true';await settle();checks.replyDuringWait=!tip();
+        delete room.dataset.focusedRoom;pending(false);
+        const wrapper=room.closest('.contents');
+        wrapper.classList.add('invisible');wrapper.inert=true;wrapper.setAttribute('aria-busy','true');
+        await enter();checks.measuring=!!tip();
+        wrapper.classList.remove('invisible');wrapper.inert=false;wrapper.removeAttribute('aria-busy');
+        await settle();checks.measureReady=!tip();
+        pending(true);await enter();checks.reentered=!!tip();
+        select(1);await settle();checks.departed=!tip();
+        pending(false);
+        const empty=document.createElement('div');empty.textContent='No messages yet';
+        list.replaceChildren(empty);select(0);await settle();checks.emptyState=!tip();
+        return checks;
+    }""")
+    assert all(checks.values()),checks
+    p.emulate_media(reduced_motion='reduce')
+    assert p.evaluate("""async()=>{
+        dotTest.pending(true);await dotTest.enter();return !dotTest.tip();
+    }""")
+    p.emulate_media(reduced_motion='no-preference')
+    assert p.evaluate('async()=>{await dotTest.enter();return !!dotTest.tip()}')
+    p.wait_for_function('!dotTest.tip()',timeout=4600)
+    assert p.evaluate("""async()=>{
+        dotTest.pending(false);dotTest.list.replaceChildren();await settle();
+        const expired=!dotTest.tip();state().cleanup();return expired;
+    }""")
+    print('PASS Dot hidden and empty opening, native handoff, replies, reduced motion and expiry')
+
+
 def dot_motion(p, fixture, package, tmp):
     p.emulate_media(reduced_motion='no-preference')
     p.set_viewport_size(dict(width=1690,height=940))
@@ -302,6 +374,7 @@ if __name__ == '__main__':
         for scheme in ['dark','light']:
             exercise(p,fixture,package,tmp,scheme,shots,voice)
         dot_history(p,fixture,package,tmp)
+        dot_opening(p,fixture,package,tmp)
         dot_motion(p,fixture,package,tmp)
         assert not errors,errors
         browser.close()
