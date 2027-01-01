@@ -1965,10 +1965,16 @@
           }
         }
       }
+      // For a plain descendant attribute, the upward walk already proves
+      // :has([attr]). Running it again at every ancestor searches retained
+      // transcripts repeatedly. Relative and compound selectors still need
+      // their native scope check.
+      const proven = branches.every(branch =>
+        branch.relation === "descendant" && /^\[[\w-]+\]$/.test(branch.selector));
       // Native editor contents never own these structural skin surfaces.
       // Their mutation observer normalizes unexpected attribute writes.
       const desired = new Set([...candidates].filter((node) =>
-        !node.closest?.('[contenteditable="true"], .ProseMirror') && node.matches(selector)));
+        !node.closest?.('[contenteditable="true"], .ProseMirror') && (proven || node.matches(selector))));
       const previous = predicateNodes[index];
       for (const node of previous) {
         if (!desired.has(node)) {

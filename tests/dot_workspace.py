@@ -185,6 +185,65 @@ def exercise(p, fixture, package, tmp, scheme, shots, voice):
     print('PASS',scheme,'Dot paint, native bubbles, split, input, retained routes, exclusions, syntax updates and cleanup')
 
 
+def dot_history(p, fixture, package, tmp):
+    """Switch into a populated Dot from a retained local history and edit during delivery."""
+    p.emulate_media(reduced_motion='no-preference')
+    p.set_viewport_size(dict(width=1690, height=940))
+    nav.install(p, fixture, nav.load(package, tmp, True))
+    p.add_style_tag(content="""
+      [data-sticky]::before {content:"";background-color:rgb(8, 65, 38)}
+    """)
+    p.evaluate("""async()=>{
+        const host=root(), footer=host.querySelector('.conversation-footer');
+        // Sticky chrome is intentionally native in right-panel overlays.
+        host.parentElement.removeAttribute('data-right-panel-composer-overlay-content');
+        footer.setAttribute('data-sticky','');
+        const header=document.createElement('div');
+        header.setAttribute('data-sticky','');
+        footer.before(header);
+        const editor=footer.firstElementChild;
+        const list=scrollBox().querySelector('.message-list');
+        const row=list.querySelector('.assistant').cloneNode(true);
+        const colorOf=node=>getComputedStyle(node,'::before').backgroundColor;
+        window.sampleSticky=()=>[colorOf(footer),colorOf(header)];
+        window.moveComposer=target=>target==='header'?header.append(editor):footer.append(editor);
+        window.batch=()=>{for(let i=0;i<8;i++)list.append(row.cloneNode(true))};
+        window.lane=scrollBox();
+        const local=pages[1].querySelector('.thread-scroll-container');
+        local.innerHTML='<article data-message-author-role="assistant"><p>Retained</p></article>'.repeat(320);
+        select(1);await settle();
+    }""")
+    p.wait_for_function("!document.querySelector('[data-lv-dot]')")
+    p.evaluate("""async()=>{select(0);await settle();lane.scrollTop=128}""")
+    native='rgb(8, 65, 38)'
+    clear='rgba(0, 0, 0, 0)'
+    check="expected=>sampleSticky().every((c,i)=>c===expected[i])"
+    p.wait_for_function(check, arg=[native, clear])
+    draft=p.locator('[data-dot-composer] [contenteditable]')
+    draft.focus()
+    p.keyboard.press('End')
+    p.keyboard.insert_text('保留')
+    p.evaluate("""async()=>{batch();await settle();batch()}""")
+    p.keyboard.insert_text('草稿')
+    p.wait_for_timeout(220)
+    assert p.evaluate("""()=>document.activeElement===root().querySelector('[contenteditable]') &&
+        document.activeElement.textContent.endsWith('保留草稿') && lane.scrollTop===128 &&
+        !document.getElementById('leafvein-layout').shadowRoot.querySelector('.thread-opening')""")
+    assert p.evaluate('sampleSticky()') == [native, clear]
+    # Relocating the composer must release its old ancestors and protect the new ones.
+    p.evaluate("moveComposer('header')")
+    p.wait_for_function(check, arg=[clear, native])
+    p.evaluate("moveComposer('footer')")
+    p.wait_for_function(check, arg=[native, clear])
+    p.evaluate("root().parentElement.setAttribute('data-right-panel-composer-overlay-content','true')")
+    p.wait_for_function(check, arg=[native, native])
+    p.evaluate("root().parentElement.removeAttribute('data-right-panel-composer-overlay-content')")
+    p.wait_for_function(check, arg=[native, clear])
+    p.evaluate("state().cleanup()")
+    assert p.evaluate('sampleSticky()') == [native, native]
+    print('PASS retained local to Dot, delivery while typing, sticky header and composer restoration')
+
+
 def dot_motion(p, fixture, package, tmp):
     p.emulate_media(reduced_motion='no-preference')
     p.set_viewport_size(dict(width=1690,height=940))
@@ -242,6 +301,7 @@ if __name__ == '__main__':
         p.on('pageerror',lambda e:errors.append(str(e)))
         for scheme in ['dark','light']:
             exercise(p,fixture,package,tmp,scheme,shots,voice)
+        dot_history(p,fixture,package,tmp)
         dot_motion(p,fixture,package,tmp)
         assert not errors,errors
         browser.close()
