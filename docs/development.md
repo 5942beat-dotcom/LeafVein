@@ -2,11 +2,11 @@
 
 # 从源码运行叶脉
 
-源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
+源码默认使用原创银杏图案，Git 仓库不包含《晨露》的视频文件。想体验缪尔赛思成品和两段开屏，可以直接下载 [Windows 同人发行包](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.3)。运行桌面模式前请阅读[安全说明](../SECURITY.md)。
 
 ## 固定共用核心
 
-当前 0.5.3 源码需要 `6db64b23` 核心，配套归档尚未公开。请按源码目录中的 `docs/core.md` 导入。公开的 [0.5.2 核心](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.3-core-3858c54e.zip)仅适用于 [0.5.2 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.2)。应用内更新的发行操作见源码目录中的 `tools/release/README.md`。
+0.5.3 的 `core.lock` 固定了 `6db64b23`。请下载[配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-core-6db64b23.zip)，按[离线导入说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/docs/core.md)验证并导入。应用内更新的发行操作见源码目录中的 `tools/release/README.md`。
 
 项目用 `core.lock` 同时锁定核心提交和发行清单摘要。先在 PowerShell 7 中运行 `.\tools\use-core.ps1 -Repo <含目标提交的本地仓库> -ProjectSources`。也可以用 `-Archive <固定版本离线包>` 替代 `-Repo`。工具通过 Python 3 读取锁定的对象，核对内容后生成本项目的工作区脚本。源码拼接表在 `tools/core-parts.json`，请改输入文件，勿编辑生成物。打包前会再次核对，使用端无需另装 Python 或依赖晨露安装。
 
@@ -128,7 +128,7 @@ powershell.exe -NoProfile -NonInteractive -STA -File tests/location.test.ps1
 
 ## 构建 Windows 包
 
-已公开的 0.5.2 在同一个 [Release](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2) 提供三语版和纯音效版。首次使用默认浅色，可在外观设置中选择深色、跟随 Codex 或日出日落。保留用户已有选择。欢迎窗及菜单的双环和加减号在浅色下为纯黑，深色下为近白，高对比度下使用系统颜色。应用外观与可选的「同步 Codex 外观」分别设置。
+0.5.3 在同一个 [Release](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.3) 提供三语版和纯音效版。首次使用默认浅色，可在外观设置中选择深色、跟随 Codex 或日出日落。保留用户已有选择。欢迎窗及菜单的双环和加减号在浅色下为纯黑，深色下为近白，高对比度下使用系统颜色。应用外观与可选的「同步 Codex 外观」分别设置。
 
 两版的通用源码在根目录下。构建脚本按清单从 `editions/Effects/` 和 `editions/Trilingual/` 选取各自的随包说明。三语版额外使用该目录中的菜单、任务提醒、渲染模板及相关模块。预览页和工坊读取本版实际打包的界面代码。开屏、邀约和任务录音需单独提供，勿将这些文件或已嵌入录音的渲染脚本提交到源码仓库。
 
@@ -224,7 +224,7 @@ $edition = './edition'
 | `pause.mp3` | 经典 036 | 开头至 4.44 |
 | `break.mp3` | 经典 030 | 1.70 至结尾 |
 
-[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.2/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.2/studio/workspace-reminders.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
+[构建脚本](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/tools/whispers.mjs)只修改桌面渲染模板的打包副本，写入[提醒模块](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/studio/workspace-reminders.js)和指定版本的数据。离线工坊、独立开屏预览和启动准备页不加载提醒录音。换用录音时核对静音、句尾及第二行字幕的时间。不要向源码仓库提交录音或带录音的渲染模板。
 
 运行 `python tests/whispers.py <日配版解压目录>`，可在末尾传入截图目录。测试使用离线页面和加速时钟，覆盖定时、试听、空闲、字幕、受限播放和清理。再运行 `python tests/editions.py <音效版解压目录> <日配版解压目录>`，检查八段日配解码、音效版不调用播放器、字幕轮换及换版后设置互不影响。请核对[录音来源及使用范围](../THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。
 

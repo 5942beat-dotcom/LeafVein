@@ -2,20 +2,16 @@
 
 在干净的产品工作树使用 PowerShell 7 和 Python 3.10 或更高版本。core.lock 指向已复核的 shared/core 提交。构建不会自动去网络获取依赖。
 
-## 0.5.3 源码（未发布）
+## 0.5.3 的配套核心
 
-当前 `core.lock` 锁定 `6db64b23`，支持识别带编号的动效测试版诊断记录。配套核心尚未公开下载。请从含该提交的维护仓库导入，或使用与锁文件匹配的本地归档 `LeafVein-core-6db64b23.zip`。导入命令见下文。若要用公开材料复现正式版，请同时使用 [0.5.2 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.2)和下方的旧版核心。
-
-## 0.5.2 正式发行版的配套核心
-
-在 [0.5.2 发行页](https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2) 取 [共用核心源码 LeafVein-0.5.2-core-3858c54e.zip](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-core-3858c54e.zip)，另存到产品源码目录之外。该归档仅包含 0.5.2 的 `core.lock` 对应的共用源码、契约和许可文本。请勿用其他版本的核心替换。用 `SHA256SUMS` 核对下载文件后，在产品源码根目录运行以下命令。示例假设归档与项目文件夹并列。
+[0.5.3 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.3)使用 `core.lock` 固定的 `6db64b23`，支持识别带编号的动效测试版诊断记录。请下载[共用核心源码 LeafVein-0.5.3-core-6db64b23.zip](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-core-6db64b23.zip)，用同一发行页的 [SHA256SUMS](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/SHA256SUMS) 核对文件。请将归档保存在源码目录之外。下面假设它与项目文件夹并列。
 
 ```powershell
-.\tools\use-core.ps1 -Archive ..\LeafVein-0.5.2-core-3858c54e.zip -ProjectSources
+.\tools\use-core.ps1 -Archive ..\LeafVein-0.5.3-core-6db64b23.zip -ProjectSources
 python -B tools/core_sync.py verify --project .
 ```
 
-可在本机断网执行。无需晨露或另一个工作目录。普通用户直接下载 EXE 或 ZIP，无需导入核心。
+可离线导入，无需晨露或其他工作目录。普通用户只需下载 EXE 或 ZIP。复现旧版时，请使用与旧版 `core.lock` 匹配的归档。
 
 ## 从维护仓库或归档导入
 

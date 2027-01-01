@@ -3,45 +3,47 @@
 </p>
 
 <p align="center">
-  <strong>叶脉 · Codex · 0.5.2</strong><br>
-  三语版优化长对话切换，可选字体替换，修复立绘表情重影<br>
+  <strong>叶脉 · Codex · 0.5.3</strong><br>
+  适配 Dot 与长会话切换，改进额度读取，三语版新增立绘水波<br>
   Windows x64　·　需要支持 Codex 的微软商店版 ChatGPT
 </p>
 
 <p align="center">
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-Voice-win-x64.exe"><img src="docs/voice.svg" width="154" alt="下载三语版 EXE"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-win-x64.exe"><img src="docs/download.svg" width="154" alt="下载纯音效版 EXE"></a>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/Studio.html"><img src="docs/workbench.svg" width="134" alt="下载离线工坊 Studio.html"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-Voice-win-x64.exe"><img src="docs/voice.svg" width="154" alt="下载三语版 EXE"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-win-x64.exe"><img src="docs/download.svg" width="154" alt="下载纯音效版 EXE"></a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/Studio.html"><img src="docs/workbench.svg" width="134" alt="下载离线工坊 Studio.html"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.2">版本说明</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/SHA256SUMS">SHA-256 校验值</a> · <a href="docs/guide.md#核对下载文件">怎么核对</a><br>
-  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-Voice-win-x64.zip">三语版 ZIP</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-win-x64.zip">纯音效版 ZIP</a> · <a href="docs/guide.md#从旧版升级或切换版本">旧版升级与恢复</a>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/tag/v0.5.3">版本说明</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/SHA256SUMS">SHA-256 校验值</a> · <a href="docs/guide.md#核对下载文件">怎么核对</a><br>
+  <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-Voice-win-x64.zip">三语版 ZIP</a> · <a href="https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-win-x64.zip">纯音效版 ZIP</a> · <a href="docs/guide.md#从旧版升级或切换版本">旧版升级与恢复</a>
 </p>
 
 **叶脉 LeafVein** 是给 Windows 版 Codex 做的《明日方舟》莱茵生命同人主题。左边放额度和计时，右边是缪尔赛思的档案。中间嘛，当然要留给博士写代码啦。
 
 [第二期正片](https://www.bilibili.com/video/BV19oSEzSEVA/) · [第一期](https://www.bilibili.com/video/BV1SsS8z3E7o/) · [使用指南](docs/guide.md) · [反馈问题](https://github.com/5942beat-dotcom/LeafVein/issues) · [许可范围](#许可与致谢)
 
-## 0.5.2 更新了什么？
+## 0.5.3 更新了什么？
 
-- **切换长对话时，先显示眼前的内容。** 三语版复用已打开对话的排版，减少切换时对后台消息的重复计算。
-- **字体替换由你决定。** 三语版默认沿用 ChatGPT 的正文、代码字体和字号。想用之前选的字体，打开 **双环 → 外观 → 阅读排版 → 字体替换**。关闭后保留选择，对话和代码底板仍可单独调节。复制偏好不会打开这一开关。
-- **修好立绘切换表情时的重影。** 三语版整张脸和刘海同步切换，连续点击、上一句语音淡出时也保持同一张表情。
+- **切换会话时更容易看清进度。** 适配 Dot 主聊天和侧栏。首次打开长会话时，阅读区会在等待正文的间隙显示提示，看到首批正文后提示消失。连续切换时减少重复排版和页面检查。
+- **切换动效随操作停止。** 切换时文字短暂淡入，滚动或开始交互会打断动效。代码高亮、输入框和侧栏保留原色。开屏影片、菜单和立绘的过渡也做了调整。
+- **改进 Windows 额度读取和窗口唤回。** 遇到受保护的商店目录时复核应用登记和实际路径。仅在启动遭拒且找到内容一致的本地组件时重试一次。关闭查询后仍能单独使用主题和输出测速。连续打开快捷方式时，减少请求文件短暂占用造成的唤回失败。
+- **三语版减少子任务误报。** 识别更多子任务和恢复后的会话关系，减少主任务还没结束就播报完成的情况。子任务请求审批时仍会提醒。
+- **三语版可以给立绘加上水波。** 在右下角双环的 **声音 → 互动与提醒** 中，保持 **点击立绘播放语音** 开启，再打开 **立绘水波反馈**。点 **完成** 后轻点自带立绘，落点会泛起两圈水波。水波默认关闭，提醒音量为零时也能看见。
 
-纯音效版同步更新版号与使用说明，继续保留原生排版和纯音效体验。
+### 试试连点彩蛋
 
 用三语版的自带壁纸，单击右侧的缪尔赛思能听到一句悄悄话。10 秒内点中三次触发彩蛋，之后不限时，每两下换一句，十句循环。把「双环 → 声音 → 按场景设置 → 点击立绘」选为日语，提醒音量调到零以上即可听到十句日配。中配和英配的连点彩蛋只显示字幕。打开设置会结束这一轮。
 
-## 从 0.5.0 或 0.5.1 更新
+## 从 0.5.0、0.5.1 或 0.5.2 更新
 
-点右下角的双环。三语版进 **工具 → 检查更新**，纯音效版向下滚动到 **检查更新**。看到 **0.5.2** 和对应版型，确认后再下载。默认下次启动生效，也可以保存工作后选「立即重启」。程序会核对签名，无需自己配置密钥。
+点右下角的双环。三语版进 **工具 → 检查更新**，纯音效版向下滚动到 **检查更新**。看到 **0.5.3** 和对应版型，确认后再下载。默认下次启动生效，也可以保存工作后选「立即重启」。程序会核对签名，无需自己配置密钥。
 
-## 从 0.4.3 升到 0.5.2
+## 从 0.4.3 升到 0.5.3
 
 1. **保留旧版，下载新版。** 选与原来相同的版型。三语版的文件名带 `-Voice-`。保留旧 EXE、程序目录和个人资料，ZIP 请在新目录完整解压。
 2. **保存工作，从托盘退出 ChatGPT。** 点窗口的 × 可能只会把窗口收起来。
-3. **第一次直接打开新文件。** 双击 0.5.2 的 EXE，或运行新目录中的 `Start.cmd`。需要选择时，沿用之前的「原版工作区」或「独立窗口」。
+3. **第一次直接打开新文件。** 双击 0.5.3 的 EXE，或运行新目录中的 `Start.cmd`。需要选择时，沿用之前的「原版工作区」或「独立窗口」。
 4. **核对快捷方式。** 看到「迁移旧版入口」后，勾选要沿用的项目，核对新目标，再点「确认迁移」。叶脉会先备份。没有列出的自建或改动过的入口，请先用新文件启动。
 
 | 右下角双环 | 更新旧版快捷方式 | 检查后续更新 |
@@ -55,9 +57,9 @@
 
 ## 第一次用，选哪一份？
 
-- **[三语版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-Voice-win-x64.exe)**　中、日、英三种配音。开屏、点击立绘、休息、任务完成和等待审批可以分别选语言，初次默认日配。
-- **[纯音效版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-win-x64.exe)**　短片有水滴、玻璃泛音与环境声，休息提醒只显示字幕，没有角色语音。
-- **[离线工坊](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/Studio.html)**　只想做壁纸，可以单独下载，用 Edge 或 Chrome 打开。两份 Windows 包里也有工坊。
+- **[三语版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-Voice-win-x64.exe)**　中、日、英三种配音。开屏、点击立绘、休息、任务完成和等待审批可以分别选语言，初次默认日配。
+- **[纯音效版 EXE](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-win-x64.exe)**　短片有水滴、玻璃泛音与环境声，休息提醒只显示字幕，没有角色语音。
+- **[离线工坊](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/Studio.html)**　只想做壁纸，可以单独下载，用 Edge 或 Chrome 打开。两份 Windows 包里也有工坊。
 
 同一版的 EXE 和 ZIP 选一个就够了。想把更新后的程序随文件夹带走，选 ZIP。两版都带 6 秒与 14 秒的 4K 开屏、暖白和石墨壁纸，初次使用默认浅色。
 
@@ -125,15 +127,15 @@
 
 ### 源码与使用说明
 
-**0.5.3（未发布）** 对 Dot 主会话和侧栏做了适配，调整长会话首屏提示与切换动效，改进额度读取、快捷方式唤回、开屏和诊断。三语版还调整了子任务提醒，并新增默认关闭的立绘水波反馈。构建这份源码需要[新版共用核心](docs/core.md)，目前尚未提供公开下载。
+Windows 版构建使用 `core.lock` 固定的 `6db64b23` 核心。另有独立的 [Mac 预览版源码与说明](macos/README.md)，不包含在 Windows 安装包内。
 
-[0.5.2 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.2) · [0.5.2 配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.2/LeafVein-0.5.2-core-3858c54e.zip) · [离线导入](docs/core.md) · [构建说明](docs/development.md) · [全部版本](https://github.com/5942beat-dotcom/LeafVein/releases)
+[0.5.3 源码](https://github.com/5942beat-dotcom/LeafVein/tree/v0.5.3) · [0.5.3 配套核心源码](https://github.com/5942beat-dotcom/LeafVein/releases/download/v0.5.3/LeafVein-0.5.3-core-6db64b23.zip) · [离线导入](docs/core.md) · [构建说明](docs/development.md) · [全部版本](https://github.com/5942beat-dotcom/LeafVein/releases)
 
 ### 许可与致谢
 
 β3 的许可修订自提交 [526372ec26c7](https://github.com/5942beat-dotcom/LeafVein/commit/526372ec26c739b8cd359c003169ef7c19e9948a) 起生效。原标签 v0.4.0-beta.3 的 MIT 授权继续有效。
 
-任务完成、审批提醒和十句彩蛋日配使用同人台本与 AI 合成语音，非声优本人新录。详见[任务语音说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.2/THIRD_PARTY_NOTICES.md#任务通知的合成语音)。
+任务完成、审批提醒和十句彩蛋日配使用同人台本与 AI 合成语音，非声优本人新录。详见[任务语音说明](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/THIRD_PARTY_NOTICES.md#任务通知的合成语音)。
 
 **源码公开，免费使用。** 自 0.4.0 β3 许可修订发行起，项目方有权授权并明确采用[禁止有偿再分发许可](LICENSE)的原创内容，可用于个人、办公和商业工作，也可复制、研究、修改和免费分享。未经相应权利人书面许可，不得转售、提供付费下载、纳入付费会员权益或付费捆绑。免费分发须保留版权声明和许可全文，修改版要说明改动，不得冒充原作者或官方。
 
@@ -141,8 +143,8 @@
 
 感谢 [Codex Dynamic Skin](https://github.com/CCDawn/Codex-Dynamic-Skin) 的桌面适配、[RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的矢量路径与配色参考、[js-tiktoken](https://www.npmjs.com/package/js-tiktoken/v/1.0.21) 的短词表参考，以及 [Antigravity Rhine Theme](https://github.com/soulunamoonyue/antigravity-rhine-theme) 提供的设计参考。
 
-**游戏原声**　《明日方舟》缪尔赛思，中、日、英三种配音。三语版收录《晨露》的「选中干员 1」与「问候」，另有[八段休息提醒](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.2/THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。纯音效版的开屏使用自制水声、玻璃泛音和环境声，休息提醒只显示字幕。[三语录音来源](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.2/THIRD_PARTY_NOTICES.md#三语版游戏录音)
+**游戏原声**　《明日方舟》缪尔赛思，中、日、英三种配音。三语版收录《晨露》的「选中干员 1」与「问候」，另有[八段休息提醒](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/THIRD_PARTY_NOTICES.md#缪缪的悄悄话)。纯音效版的开屏使用自制水声、玻璃泛音和环境声，休息提醒只显示字幕。[三语录音来源](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/THIRD_PARTY_NOTICES.md#三语版游戏录音)
 
 **游戏素材和开屏短片不随代码授权。** 缪尔赛思形象与立绘、莱茵生命及生态科标志、游戏录音和表演等相关权利归上海鹰角网络科技有限公司及相应权利人所有。
 
-本页导览为原创同人文案，项目未经官方背书。署名与声明不能代替再分发授权。[第三方声明与素材使用范围](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.2/THIRD_PARTY_NOTICES.md)
+本页导览为原创同人文案，项目未经官方背书。署名与声明不能代替再分发授权。[第三方声明与素材使用范围](https://github.com/5942beat-dotcom/LeafVein/blob/v0.5.3/THIRD_PARTY_NOTICES.md)
